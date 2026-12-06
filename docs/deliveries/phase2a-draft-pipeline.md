@@ -105,12 +105,20 @@ $ .venv/bin/ruff check .
 All checks passed!
 
 $ .venv/bin/python -m pytest -q
-87 passed, 1 warning in 16.09s
+93 passed, 1 warning in 17.89s
 ```
 
 说明：
 
-- 测试数从基线 60 增至 87，新增 27 个 Phase 2A 用例全部位于 `tests/test_phase2a_draft_pipeline.py`。
+- 测试数从基线 60 增至 93，新增 33 个 Phase 2A 用例全部位于 `tests/test_phase2a_draft_pipeline.py`（27 个首批 + 6 个合并前高优修复用例，见下节）。
+
+## 六（补）、合并前高优修复（评审反馈，3 项）
+
+1. **试跑/收集用错解释器**：`draft_service._run_smoke_gate` 与 `GenericPytestAdapter.run_quality_gates` 的 `--collect-only` 原先用工作台自身的 `sys.executable`，挂载 TestFramework 这类独立 `.venv` 项目时会 `ModuleNotFoundError`。已改为共用新函数 `_resolve_project_python(root, config.python_bin)`：带目录的配置（如 `.venv/bin/python`、绝对路径）解析为项目内解释器；裸名配置（如示例项目的 `python3`）用工作台 venv 的 `sys.executable`，避免 `shutil.which` 命中无 pytest 的系统 Python。验证：假解释器标记测试证实 smoke 与收集门禁确实调用了项目配置的解释器。
+2. **校验与转义缺口**：`_check_case_spec` 在提交时校验 `args` 键名须符合标识符规则，并用 `ast.parse(expr, mode="eval")` 校验每条断言表达式，非法时直接返回中文 `VALIDATION_ERROR`；`_py_kwargs` 渲染时再防一层；`_extra_ast_guard` 新增拦截 `eval` / `exec` / `__import__`（规则 `forbid_eval_exec_import`）；`_sanitize_render_spec` 对末尾 `"` 补空格、末尾 `\` 再补一个反斜杠（源码 `"\\"` 即一个反斜杠，无转义警告），单行 `title` / `name` 中的换行替换为空格。
+3. **Web 页内修正草案**：`gate_failed` / `editing` 状态的详情页现渲染可编辑 `<textarea name="spec_json">`，确认路由解析后以 `spec_patch` 传入 `confirm_draft`；其余状态仍为只读展示。已用真实启动的 Web 验证：坏草案门禁失败 → 页面改断言 → 确认 → 重渲染 → 门禁通过。
+
+本节改动文件：`qaw/core/draft_service.py`、`qaw/adapters/generic_pytest.py`、`qaw/interfaces/web/routes/drafts.py`、`qaw/interfaces/web/templates/draft_detail.html`、`tests/test_phase2a_draft_pipeline.py`（新增 6 个用例）。
 - 剩余 1 条 Warning 来自 `fastapi/testclient.py` 的 Starlette/httpx 弃用提示（Phase 1 已存在，本批未改动第三方依赖边界）。
 - 本地环境无 `uv`，故用 `python -m venv .venv` + `pip install -e ".[dev,mcp]"` 安装依赖后执行门禁；`.venv/` 等运行时目录已在 `.gitignore` 中，不入库。
 

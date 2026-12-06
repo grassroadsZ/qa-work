@@ -564,3 +564,127 @@ def test_render_escapes_triple_quotes_with_repr(project_env) -> None:
     # 标题里的三引号已被剥离：全文恰好只有文件头与函数 docstring 两组三引号
     assert rendered.count('"""') == 4
     assert "data is True" in rendered
+
+
+# --- 高优修复项（合并前）：解释器、校验/转义、Web 页内修正 ---
+
+
+def test_submit_rejects_bad_arg_key_and_bad_expr(project_env) -> None:
+    conn, project_id, _ = project_env
+    bad_key = _good_spec()
+    bad_key["action_call"] = {**bad_key["action_call"], "args": {"bad-key": 1}}
+    with pytest.raises(QawError) as excinfo:
+        draft_service.submit_draft(conn, project_id, draft_type="pytest_case", spec=bad_key)
+    assert excinfo.value.code == "VALIDATION_ERROR"
+    assert "参数名" in excinfo.value.message
+
+    bad_expr = _good_spec()
+    bad_expr["assertions"] = [{"expr": "data ===", "message": "坏表达式"}]
+    with pytest.raises(QawError) as excinfo:
+        draft_service.submit_draft(conn, project_id, draft_type="pytest_case", spec=bad_expr)
+    assert excinfo.value.code == "VALIDATION_ERROR"
+    assert "断言表达式" in excinfo.value.message
+
+
+def test_gate_blocks_eval_exec_import(project_env) -> None:
+    conn, project_id, _ = project_env
+    spec = _good_spec()
+    spec["assertions"] = [{"expr": "eval('1') == 1", "message": "不应动态执行"}]
+    draft = _submit_confirmed(conn, project_id, spec)
+    draft = draft_service.render_and_check_draft(conn, draft.id)
+    assert draft.status == "gate_failed"
+    ast_gate = next(gate for gate in draft.gate_report.gates if gate.name == "ast_guard")
+    assert any(error.rule == "forbid_eval_exec_import" for error in ast_gate.errors)
+
+
+def test_render_sanitizes_trailing_quote_backslash_and_newline() -> None:
+    import ast
+
+    spec = _good_spec()
+    spec["title"] = '标题以引号结尾"\n第二行'
+    spec["expected"] = "预期以反斜杠结尾\\"
+    rendered = _render_code("pytest_case", spec, "")
+    assert ast.parse(rendered) is not None
+    # 单行标题里的换行已替换为空格，不会把 docstring 拆成多行结构
+    assert "标题以引号结尾\" 第二行" in rendered
+
+
+def test_smoke_gate_uses_project_python_not_workbench_python(tmp_path: Path) -> None:
+    from qaw.core.draft_service import _run_smoke_gate
+
+    root = tmp_path
+    rendered = _render_code("pytest_case", _good_spec(), "")
+    target_file = "tests/api/test_draft_pipeline.py"
+    # 用一个假解释器证明 smoke 门禁确实调的是项目配置的 python_bin，
+    # 而不是工作台自身的 sys.executable：假解释器被调用后会留标记文件。
+    marker = tmp_path / "fake-python-called.txt"
+    fake_python = tmp_path / "fake-python"
+    fake_python.write_text(
+        f"#!/bin/sh\n# fake project python\ntouch {marker}\nexit 0\n", encoding="utf-8"
+    )
+    fake_python.chmod(0o755)
+    result = _run_smoke_gate(root, {target_file: rendered}, target_file, str(fake_python))
+    assert result.passed is True
+    assert marker.is_file()
+
+    # 项目根目录下没有配置的解释器时，回退到工作台解释器，门禁仍可跑。
+    fallback = _run_smoke_gate(root, {target_file: rendered}, target_file, "missing-python-xyz")
+    assert fallback.passed is True
+
+
+def test_collect_gate_uses_project_python(tmp_path: Path) -> None:
+    from qaw.adapters.generic_pytest import GenericPytestAdapter
+    from qaw.models.project import ProjectConfig
+
+    rendered = _render_code("pytest_case", _good_spec(), "")
+    marker = tmp_path / "fake-python-called.txt"
+    fake_python = tmp_path / "fake-python"
+    fake_python.write_text(
+        f"#!/bin/sh\n# fake project python\ntouch {marker}\nexit 0\n", encoding="utf-8"
+    )
+    fake_python.chmod(0o755)
+    config = ProjectConfig(id="x", name="x", python_bin=str(fake_python))
+    report = GenericPytestAdapter().run_quality_gates(
+        tmp_path, config, {"tests/api/test_draft_pipeline.py": rendered}
+    )
+    collect = next(gate for gate in report.gates if gate.name == "pytest_collect")
+    assert collect.passed is True
+    assert marker.is_file()
+
+
+def test_web_confirm_with_spec_patch_after_gate_failed(tmp_path: Path) -> None:
+    cfg = WorkbenchConfig.from_env(tmp_path / "data")
+    cfg.ensure_dirs()
+    root = tmp_path / "proj"
+    shutil.copytree(FIXTURE_DIR / "sample_repo", root)
+    conn = connect(cfg.db_path)
+    try:
+        init_db(conn)
+        from qaw.core import project_service
+
+        project_service.register_project(conn, str(root))
+        spec = _good_spec()
+        spec["assertions"] = [{"expr": "time.sleep(1) is None", "message": "不应睡眠"}]
+        draft = draft_service.submit_draft(conn, "sample-shop", draft_type="pytest_case", spec=spec)
+    finally:
+        conn.close()
+    app = create_app(cfg, start_worker=False)
+    with TestClient(app) as client:
+        assert client.post(f"/drafts/{draft.id}/confirm", follow_redirects=False).status_code == 303
+        assert client.post(f"/drafts/{draft.id}/render", data={}, follow_redirects=False).status_code == 303
+        detail = client.get(f"/drafts/{draft.id}")
+        assert "门禁失败" in detail.text
+        # 详情页在 gate_failed 时应有可编辑的 spec_json 文本框
+        assert 'name="spec_json"' in detail.text
+        fixed = _good_spec()
+        fixed["assertions"] = [{"expr": "data is True", "message": "临时目录应存在"}]
+        confirmed = client.post(
+            f"/drafts/{draft.id}/confirm",
+            data={"spec_json": json.dumps(fixed, ensure_ascii=False)},
+            follow_redirects=False,
+        )
+        assert confirmed.status_code == 303
+        rendered = client.post(f"/drafts/{draft.id}/render", data={}, follow_redirects=False)
+        assert rendered.status_code == 303
+        detail = client.get(f"/drafts/{draft.id}")
+        assert "门禁通过" in detail.text

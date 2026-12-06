@@ -115,7 +115,20 @@ async def confirm_draft_route(
     draft_id: str,
     conn: DbConn,
 ) -> RedirectResponse:
-    draft_service.confirm_draft(conn, draft_id, operator=current_operator(request))
+    form = await request.form()
+    raw_spec = str(form.get("spec_json") or "").strip()
+    spec_patch: dict | None = None
+    if raw_spec:
+        try:
+            parsed = json.loads(raw_spec)
+        except json.JSONDecodeError as exc:
+            raise QawError(VALIDATION_ERROR, f"草案 JSON 解析失败: {exc}") from exc
+        if not isinstance(parsed, dict):
+            raise QawError(VALIDATION_ERROR, "草案修正内容必须是 JSON 对象")
+        spec_patch = parsed
+    draft_service.confirm_draft(
+        conn, draft_id, spec_patch=spec_patch, operator=current_operator(request)
+    )
     return RedirectResponse(f"/drafts/{draft_id}", status_code=303)
 
 

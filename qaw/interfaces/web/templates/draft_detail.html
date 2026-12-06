@@ -15,8 +15,11 @@
   <div class="panel-head"><h2>推进草案</h2></div>
   <div class="page-actions">
     {% if draft.status in ['editing', 'gate_failed'] %}
-    <form method="post" action="/drafts/{{ draft.id }}/confirm" class="inline-form">
-      <button type="submit" class="btn btn-primary">确认草案</button>
+    <form method="post" action="/drafts/{{ draft.id }}/confirm" class="stack-form">
+      <label class="inline-label">结构化草案（JSON，可直接修改后确认；门禁失败时在此改完再点确认重跑门禁）
+        <textarea name="spec_json" rows="18" class="code-block" style="width: 100%;">{{ draft.spec | pretty_json }}</textarea>
+      </label>
+      <div><button type="submit" class="btn btn-primary">确认草案</button></div>
     </form>
     {% endif %}
     {% if draft.status in ['confirmed', 'rendered', 'gate_failed', 'gate_passed'] %}
@@ -38,10 +41,12 @@
   <p class="hint">状态机：编辑中 → 已确认 → 渲染 → 门禁失败 / 门禁通过 → 已采纳。未确认的草案不能渲染；门禁未通过或未勾选批准的草案不能采纳。</p>
 </section>
 
+{% if draft.status not in ['editing', 'gate_failed'] %}
 <section class="panel">
   <div class="panel-head"><h2>结构化草案</h2></div>
   <pre class="code-block">{{ draft.spec | pretty_json }}</pre>
 </section>
+{% endif %}
 
 {% if draft.gate_report.gates %}
 <section class="panel">

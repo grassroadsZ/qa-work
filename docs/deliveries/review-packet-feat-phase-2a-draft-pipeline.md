@@ -4,7 +4,7 @@
 - 分支: `feat/phase-2a-draft-pipeline`
 - HEAD: `c26a6e8918abd40ebc31a7571acd9a7f13372866`
 - 生成时间: 2026-12-06T09:55:00Z
-- 说明: 本文件由 `scripts/review_packet.sh` 的同格式逻辑生成，数据取自 PR #1（本地工作副本无 .git，Git Log 未含逐提交 --stat，Diff 与门禁结果与脚本输出一致）
+- 说明: 本文件由 `scripts/review_packet.sh` 的同格式逻辑生成，数据取自 PR #1（本地工作副本无 .git，Git Log 未含逐提交 --stat，Diff 与门禁结果与脚本输出一致）。2026-12-06 追加合并前高优修复 3 项后，门禁更新为 93 passed（见 docs/deliveries/phase2a-draft-pipeline.md 六（补）节）；第 4 节 Diff 覆盖至 PR 首批 5 个提交，修复提交的 Diff 见 PR #1 新增提交。
 
 ## 1. Git Log
 
@@ -23,7 +23,7 @@ $ .venv/bin/ruff check .
 All checks passed!
 ruff 退出码: 0
 $ .venv/bin/pytest -q
-87 passed, 1 warning in 17.17s
+93 passed, 1 warning in 17.89s
 pytest 退出码: 0
 ```
 

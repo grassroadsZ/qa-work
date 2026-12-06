@@ -37,7 +37,7 @@ from typing import Any, Literal
 from jinja2 import Environment, FileSystemLoader
 from pydantic import BaseModel, Field, ValidationError
 
-from qaw.adapters.generic_pytest import GenericPytestAdapter
+from qaw.adapters.generic_pytest import GenericPytestAdapter, _resolve_project_python
 from qaw.core.errors import ADAPTER_ERROR, GATE_FAILED, NOT_FOUND, VALIDATION_ERROR, QawError
 from qaw.core.project_service import get_project
 from qaw.core.redact import redact_text
@@ -225,6 +225,25 @@ def _check_case_spec(spec: CaseDraftSpec) -> None:
                 f"结果变量名格式不正确: {call.assign_to}",
                 {"assign_to": call.assign_to},
             )
+        for arg_key in call.args:
+            if not _IDENTIFIER_RE.match(arg_key):
+                raise QawError(
+                    VALIDATION_ERROR,
+                    f"调用参数名格式不正确: {arg_key}，仅允许字母、数字和下划线，且不能以数字开头",
+                    {"arg": arg_key},
+                )
+    for assertion in spec.assertions:
+        expr = (assertion.expr or "").strip()
+        if not expr:
+            raise QawError(VALIDATION_ERROR, "断言表达式不能为空", {"expr": assertion.expr})
+        try:
+            ast.parse(expr, mode="eval")
+        except SyntaxError as exc:
+            raise QawError(
+                VALIDATION_ERROR,
+                f"断言表达式不是合法 Python 表达式: {expr}（{exc.msg}），请修正后再提交",
+                {"expr": expr},
+            ) from exc
 
 
 def _validate_spec(draft_type: str, spec: dict[str, Any]) -> BaseModel:
@@ -421,6 +440,13 @@ def _py_kwargs(args: dict[str, Any] | None) -> str:
     """把调用参数 dict 渲染为确定性的关键字参数串（按 key 排序）。"""
     if not args:
         return ""
+    for key in args:
+        if not _IDENTIFIER_RE.match(key):
+            raise QawError(
+                VALIDATION_ERROR,
+                f"调用参数名格式不正确: {key}，仅允许字母、数字和下划线，且不能以数字开头",
+                {"arg": key},
+            )
     return ", ".join(f"{key}={_py_literal(args[key])}" for key in sorted(args))
 
 
@@ -450,7 +476,18 @@ def _sanitize_render_spec(value: Any, key: str | None = None) -> Any:
     if isinstance(value, list):
         return [_sanitize_render_spec(item, key) for item in value]
     if isinstance(value, str) and key in _DOCSTRING_TEXT_KEYS:
-        return value.replace('"""', '"').replace("\r", "")
+        text = value.replace('"""', '"').replace("\r", "")
+        if key in {"title", "name"}:
+            # 单行标题/名称不允许换行，换行符改为空格，避免模板换行破坏结构。
+            text = text.replace("\n", " ")
+        if text.endswith("\\"):
+            # 末尾恰好是反斜杠时，拼上模板里的 """ 会转义第一个引号而破坏
+            # 三引号闭合：再补一个反斜杠，源码里 "\\" 即一个反斜杠，无警告。
+            text += "\\"
+        elif text.endswith('"'):
+            # 末尾是引号时补一个空格隔离，避免与模板的 """ 粘连。
+            text += " "
+        return text
     return value
 
 
@@ -614,6 +651,35 @@ def _unregistered_import_errors(
     return errors
 
 
+_FORBIDDEN_CALLS = {"eval", "exec", "__import__"}
+
+
+def _dangerous_call_errors(content: str, file_path: str) -> list[GateErrorItem]:
+    """拦截 eval / exec / __import__：草案代码不得动态执行任意代码。"""
+    errors: list[GateErrorItem] = []
+    try:
+        tree = ast.parse(content, filename=file_path)
+    except SyntaxError:
+        return errors
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name: str | None = None
+        if isinstance(node.func, ast.Name):
+            name = node.func.id
+        elif isinstance(node.func, ast.Attribute):
+            name = node.func.attr
+        if name in _FORBIDDEN_CALLS:
+            errors.append(
+                GateErrorItem(
+                    line=node.lineno,
+                    rule="forbid_eval_exec_import",
+                    message=f"禁止在用例中调用 {name}，请改用已登记的能力方法或标准断言",
+                )
+            )
+    return errors
+
+
 def _extra_ast_guard(
     conn: sqlite3.Connection,
     project: ProjectOut,
@@ -634,6 +700,7 @@ def _extra_ast_guard(
     for file_path, content in sorted(rendered_files.items()):
         errors.extend(_branch_assertion_errors(content, file_path))
         errors.extend(_unregistered_import_errors(content, file_path, allowed))
+        errors.extend(_dangerous_call_errors(content, file_path))
     return errors
 
 
@@ -653,9 +720,19 @@ def _run_smoke_gate(
     root: Path,
     rendered_files: dict[str, str],
     target_file: str,
+    python_bin: str,
 ) -> GateCheckItem:
-    """可选单条真实试跑门禁：在临时沙箱中实际执行渲染出的用例文件。"""
+    """可选单条真实试跑门禁：在临时沙箱中实际执行渲染出的用例文件。
+
+    必须用被测项目配置的 Python 解释器（``config.python_bin``，如
+    TestFramework 的独立 .venv），不得用工作台自身的 ``sys.executable``：
+    否则挂载有独立依赖（如 loguru、pymysql）的项目时会直接 ModuleNotFoundError。
+    """
     gate = GateCheckItem(name="smoke_run", passed=None)
+    # 优先用项目配置的解释器（见 _resolve_project_python）：
+    # TestFramework 这类有独立 .venv 的项目会走项目内的解释器，
+    # 不会再因缺 loguru/pymysql 而 ModuleNotFoundError。
+    python = _resolve_project_python(root, python_bin)
     with tempfile.TemporaryDirectory(prefix="qaw-smoke-") as temp_dir:
         base = Path(temp_dir)
         target = base / target_file
@@ -664,7 +741,7 @@ def _run_smoke_gate(
         env = {**os.environ, "PYTHONPATH": str(root)}
         try:
             completed = subprocess.run(
-                [sys.executable, "-m", "pytest", str(target), "-q", "--no-header"],
+                [python, "-m", "pytest", str(target), "-q", "--no-header"],
                 cwd=base,
                 env=env,
                 check=False,
@@ -755,7 +832,9 @@ def _run_quality_gates(
         gates_by_name[name].passed for name in ("ruff", "ast_guard", "pytest_collect")
     )
     if run_smoke and draft_type in {"pytest_case", "refactor_case"} and first_three_ok:
-        gates_by_name["smoke_run"] = _run_smoke_gate(root, rendered_files, target_file)
+        gates_by_name["smoke_run"] = _run_smoke_gate(
+            root, rendered_files, target_file, project.config.python_bin
+        )
         report.gates = [gates_by_name[name] for name in _GATE_NAMES]
     report.passed = all(gate.passed for gate in report.gates if gate.passed is not None)
     return report
