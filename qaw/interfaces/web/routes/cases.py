@@ -60,6 +60,7 @@ def cases_page(
         "case_total": (
             catalog_service.search_cases(conn, project.id, limit=1).total if project else 0
         ),
+        "envs": list(project.config.environments.keys()) if project else [],
     }
     if is_htmx(request) and request.headers.get("HX-History-Restore-Request") != "true":
         return render_partial(

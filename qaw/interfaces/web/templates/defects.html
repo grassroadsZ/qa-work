@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}缺陷归因 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>缺陷归因与回归</h1>
+    <p class="subtitle">失败用例按环境阻塞 / 真实缺陷等归类，回归清单只通过执行队列重跑，绝不直接写目标仓库。</p>
+  </div>
+</div>
+
+{% if not current_project %}
+  <div class="empty-state panel">
+    <h2>暂无挂载项目</h2>
+    <p>请先执行 <code>qaw project add &lt;项目路径&gt;</code> 挂载项目。</p>
+  </div>
+{% else %}
+<section class="panel">
+  <div class="panel-head"><h2>一键生成 Bug 草稿</h2></div>
+  <form method="post" action="/defects/from-run" class="form-grid">
+    <div class="field">
+      <label>执行记录 ID <span class="required-mark">*</span></label>
+      <input type="text" name="run_id" required placeholder="如 run-finished">
+    </div>
+    <div class="field">
+      <label>失败用例 nodeid <span class="required-mark">*</span></label>
+      <input type="text" name="nodeid" required placeholder="如 tests/api/test_order.py::test_create">
+    </div>
+    <div class="field">
+      <label>缺陷标题（可选）</label>
+      <input type="text" name="title" placeholder="留空则自动生成“项目名 用例执行失败：nodeid”">
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">生成 Bug 草稿</button>
+    </div>
+  </form>
+  <p class="hint">生成时自动调用归因分类（环境阻塞 / 真实缺陷等），并组装断言与脱敏 HTTP 证据、回归清单；Markdown 报告可在缺陷详情页下载。</p>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>缺陷列表</h2>
+    <span class="muted">共 {{ defects | length }} 条</span>
+  </div>
+  <div class="tab-row">
+    <a class="tab {% if not category %}active{% endif %}" href="/defects{% if status %}?status={{ status }}{% endif %}">全部分类</a>
+    {% for key, label in category_labels.items() %}
+      <a class="tab {% if category == key %}active{% endif %}" href="/defects?category={{ key }}{% if status %}&amp;status={{ status }}{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <div class="tab-row">
+    <a class="tab {% if not status %}active{% endif %}" href="/defects{% if category %}?category={{ category }}{% endif %}">全部状态</a>
+    {% for key, label in status_labels.items() %}
+      <a class="tab {% if status == key %}active{% endif %}" href="/defects?status={{ key }}{% if category %}&amp;category={{ category }}{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  {% if not defects %}
+    <div class="empty-state slim">暂无缺陷，先在上方从失败执行记录生成一份 Bug 草稿，或用 MCP 创建。</div>
+  {% else %}
+    <table class="table compact">
+      <thead><tr><th>缺陷</th><th>归因分类</th><th>状态</th><th>失败用例</th><th>执行记录</th><th>负责人</th><th>更新时间</th></tr></thead>
+      <tbody>
+      {% for defect in defects %}
+        <tr>
+          <td><a href="/defects/{{ defect.id }}">{{ defect.title }}</a></td>
+          <td><span class="badge {% if defect.category == 'env_block' %}badge-warn{% elif defect.category == 'bug' %}badge-danger{% elif defect.category == 'flaky' %}badge-info{% else %}badge-neutral{% endif %}">{{ category_labels.get(defect.category, defect.category) }}</span></td>
+          <td><span class="badge {% if defect.status == 'fixed' or defect.status == 'closed' %}badge-ok{% elif defect.status == 'confirmed' %}badge-info{% else %}badge-neutral{% endif %}">{{ status_labels.get(defect.status, defect.status) }}</span></td>
+          <td><code>{{ defect.nodeid or '-' }}</code></td>
+          <td>{% if defect.run_id %}<a href="/runs/{{ defect.run_id }}"><code>{{ defect.run_id }}</code></a>{% else %}-{% endif %}</td>
+          <td>{{ defect.owner or '-' }}</td>
+          <td>{{ defect.updated_at | localtime }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

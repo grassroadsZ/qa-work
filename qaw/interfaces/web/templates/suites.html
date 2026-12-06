@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}无代码编排套件 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>无代码编排套件</h1>
+    <p class="subtitle">把“Recipe 造数 + 多条 pytest 用例”串成套件，一键按序执行；失败步骤后停止。</p>
+  </div>
+</div>
+
+{% if not current_project %}
+  <div class="empty-state panel">
+    <h2>暂无挂载项目</h2>
+    <p>请先执行 <code>qaw project add &lt;项目路径&gt;</code> 挂载项目。</p>
+  </div>
+{% else %}
+<section class="panel">
+  <div class="panel-head"><h2>新建套件</h2></div>
+  <form method="post" action="/suites" class="form-grid">
+    <div class="field">
+      <label>套件名称 <span class="required-mark">*</span></label>
+      <input type="text" name="name" required maxlength="120" placeholder="如 下单全流程回归">
+    </div>
+    <div class="field">
+      <label>执行环境 <span class="required-mark">*</span></label>
+      <select name="environment" required>
+        {% for env in envs %}<option value="{{ env }}">{{ env }}</option>{% else %}<option value="">未配置环境</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field field-wide">
+      <label>描述</label>
+      <input type="text" name="description" maxlength="300" placeholder="套件用途（可选）">
+    </div>
+    <div class="field field-wide">
+      <label>步骤 JSON <span class="required-mark">*</span></label>
+      <textarea name="steps_json" rows="8" required placeholder='[{"kind": "recipe", "recipe_id": "sample-seed-order", "params": {"amount": 100}}, {"kind": "pytest", "target": "tests/api/order/test_order_create.py::test_create_order_returns_created_status"}]'></textarea>
+      <p class="hint">每步为 recipe（recipe_id + params）或 pytest（target 为 nodeid 或目录，可加 name 显示名、stop_on_fail）；执行时按序入队，等上一步结束再入队下一步。</p>
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">创建套件</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>套件列表</h2>
+    <span class="muted">共 {{ suites | length }} 个</span>
+  </div>
+  {% if not suites %}
+    <div class="empty-state slim">暂无套件，先在上方新建，或在“用例语义树”勾选用例后点“存为套件”。</div>
+  {% else %}
+    <table class="table compact">
+      <thead><tr><th>套件</th><th>环境</th><th>步骤</th><th>更新时间</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for suite in suites %}
+        <tr>
+          <td><a href="/suites/{{ suite.id }}">{{ suite.name }}</a>{% if suite.description %}<div class="muted">{{ suite.description }}</div>{% endif %}</td>
+          <td><code>{{ suite.environment }}</code></td>
+          <td>{{ suite.steps | length }} 步</td>
+          <td>{{ suite.updated_at | localtime }}</td>
+          <td>
+            <form method="post" action="/suites/{{ suite.id }}/run" class="inline-form">
+              <button type="submit" class="btn btn-primary">执行</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

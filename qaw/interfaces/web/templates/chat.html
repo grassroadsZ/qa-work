@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}AI 助手 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>AI 助手</h1>
+    <p class="subtitle">内嵌对话助手：只能调用 {{ tools | length }} 个窄口工具（与 MCP 共用同一套定义），没有通用文件读写与 shell 工具；工具调用每步上限 8 步。</p>
+  </div>
+</div>
+
+{% if not key_status.configured %}
+  <div class="alert alert-warn">
+    <strong>未配置模型，不可用。</strong>
+    <p>请先在下方保存模型 Key（只存 instance/keys/ 下文件），或设置环境变量 QAW_MODEL_API_KEY；未配置前助手不会伪装能聊天。</p>
+  </div>
+{% else %}
+  <div class="alert alert-ok">
+    <strong>模型已配置</strong>（来源：{% if key_status.source == 'env' %}环境变量{% else %}Key 文件{% endif %}，Key：<code>{{ key_status.masked }}</code>）。
+  </div>
+{% endif %}
+{% if key_saved %}
+  <div class="alert alert-ok">模型 Key 已保存到 instance/keys/ 下文件（0600 权限），页面只显示掩码。</div>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>模型配置</h2></div>
+  <form method="post" action="/chat/key" class="form-grid">
+    <div class="field">
+      <label>模型 Key <span class="required-mark">*</span></label>
+      <input type="password" name="api_key" autocomplete="off" placeholder="粘贴模型 Key（保存后只显示掩码）">
+      <p class="hint">只写入 instance/keys/model.key（0600），不存库、不进日志；当前：<code>{{ key_status.masked or '未配置' }}</code></p>
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">保存 Key</button>
+    </div>
+  </form>
+</section>
+
+<div class="panel">
+  <div class="panel-head"><h2>对话</h2></div>
+  {% if sessions %}
+    <p class="muted">历史会话：
+      {% for item in sessions %}
+        <a href="/chat?session_id={{ item.session_id }}"><code>{{ item.session_id[:8] }}</code>{% if item.preview %} · {{ item.preview }}{% endif %}</a>{% if not loop.last %} | {% endif %}
+      {% endfor %}
+    </p>
+  {% endif %}
+
+  {% if session and session.messages %}
+    {% for msg in session.messages %}
+      <div class="panel" style="margin-bottom: 10px;">
+        <p><strong>{% if msg.role == 'user' %}你{% else %}助手{% endif %}</strong></p>
+        <p style="white-space: pre-wrap;">{{ msg.content }}</p>
+        {% if msg.links %}
+          <p>
+            {% for link in msg.links %}
+              <a class="btn btn-ghost" href="{{ link.url }}">{% if link.kind == 'draft' %}查看草案 {{ link.id }}{% else %}查看执行 {{ link.id }}{% endif %}</a>
+            {% endfor %}
+          </p>
+        {% endif %}
+        {% if msg.tool_calls %}
+          <details open>
+            <summary>工具调用（{{ msg.tool_calls | length }} 步）</summary>
+            {% for call in msg.tool_calls %}
+              <div style="margin-top: 8px;">
+                <p><code>{{ call.step }}. {{ call.tool_name }}</code>
+                  {% if call.ok %}<span class="badge badge-ok">成功</span>{% else %}<span class="badge badge-danger">失败</span>{% endif %}
+                </p>
+                <p class="muted">入参</p>
+                <pre>{{ call.arguments | pretty_json }}</pre>
+                <p class="muted">结果</p>
+                <pre>{{ call.result | pretty_json }}</pre>
+              </div>
+            {% endfor %}
+          </details>
+        {% endif %}
+        {% if msg.stopped_reason %}
+          <p class="muted">停止原因：<code>{{ msg.stopped_reason }}</code></p>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% else %}
+    <div class="empty-state slim">还没有消息。先确认模型已配置，再输入问题，例如“列出已挂载项目”。</div>
+  {% endif %}
+
+  <form method="post" action="/chat" class="form-grid">
+    <input type="hidden" name="session_id" value="{{ session_id }}">
+    <div class="field">
+      <label>模型服务地址（base_url）</label>
+      <input type="text" name="base_url" value="{{ base_url }}" placeholder="https://api.openai.com/v1">
+    </div>
+    <div class="field">
+      <label>模型（model）</label>
+      <input type="text" name="model" value="{{ model }}" placeholder="gpt-4o-mini">
+    </div>
+    <div class="field field-wide">
+      <label>消息 <span class="required-mark">*</span></label>
+      <textarea name="message" rows="3" required placeholder="例如：列出已挂载项目，并找出未覆盖的接口"></textarea>
+      <p class="hint">每轮工具调用上限 8 步；同一工具用相同参数连续失败 2 次会自动中断并说明原因。</p>
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary" {% if not key_status.configured %}disabled title="未配置模型，不可用"{% endif %}>发送</button>
+    </div>
+  </form>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>可用工具（与 MCP 共用）</h2></div>
+  <table class="table compact">
+    <thead><tr><th>工具</th><th>说明</th><th>权限</th></tr></thead>
+    <tbody>
+    {% for tool in tools %}
+      <tr>
+        <td><code>{{ tool.name }}</code></td>
+        <td>{{ tool.description }}</td>
+        <td>{{ tool.permission }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

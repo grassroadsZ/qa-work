@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}缺陷 {{ defect.id }} · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ defect.title }} <span class="badge {% if defect.category == 'env_block' %}badge-warn{% elif defect.category == 'bug' %}badge-danger{% elif defect.category == 'flaky' %}badge-info{% else %}badge-neutral{% endif %}">{{ category_labels.get(defect.category, defect.category) }}</span> <span class="badge {% if defect.status == 'fixed' or defect.status == 'closed' %}badge-ok{% elif defect.status == 'confirmed' %}badge-info{% else %}badge-neutral{% endif %}">{{ status_labels.get(defect.status, defect.status) }}</span></h1>
+    <p class="subtitle"><code>{{ defect.id }}</code>{% if defect.nodeid %} · 失败用例 <code>{{ defect.nodeid }}</code>{% endif %}{% if defect.run_id %} · 执行记录 <a href="/runs/{{ defect.run_id }}"><code>{{ defect.run_id }}</code></a>{% endif %}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/defects">← 返回缺陷列表</a>
+    {% if defect.run_id %}
+      <a class="btn" href="/runs/{{ defect.run_id }}/report.md">下载 Markdown 报告</a>
+    {% endif %}
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>缺陷信息</h2></div>
+  <dl class="detail-list">
+    <dt>严重程度</dt><dd>{{ defect.severity }}</dd>
+    <dt>归因分类</dt><dd>{{ category_labels.get(defect.category, defect.category) }}（{{ defect.category }}）</dd>
+    <dt>状态</dt><dd>{{ status_labels.get(defect.status, defect.status) }}</dd>
+    <dt>负责人</dt><dd>{{ defect.owner or '-' }}</dd>
+    <dt>创建时间</dt><dd>{{ defect.created_at | localtime }}</dd>
+    <dt>更新时间</dt><dd>{{ defect.updated_at | localtime }}</dd>
+  </dl>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>根因分析</h2></div>
+  {% if defect.root_cause %}
+    <p>{{ defect.root_cause }}</p>
+  {% else %}
+    <div class="empty-state slim">暂未填写根因分析。</div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>回归清单</h2><span class="muted">共 {{ defect.regression_list | length }} 条</span></div>
+  {% if not defect.regression_list %}
+    <div class="empty-state slim">暂无回归清单，无法重跑。</div>
+  {% else %}
+    <ul>
+      {% for nodeid in defect.regression_list %}
+        <li><code>{{ nodeid }}</code></li>
+      {% endfor %}
+    </ul>
+    <form method="post" action="/defects/{{ defect.id }}/rerun" class="inline-form">
+      <label class="inline-label">执行环境
+        <select name="env">
+          {% for env in envs %}<option value="{{ env }}">{{ env }}</option>{% else %}<option value="">未配置环境</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="btn btn-primary">一键重跑回归清单</button>
+    </form>
+    <p class="hint">重跑只通过执行队列入队（pytest 任务），由 Worker 异步执行，不直接写目标仓库。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>证据预览</h2><span class="muted">断言与 HTTP 轨迹已脱敏</span></div>
+  {% if defect.evidence_md %}
+    <pre class="code-block">{{ defect.evidence_md }}</pre>
+  {% else %}
+    <div class="empty-state slim">暂无证据。</div>
+  {% endif %}
+</section>
+{% endblock %}

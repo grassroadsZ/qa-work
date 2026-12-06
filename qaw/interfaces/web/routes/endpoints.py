@@ -1,4 +1,4 @@
-"""接口契约页面：导入 OpenAPI、检索、变更过滤与详情。"""
+"""接口契约页面：导入 OpenAPI、检索、变更过滤与详情、Apifox 在线同步。"""
 
 from __future__ import annotations
 
@@ -21,6 +21,21 @@ from qaw.interfaces.web.common import (
 router = APIRouter(prefix="/endpoints", tags=["endpoints"])
 
 
+def _apifox_context(request: Request, conn: DbConn, project_id: str | None):
+    """Apifox 配置（掩码视图）与最新快照的覆盖率缺口；损坏的配置文件降级为未配置。"""
+    if project_id is None:
+        return None, []
+    try:
+        config = apifox_service.get_apifox_config(request.app.state.config.keys_dir, project_id)
+    except QawError:
+        config = None
+    try:
+        gaps = apifox_service.get_coverage_gaps(conn, project_id)
+    except QawError:
+        gaps = []
+    return config, gaps
+
+
 @router.get("", response_class=HTMLResponse)
 def endpoints_page(
     request: Request,
@@ -31,6 +46,14 @@ def endpoints_page(
     imported: str = "",
     version: str = "",
     count: str = "",
+    synced: str = "",
+    sync_version: str = "",
+    sync_added: str = "",
+    sync_modified: str = "",
+    sync_removed: str = "",
+    sync_gaps: str = "",
+    sync_count: str = "",
+    config_saved: str = "",
 ) -> HTMLResponse:
     project = resolve_project(conn, request)
     endpoints = apifox_service.search_endpoints(
@@ -48,6 +71,9 @@ def endpoints_page(
             endpoints=endpoints,
             filters=filters,
         )
+    apifox_config, coverage_gaps = _apifox_context(
+        request, conn, project.id if project else None
+    )
     return render_page(
         request,
         conn,
@@ -58,6 +84,16 @@ def endpoints_page(
         imported=imported,
         imported_version=version,
         imported_count=count,
+        synced=synced,
+        sync_version=sync_version,
+        sync_added=sync_added,
+        sync_modified=sync_modified,
+        sync_removed=sync_removed,
+        sync_gaps=sync_gaps,
+        sync_count=sync_count,
+        config_saved=config_saved,
+        apifox_config=apifox_config,
+        coverage_gaps=coverage_gaps,
     )
 
 
@@ -92,6 +128,66 @@ async def import_endpoint_file(
         }
     )
     return RedirectResponse(f"{request.url_for('endpoints_page')}?{query}", status_code=303)
+
+
+@router.post("/apifox-config")
+def save_apifox_config_route(
+    request: Request,
+    conn: DbConn,
+    apifox_project_id: Annotated[str, Form()] = "",
+    access_token: Annotated[str, Form()] = "",
+    base_url: Annotated[str, Form()] = "",
+) -> RedirectResponse:
+    """保存 Apifox 配置（Token 明文只进 instance/keys/ 文件，页面只回显掩码）。"""
+    project = resolve_project(conn, request)
+    if project is None:
+        raise QawError(VALIDATION_ERROR, "尚未挂载任何项目，请先执行 qaw project add")
+    existing = apifox_service.get_apifox_config(request.app.state.config.keys_dir, project.id)
+    resolved_project_id = apifox_project_id.strip() or (
+        existing.apifox_project_id if existing else ""
+    )
+    resolved_base_url = base_url.strip() or (
+        existing.base_url if existing else apifox_service.APIFOX_DEFAULT_BASE_URL
+    )
+    # access_token 留空时复用已保存的 Token（服务层处理）；从未保存过则报中文错。
+    apifox_service.save_apifox_config(
+        request.app.state.config.keys_dir,
+        project.id,
+        project_id_apifox=resolved_project_id,
+        token=access_token.strip() or None,
+        base_url=resolved_base_url,
+    )
+    return RedirectResponse("/endpoints?config_saved=1", status_code=303)
+
+
+@router.post("/apifox-sync")
+def sync_from_apifox_route(
+    request: Request,
+    conn: DbConn,
+    version_label: Annotated[str, Form()] = "",
+) -> RedirectResponse:
+    """从 Apifox 在线同步：用已保存配置只读拉取，增量 Diff 后展示摘要与覆盖缺口。"""
+    project = resolve_project(conn, request)
+    if project is None:
+        raise QawError(VALIDATION_ERROR, "尚未挂载任何项目，请先执行 qaw project add")
+    result = apifox_service.sync_from_apifox(
+        conn,
+        project.id,
+        keys_dir=request.app.state.config.keys_dir,
+        version_label=version_label.strip() or None,
+    )
+    query = urlencode(
+        {
+            "synced": result.snapshot_id,
+            "sync_version": result.version_label,
+            "sync_added": len(result.added),
+            "sync_modified": len(result.modified),
+            "sync_removed": len(result.removed),
+            "sync_gaps": len(result.coverage_gaps),
+            "sync_count": result.endpoint_count,
+        }
+    )
+    return RedirectResponse(f"/endpoints?{query}", status_code=303)
 
 
 @router.get("/detail", response_class=HTMLResponse)

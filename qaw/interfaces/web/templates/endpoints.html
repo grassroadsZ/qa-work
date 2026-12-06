@@ -14,6 +14,20 @@
 </div>
 {% endif %}
 
+{% if synced %}
+<div class="alert alert-ok">
+  Apifox 在线同步成功：版本 <strong>{{ sync_version }}</strong>，接口数 <strong>{{ sync_count }}</strong>，
+  新增 <strong>{{ sync_added }}</strong>，修改 <strong>{{ sync_modified }}</strong>，删除 <strong>{{ sync_removed }}</strong>，
+  覆盖缺口 <strong>{{ sync_gaps }}</strong>，快照 <code>{{ synced }}</code>。
+</div>
+{% endif %}
+
+{% if config_saved %}
+<div class="alert alert-ok">
+  Apifox 配置已保存。Token 只存于 instance/keys/（文件权限 0600），不写入数据库，页面只显示掩码。
+</div>
+{% endif %}
+
 <section class="panel">
   <div class="panel-head"><h2>导入 OpenAPI / Apifox</h2></div>
   <form method="post" action="/endpoints/import" enctype="multipart/form-data" class="form-grid import-form">
@@ -33,6 +47,50 @@
       <button type="submit" class="btn btn-primary">导入并计算 Diff</button>
     </div>
   </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Apifox 在线同步</h2></div>
+  <p class="muted">只读拉取：POST /v1/projects/{Apifox 项目 ID}/export-openapi，不写回 Apifox；按快照增量 Diff，不清空重插。</p>
+  <form method="post" action="/endpoints/apifox-config" class="form-grid import-form">
+    <div class="field">
+      <label>Apifox 项目 ID <span class="required-mark">*</span></label>
+      <input type="text" name="apifox_project_id" placeholder="如 4051641" value="{{ apifox_config.apifox_project_id if apifox_config else '' }}">
+    </div>
+    <div class="field">
+      <label>Access Token（只读）</label>
+      <input type="password" name="access_token" placeholder="留空则保留已保存的 Token" autocomplete="off">
+      {% if apifox_config and apifox_config.has_token %}
+      <small class="muted">已配置 Token：<code>{{ apifox_config.token_masked }}</code>（仅显示掩码）</small>
+      {% else %}
+      <small class="muted">尚未配置 Token，保存后只显示掩码。</small>
+      {% endif %}
+    </div>
+    <div class="field">
+      <label>服务地址</label>
+      <input type="text" name="base_url" placeholder="https://api.apifox.com" value="{{ apifox_config.base_url if apifox_config else 'https://api.apifox.com' }}">
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn">保存 Apifox 配置</button>
+    </div>
+  </form>
+  <form method="post" action="/endpoints/apifox-sync" class="form-grid import-form">
+    <div class="field">
+      <label>同步版本标签（可选）</label>
+      <input type="text" name="version_label" placeholder="留空自动生成，如 apifox-20261206-120000">
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">在线同步</button>
+    </div>
+  </form>
+  {% if coverage_gaps %}
+  <div class="panel-head"><h2>覆盖率缺口（本次变更中尚未被用例覆盖）</h2></div>
+  <ul>
+    {% for gap in coverage_gaps %}
+    <li><code>{{ gap.method }} {{ gap.path }}</code> · {{ gap.change_status }} · {{ gap.summary or '' }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
 </section>
 
 <section class="panel">
