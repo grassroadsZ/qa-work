@@ -22,7 +22,7 @@
       <tr>
         <td>{{ loop.index }}</td>
         <td>{{ run.run_type }}</td>
-        <td><a href="/runs/{{ run.id }}"><code>{{ run.id }}</code></a><div class="muted">{{ run.target_ref }}</div></td>
+        <td class="preview"><a href="/runs/{{ run.id }}"><code>{{ run.id }}</code></a><div class="muted">{{ run.target_ref }}</div></td>
         <td>{{ run_status(run.status) }}</td>
         <td>{{ run.summary.passed }} / {{ run.summary.failed }} / {{ run.summary.skipped }}</td>
       </tr>
@@ -53,9 +53,9 @@
         <tr>
           <td>{{ loop.index }}</td>
           <td>{% if step.kind == 'recipe' %}Recipe{% else %}pytest{% endif %}</td>
-          <td><code>{{ step.recipe_id or step.target or step.ref or '-' }}</code></td>
+          <td class="preview"><code>{{ step.recipe_id or step.target or step.ref or '-' }}</code></td>
           <td>{{ step.name or '-' }}</td>
-          <td><code>{{ step.params | pretty_json if step.params else '-' }}</code></td>
+          <td class="preview"><code>{{ step.params | pretty_json if step.params else '-' }}</code></td>
           <td>{% if step.stop_on_fail is false %}继续{% else %}停止{% endif %}</td>
         </tr>
       {% endfor %}

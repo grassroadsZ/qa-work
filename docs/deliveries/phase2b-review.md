@@ -116,3 +116,9 @@ with ZipFile(wheel) as archive:
     print(wheel.name, names)
 PY
 ```
+
+## 7. 浏览器复验发现的表格溢出
+
+| 级别 | 触发操作与参数 | 原实际结果 | 预期与整改 |
+| --- | --- | --- | --- |
+| P2 | 1200px 宽浏览器打开含 `tests/api/order/test_order_create.py::test_create_order_returns_created_status` 的套件详情 | 步骤引用连续长字符串撑开表格，显示名与参数列挤压，末列超出面板 | 引用与参数单元格复用现有 `preview` 换行样式，保留完整 nodeid 与执行链接 |
