@@ -10,13 +10,15 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any
 
+from qaw.config import WorkbenchConfig
 from qaw.core.redact import redact_dict
 
 from .client import ChatResponse, ModelClientError
-from .tool_registry import call_tool, to_openai_tools
+from .tool_registry import call_tool, to_openai_tools, use_config
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +91,7 @@ class ChatResult:
 
 
 def _canonical_arguments(arguments: dict[str, Any]) -> str:
-    return json.dumps(redact_dict(arguments), ensure_ascii=False, sort_keys=True, default=str)
+    return json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str)
 
 
 def run_chat(
@@ -98,6 +100,7 @@ def run_chat(
     history: list[dict[str, Any]] | None = None,
     max_steps: int = MAX_STEPS,
     system_prompt: str = SYSTEM_PROMPT,
+    config: WorkbenchConfig | None = None,
 ) -> ChatResult:
     """执行一轮带工具调用的对话。
 
@@ -148,6 +151,10 @@ def run_chat(
                 steps_used=len(steps),
             )
 
+        calls = [
+            {**call, "id": call.get("id") or f"call-{len(steps) + index + 1}"}
+            for index, call in enumerate(response.tool_calls)
+        ]
         messages.append(
             {
                 "role": "assistant",
@@ -163,17 +170,33 @@ def run_chat(
                             ),
                         },
                     }
-                    for i, call in enumerate(response.tool_calls)
+                    for i, call in enumerate(calls)
                 ],
             }
         )
         interrupted_reason: str | None = None
-        for call in response.tool_calls:
+        for call in calls:
             if len(steps) >= max_steps:
                 break
             tool_name = str(call.get("name") or "")
             arguments = dict(call.get("arguments") or {})
-            result = call_tool(tool_name, arguments)
+            if call.get("argument_error"):
+                result = {
+                    "ok": False,
+                    "error": {"code": "INVALID_ARGUMENTS", "message": call["argument_error"], "details": {}},
+                }
+            elif tool_name in {"run_recipe", "run_suite"} and arguments.get("confirmed"):
+                result = {
+                    "ok": False,
+                    "error": {
+                        "code": "CONFIRMATION_REQUIRED",
+                        "message": "危险操作请在 Recipe 或套件页面人工确认后执行",
+                        "details": {},
+                    },
+                }
+            else:
+                with use_config(config) if config is not None else nullcontext():
+                    result = call_tool(tool_name, arguments)
             redacted_args = redact_dict(arguments)
             redacted_result = redact_dict(result)
             ok = bool(result.get("ok"))
@@ -287,7 +310,7 @@ def stored_to_model_messages(stored: list[dict[str, Any]]) -> list[dict[str, Any
     return messages
 
 
-_DRAFT_TOOLS = {"submit_draft", "render_and_check_draft", "create_defect_draft"}
+_DRAFT_TOOLS = {"submit_draft", "render_and_check_draft"}
 _RUN_TOOLS = {"run_recipe", "run_pytest_scope", "get_run_result"}
 
 
@@ -301,7 +324,8 @@ def find_result_links(steps: list[StepRecord]) -> list[dict[str, str]]:
         if not item_id or (kind, item_id) in seen:
             return
         seen.add((kind, item_id))
-        url = f"/drafts/{item_id}" if kind == "draft" else f"/runs/{item_id}"
+        prefix = {"draft": "/drafts", "run": "/runs", "defect": "/defects", "suite": "/suites"}[kind]
+        url = f"{prefix}/{item_id}"
         links.append({"kind": kind, "id": item_id, "url": url})
 
     def _walk(value: Any) -> None:
@@ -326,4 +350,8 @@ def find_result_links(steps: list[StepRecord]) -> list[dict[str, str]]:
                 _add("draft", data["id"])
             elif step.tool_name in _RUN_TOOLS:
                 _add("run", data["id"])
+            elif step.tool_name == "create_defect_draft":
+                _add("defect", data["id"])
+        if step.tool_name == "run_suite" and isinstance(data, dict) and data.get("suite_id"):
+            _add("suite", data["suite_id"])
     return links

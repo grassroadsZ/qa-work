@@ -26,3 +26,18 @@
 ```
 
 新增的 4 个状态与参数回归在修复前全部失败；最终门禁结果见本记录末尾。
+
+## 2. AI 助手与 MCP
+
+| 级别 | 触发操作与参数 | 原实际结果 | 预期与整改 |
+| --- | --- | --- | --- |
+| P1 | `create_app(custom_config)` 配置独立数据目录，聊天调用 `list_projects` | 工具从进程 `QAW_DATA_DIR` 打开另一份库，返回空项目或其他实例数据 | 每轮工具调用通过 ContextVar 使用当前应用配置，线程池之间相互隔离 |
+| P1 | 模型调用 `run_recipe` / `run_suite` 并传 `confirmed=true` | 模型自行满足人工确认条件 | 聊天循环返回 `CONFIRMATION_REQUIRED`；危险操作转 Recipe 或套件页面确认 |
+| P1 | 模型生成参数 `params={"token":"<测试值>"}` | HTTP 客户端先脱敏，真实执行收到 `***REDACTED***` | 执行使用原始参数，展示、落盘和返回模型的结果继续脱敏 |
+| P2 | 聊天查套件或同步 Apifox | 助手 17 个工具，MCP 21 个工具 | 21 个工具全部使用同一个函数对象；去掉扩展工具重复的 DB/错误处理 |
+| P2 | 可空 `dict` / `str` 参数及 `targets="tests"` | PEP 604 Union 退成空 Schema，错误类型流入服务层 | Union 明确输出 `anyOf`，调用前按函数类型严格校验并返回结构化错误 |
+| P2 | 模型返回截断参数 JSON | 参数被替换成 `{}`，可能按默认值执行 | 保留解析错误，返回 `INVALID_ARGUMENTS`，本轮继续让模型修正 |
+| P2 | `POST /chat` 传 `session_id="../escape"` | 原始 ValueError 导致 500 | 路由转成中文 `QawError` 400；模型循环在线程池执行 |
+| P2 | 助手 `create_defect_draft` 返回缺陷 ID | 页面链接错误指向 `/drafts` | 按缺陷和套件类型分别指向 `/defects` 与 `/suites` |
+
+5 个新增复现在修复前全部失败；针对助手、MCP、Apifox、套件的 79 个测试已通过。

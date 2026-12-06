@@ -566,7 +566,7 @@ def test_mcp_register_apifox_tools_and_sync(tmp_path: Path, monkeypatch) -> None
         kwargs["http_client"] = transport
         return real_sync(conn, project_id, **kwargs)
 
-    monkeypatch.setattr(apifox_tools, "sync_from_apifox", fake_sync)
+    monkeypatch.setattr(apifox_service, "sync_from_apifox", fake_sync)
     result = apifox_tools.sync_apifox(
         "sample-shop",
         apifox_project_id=FAKE_APIFOX_PROJECT_ID,

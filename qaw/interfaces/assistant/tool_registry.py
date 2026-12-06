@@ -1,6 +1,6 @@
 """窄口工具注册表：MCP 与 Web 内嵌 AI 助手共用的唯一工具定义来源。
 
-单一事实来源：17 个工具函数的实现（签名、中文 docstring、底层调用）
+单一事实来源：21 个工具函数的实现（签名、中文 docstring、底层调用）
 只定义在这里。``qaw/interfaces/mcp/server.py`` 只做薄注册（把这里的函数
 挂到 FastMCP 上），助手经 ``call_tool`` / ``to_openai_tools`` 调用同一套
 函数、同一份 JSON Schema 定义，不存在第二份复制粘贴的定义。
@@ -22,10 +22,12 @@ import sqlite3
 import typing
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
+from types import UnionType
 from typing import Any, get_args, get_origin
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from qaw.config import WorkbenchConfig
 from qaw.core import (
@@ -38,8 +40,24 @@ from qaw.core import (
     project_service,
     recipe_service,
     runner_service,
+    suite_service,
 )
 from qaw.db import connect, init_db
+
+_CONFIG: ContextVar[WorkbenchConfig | None] = ContextVar("qaw_tool_config", default=None)
+
+
+def current_config() -> WorkbenchConfig:
+    return _CONFIG.get() or WorkbenchConfig.from_env()
+
+
+@contextmanager
+def use_config(config: WorkbenchConfig) -> Iterator[None]:
+    token = _CONFIG.set(config)
+    try:
+        yield
+    finally:
+        _CONFIG.reset(token)
 
 # ---------------------------------------------------------------------------
 # 工具实现：与原 MCP server.py 完全一致的行为（信封、错误结构不变）
@@ -48,7 +66,7 @@ from qaw.db import connect, init_db
 
 @contextmanager
 def _db() -> Iterator[sqlite3.Connection]:
-    cfg = WorkbenchConfig.from_env()
+    cfg = current_config()
     cfg.ensure_dirs()
     conn = connect(cfg.db_path)
     try:
@@ -284,7 +302,7 @@ def create_defect_draft(
 
 
 def query_knowledge(project_id: str, q: str = "", topic: str = "") -> dict[str, Any]:
-    """查询 .qa/ 跨会话知识库条目。"""
+    """查询工作台 SQLite 跨会话知识库条目。"""
     return _execute(
         lambda conn: knowledge_service.query_knowledge(conn, project_id, q=q, topic=topic)
     )
@@ -312,11 +330,61 @@ def save_knowledge(
     )
 
 
+def list_suites(project_id: str) -> dict[str, Any]:
+    """列出指定项目下的无代码编排套件。"""
+    return _execute(lambda conn: suite_service.list_suites(conn, project_id))
+
+
+def run_suite(
+    suite_id: str,
+    operator: str = "mcp",
+    timeout_seconds: float = 120.0,
+    confirmed: bool = False,
+) -> dict[str, Any]:
+    """按序入队执行套件，等待各步结果；需要已启动的 Worker。"""
+    return _execute(
+        lambda conn: suite_service.run_suite(
+            conn, suite_id, operator=operator, timeout_seconds=timeout_seconds, confirmed=confirmed
+        )
+    )
+
+
+def sync_apifox(
+    project_id: str,
+    apifox_project_id: str = "",
+    token: str = "",
+    base_url: str = "",
+    timeout: float = 30,
+    version_label: str = "",
+) -> dict[str, Any]:
+    """从 Apifox 只读拉取 OpenAPI，返回快照 Diff 和覆盖缺口。"""
+    return _execute(
+        lambda conn: apifox_service.sync_from_apifox(
+            conn,
+            project_id,
+            project_id_apifox=apifox_project_id or None,
+            token=token or None,
+            base_url=base_url or None,
+            timeout=timeout,
+            keys_dir=current_config().keys_dir,
+            version_label=version_label or None,
+        )
+    )
+
+
+def get_apifox_config_status(project_id: str) -> dict[str, Any]:
+    """读取 Apifox 配置状态，仅返回 Token 掩码。"""
+    return _execute(
+        lambda conn: apifox_service.get_apifox_config(current_config().keys_dir, project_id)
+        or {"configured": False, "project_id": project_id}
+    )
+
+
 # ---------------------------------------------------------------------------
 # 注册表：工具名 / 中文描述 / JSON Schema / 权限级别
 # ---------------------------------------------------------------------------
 
-TOOL_NAMES = (
+CORE_TOOL_NAMES = (
     "list_projects",
     "sync_project_index",
     "search_cases",
@@ -334,6 +402,12 @@ TOOL_NAMES = (
     "create_defect_draft",
     "query_knowledge",
     "save_knowledge",
+)
+TOOL_NAMES = CORE_TOOL_NAMES + (
+    "list_suites",
+    "run_suite",
+    "sync_apifox",
+    "get_apifox_config_status",
 )
 
 PERMISSIONS: dict[str, str] = {
@@ -354,6 +428,10 @@ PERMISSIONS: dict[str, str] = {
     "create_defect_draft": "write_repo",
     "query_knowledge": "read",
     "save_knowledge": "write_repo",
+    "list_suites": "read",
+    "run_suite": "exec_test",
+    "sync_apifox": "exec_test",
+    "get_apifox_config_status": "read",
 }
 
 PERMISSION_LEVELS = ("read", "exec_test", "write_repo")
@@ -385,11 +463,10 @@ def _annotation_to_schema(annotation: Any) -> dict[str, Any]:
     if annotation is inspect.Parameter.empty or annotation is Any:
         return {}
     origin = get_origin(annotation)
-    if origin is typing.Union:
-        args = [a for a in get_args(annotation) if a is not type(None)]
-        if len(args) == 1:
-            return _annotation_to_schema(args[0])
-        return {"anyOf": [_annotation_to_schema(a) for a in args]}
+    if origin in (typing.Union, UnionType):
+        return {"anyOf": [_annotation_to_schema(item) for item in get_args(annotation)]}
+    if annotation is type(None):
+        return {"type": "null"}
     if annotation is str:
         return {"type": "string"}
     if annotation is int:
@@ -510,6 +587,23 @@ def call_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, A
                 "message": f"工具 {name} 不支持参数：{', '.join(unknown)}",
                 "details": {"tool": name, "unknown_arguments": unknown},
             },
+        }
+    try:
+        hints = typing.get_type_hints(definition.func)
+        signature = inspect.signature(definition.func)
+        for parameter in signature.parameters.values():
+            if parameter.name in args:
+                TypeAdapter(hints[parameter.name]).validate_python(args[parameter.name], strict=True)
+            elif parameter.default is inspect.Parameter.empty:
+                raise TypeError(f"缺少必填参数 {parameter.name}")
+    except (ValidationError, TypeError) as exc:
+        if isinstance(exc, ValidationError):
+            details = [{"field": item["loc"], "message": item["msg"]} for item in exc.errors()]
+        else:
+            details = [{"message": str(exc)}]
+        return {
+            "ok": False,
+            "error": {"code": "INVALID_ARGUMENTS", "message": f"工具 {name} 参数校验失败", "details": details},
         }
     try:
         return definition.func(**args)

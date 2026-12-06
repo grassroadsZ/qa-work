@@ -54,7 +54,7 @@
         {% if msg.links %}
           <p>
             {% for link in msg.links %}
-              <a class="btn btn-ghost" href="{{ link.url }}">{% if link.kind == 'draft' %}查看草案 {{ link.id }}{% else %}查看执行 {{ link.id }}{% endif %}</a>
+              <a class="btn btn-ghost" href="{{ link.url }}">{% if link.kind == 'draft' %}查看草案{% elif link.kind == 'defect' %}查看缺陷{% elif link.kind == 'suite' %}查看套件{% else %}查看执行{% endif %} {{ link.id }}</a>
             {% endfor %}
           </p>
         {% endif %}

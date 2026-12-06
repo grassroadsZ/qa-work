@@ -112,14 +112,12 @@ class AlwaysToolClient:
 def test_registry_matches_mcp_tool_set() -> None:
     tools = asyncio.run(mcp_server.mcp.list_tools())
     mcp_names = {tool.name for tool in tools}
-    # 助手注册表覆盖 MCP 的 17 个核心工具；套件 2 个与 Apifox 2 个扩展
-    # 工具另行注册，不在注册表内，但同样挂在 MCP Server 上。
     extension = set(mcp_server.SUITE_TOOL_NAMES) | set(mcp_server.APIFOX_TOOL_NAMES)
-    assert set(TOOL_NAMES) == mcp_names - extension
+    assert set(TOOL_NAMES) == mcp_names
     assert extension <= mcp_names
-    assert set(REGISTRY) == set(mcp_server.TOOL_NAMES)
-    assert len(TOOL_NAMES) == 17
-    assert len(REGISTRY) == 17
+    assert set(mcp_server.TOOL_NAMES) <= set(REGISTRY)
+    assert len(TOOL_NAMES) == 21
+    assert len(REGISTRY) == 21
 
 
 def test_registry_shares_same_functions_as_mcp_server() -> None:
@@ -159,7 +157,7 @@ def test_registry_definitions_have_schema_and_permission() -> None:
 
 def test_openai_tools_shape() -> None:
     tools = to_openai_tools()
-    assert len(tools) == 17
+    assert len(tools) == 21
     assert tools[0]["type"] == "function"
     assert tools[0]["function"]["name"] == "list_projects"
 
@@ -332,6 +330,53 @@ def test_client_parses_tool_calls_and_never_returns_key() -> None:
     assert response.tool_calls[0]["name"] == "list_projects"
     assert SECRET_KEY not in json.dumps(response.tool_calls, ensure_ascii=False)
     assert SECRET_KEY not in (response.content or "")
+
+
+def test_client_keeps_execution_arguments_and_reports_invalid_json() -> None:
+    responses = [
+        '{"project_id":"demo","params":{"token":"fixture-value"}}',
+        '{"project_id":',
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"message": {
+            "tool_calls": [{
+                "id": "call-1",
+                "function": {"name": "run_recipe", "arguments": responses.pop(0)},
+            }],
+        }}]})
+
+    client = OpenAICompatibleClient(SECRET_KEY, transport=httpx.MockTransport(handler))
+    try:
+        response = client.chat([])
+        assert response.tool_calls[0]["arguments"]["params"]["token"] == "fixture-value"
+        response = client.chat([])
+        assert response.tool_calls[0]["argument_error"]
+    finally:
+        client.close()
+
+
+def test_tool_arguments_require_types_and_optional_schemas() -> None:
+    assert REGISTRY["run_recipe"].parameters["properties"]["params"]["anyOf"] == [
+        {"type": "object"}, {"type": "null"},
+    ]
+    assert REGISTRY["get_api_coverage_gaps"].parameters["properties"]["snapshot_id"]["anyOf"] == [
+        {"type": "string"}, {"type": "null"},
+    ]
+    result = call_tool("run_pytest_scope", {"project_id": "demo", "env": "test", "targets": "tests"})
+    assert result["error"]["code"] == "INVALID_ARGUMENTS"
+
+
+def test_loop_refuses_model_supplied_confirmation(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("QAW_DATA_DIR", str(tmp_path))
+    client = FakeClient([
+        _tool_response("run_recipe", {
+            "project_id": "demo", "recipe_id": "dangerous", "env": "test", "confirmed": True,
+        }),
+        ChatResponse(content="请在执行页面确认"),
+    ])
+    result = run_chat(client, "执行清理")
+    assert result.steps[0].result["error"]["code"] == "CONFIRMATION_REQUIRED"
 
 
 def test_client_http_error_is_chinese() -> None:
@@ -600,6 +645,36 @@ def test_chat_post_with_fake_client(chat_client, monkeypatch) -> None:
     stored = load_session(cfg, sessions[0]["session_id"])["messages"]
     assert stored[1]["tool_calls"][0]["tool_name"] == "list_projects"
     assert SECRET_KEY not in json.dumps(stored, ensure_ascii=False)
+
+
+def test_chat_tools_use_app_config_instead_of_process_default(chat_client, tmp_path, monkeypatch) -> None:
+    test_client, cfg = chat_client
+    save_api_key(cfg, SECRET_KEY)
+    monkeypatch.setenv("QAW_DATA_DIR", str(tmp_path / "unrelated"))
+    from qaw.core.project_service import register_project
+    from qaw.db import connect
+
+    conn = connect(cfg.db_path)
+    try:
+        register_project(conn, str(Path(__file__).parent / "fixtures" / "sample_repo"))
+    finally:
+        conn.close()
+    monkeypatch.setattr(chat_routes, "build_client", lambda *args, **kwargs: FakeClient([
+        _tool_response("list_projects"), ChatResponse(content="已查询"),
+    ]))
+    response = test_client.post("/chat", data={"message": "列出项目"})
+    assert response.status_code == 200
+    session = list_sessions(cfg)[0]
+    stored = load_session(cfg, session["session_id"])["messages"]
+    projects = stored[1]["tool_calls"][0]["result"]["data"]
+    assert [project["id"] for project in projects] == ["sample-shop"]
+
+
+def test_chat_rejects_invalid_session_id(chat_client) -> None:
+    test_client, _cfg = chat_client
+    response = test_client.post("/chat", data={"message": "你好", "session_id": "../escape"})
+    assert response.status_code == 400
+    assert "会话 ID" in response.text
 
 
 def test_chat_result_dataclass_helpers() -> None:

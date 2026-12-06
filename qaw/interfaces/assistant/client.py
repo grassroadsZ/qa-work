@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 
-from qaw.core.redact import redact_dict, redact_text
+from qaw.core.redact import redact_text
 
 logger = logging.getLogger(__name__)
 
@@ -116,18 +116,21 @@ class OpenAICompatibleClient:
         for call in message.get("tool_calls") or []:
             function = call.get("function") or {}
             raw_args = function.get("arguments") or "{}"
+            argument_error = ""
             try:
                 arguments = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
             except json.JSONDecodeError:
                 arguments = {}
+                argument_error = "工具参数必须为合法 JSON 对象"
             if not isinstance(arguments, dict):
                 arguments = {}
+                argument_error = "工具参数必须为合法 JSON 对象"
             tool_calls.append(
                 {
                     "id": str(call.get("id") or ""),
                     "name": str(function.get("name") or ""),
-                    # 入参先脱敏再向上传递，日志与落盘都不见明文敏感值。
-                    "arguments": redact_dict(arguments),
+                    "arguments": arguments,
+                    "argument_error": argument_error,
                 }
             )
         content = message.get("content")

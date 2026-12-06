@@ -9,8 +9,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
 from qaw.config import WorkbenchConfig
+from qaw.core import VALIDATION_ERROR, QawError
 from qaw.interfaces.assistant import (
     OpenAICompatibleClient,
     default_base_url,
@@ -23,6 +25,7 @@ from qaw.interfaces.assistant import (
     run_chat,
     save_api_key,
     stored_to_model_messages,
+    validate_session_id,
 )
 from qaw.interfaces.assistant.service import NO_API_KEY_MESSAGE
 from qaw.interfaces.assistant.store import append_message
@@ -76,6 +79,10 @@ async def send_message(request: Request) -> RedirectResponse:
     form = await request.form()
     message = str(form.get("message") or "").strip()
     session_id = str(form.get("session_id") or "").strip() or new_session_id()
+    try:
+        validate_session_id(session_id)
+    except ValueError as exc:
+        raise QawError(VALIDATION_ERROR, "无效的会话 ID，请从助手页面新建会话") from exc
     base_url = str(form.get("base_url") or "").strip() or default_base_url()
     model = str(form.get("model") or "").strip() or default_model()
     if not message:
@@ -96,7 +103,7 @@ async def send_message(request: Request) -> RedirectResponse:
         history = history[:-1]
     client = build_client(api_key, base_url=base_url, model=model)
     try:
-        result = run_chat(client, message, history=history)
+        result = await run_in_threadpool(run_chat, client, message, history=history, config=cfg)
     finally:
         close = getattr(client, "close", None)
         if callable(close):
