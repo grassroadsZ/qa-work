@@ -52,7 +52,7 @@ export QAW_DATA_DIR=instance
 .venv/bin/qaw-mcp
 ```
 
-当前边界：Phase 2A 已交付——Spec-First 草案状态机、Jinja2 模板渲染、4 道机械门禁、Diff 人工确认落盘、`/drafts` 页面、`qaw draft` CLI、MCP 草案工具与 `builtin_scaffold` 新项目脚手架（见 `docs/deliveries/phase2a-draft-pipeline.md`）。Phase 2B 的 Web AI 助手、Apifox 在线同步与失败归因导出尚未实现。`testframework` 适配器已实现，但 Phase 1 的 Recipe `regex` 输出格式尚未支持，详见 Phase 1 交付文档的已知限制。
+当前边界：Phase 2 已全部交付——Phase 2A（草案流水线与脚手架，见 `docs/deliveries/phase2a-draft-pipeline.md`）与 Phase 2B（无代码编排套件 `/suites`、缺陷归因 `/defects`、知识库 `/knowledge`、Web AI 助手 `/chat`、Apifox 在线同步，见 `docs/deliveries/phase2b.md`）。MCP 工具共 21 个（17 个核心工具 + 套件 2 个 + Apifox 2 个）。`testframework` 适配器已实现，但 Phase 1 的 Recipe `regex` 输出格式尚未支持，详见 Phase 1 交付文档的已知限制。
 
 ## 多人并行开发说明
 

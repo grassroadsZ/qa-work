@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from qaw.core.errors import NOT_FOUND, QawError
+from qaw.core.errors import NOT_FOUND, VALIDATION_ERROR, QawError
 from qaw.core.redact import redact_dict, redact_text
 from qaw.models import AssertionTraceItem, DefectOut, HttpTraceItem, RunCaseResultOut, RunSummary
 
@@ -269,6 +269,54 @@ def _defect_out_from_row(row: Any) -> DefectOut:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
+
+
+_DEFECT_CATEGORIES = ("bug", "env_block", "flaky", "spec_gap")
+_DEFECT_STATUSES = ("open", "confirmed", "fixed", "closed")
+
+
+def list_defects(
+    conn: sqlite3.Connection,
+    project_id: str,
+    *,
+    category: str = "",
+    status: str = "",
+) -> list[DefectOut]:
+    """列出指定项目的缺陷（最新在前），供 /defects 页面按分类/状态过滤。
+
+    纯读查询：不改写任何记录；非法过滤值以中文错误返回。
+    """
+    if category and category not in _DEFECT_CATEGORIES:
+        raise QawError(
+            VALIDATION_ERROR,
+            f"缺陷分类必须是以下值之一: {', '.join(_DEFECT_CATEGORIES)}",
+            {"category": category},
+        )
+    if status and status not in _DEFECT_STATUSES:
+        raise QawError(
+            VALIDATION_ERROR,
+            f"缺陷状态必须是以下值之一: {', '.join(_DEFECT_STATUSES)}",
+            {"status": status},
+        )
+    sql = "SELECT * FROM defects WHERE project_id = ?"
+    params: list[str] = [project_id]
+    if category:
+        sql += " AND category = ?"
+        params.append(category)
+    if status:
+        sql += " AND status = ?"
+        params.append(status)
+    sql += " ORDER BY updated_at DESC, rowid DESC"
+    rows = conn.execute(sql, params).fetchall()
+    return [_defect_out_from_row(row) for row in rows]
+
+
+def get_defect(conn: sqlite3.Connection, defect_id: str) -> DefectOut:
+    """按 ID 读取单条缺陷，不存在时抛 NOT_FOUND。"""
+    row = conn.execute("SELECT * FROM defects WHERE id = ?", (defect_id,)).fetchone()
+    if row is None:
+        raise QawError(NOT_FOUND, f"缺陷不存在: {defect_id}", {"defect_id": defect_id})
+    return _defect_out_from_row(row)
 
 
 def export_run_report_md(conn: sqlite3.Connection, run_id: str) -> str:

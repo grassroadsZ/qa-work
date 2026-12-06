@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}知识库 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>跨会话知识库</h1>
+    <p class="subtitle">沉淀环境特性、不稳定判定、缺陷模式、契约变更与业务规则，供后续归因与用例生成复用。同主题同标题再次保存会更新原条目。</p>
+  </div>
+</div>
+
+{% if not current_project %}
+  <div class="empty-state panel">
+    <h2>暂无挂载项目</h2>
+    <p>请先执行 <code>qaw project add &lt;项目路径&gt;</code> 挂载项目。</p>
+  </div>
+{% else %}
+<section class="panel">
+  <div class="panel-head"><h2>搜索知识库</h2></div>
+  <form method="get" action="/knowledge" class="form-grid">
+    <div class="field">
+      <label>关键词</label>
+      <input type="text" name="q" value="{{ q }}" placeholder="按标题或内容搜索">
+    </div>
+    <div class="field">
+      <label>主题</label>
+      <select name="topic">
+        <option value="">全部主题</option>
+        {% for key, label in topic_labels.items() %}
+          <option value="{{ key }}" {% if topic == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">搜索</button>
+      <a class="btn" href="/knowledge">清空</a>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>{% if edit_entry %}编辑知识条目{% else %}新建知识条目{% endif %}</h2></div>
+  <form method="post" action="/knowledge" class="form-grid">
+    <div class="field">
+      <label>主题 <span class="required-mark">*</span></label>
+      <select name="topic" required>
+        {% for key, label in topic_labels.items() %}
+          <option value="{{ key }}" {% if edit_entry and edit_entry.topic == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label>标题 <span class="required-mark">*</span></label>
+      <input type="text" name="title" required value="{{ edit_entry.title if edit_entry else '' }}" placeholder="如 订单创建前校验金额">
+    </div>
+    <div class="field">
+      <label>标签（逗号分隔）</label>
+      <input type="text" name="tags" value="{{ edit_entry.tags | join(', ') if edit_entry else '' }}" placeholder="如 env, timeout">
+    </div>
+    <div class="field">
+      <label>复核人</label>
+      <input type="text" name="verified_by" value="{{ edit_entry.verified_by if edit_entry else operator }}" placeholder="留空则使用当前操作人">
+    </div>
+    <div class="field field-wide">
+      <label>内容（Markdown） <span class="required-mark">*</span></label>
+      <textarea name="content_md" rows="6" required placeholder="写清楚现象、结论与复核依据">{{ edit_entry.content_md if edit_entry else '' }}</textarea>
+      {% if edit_entry %}<p class="hint">正在编辑条目 <code>{{ edit_entry.id }}</code>；保存后按主题 + 标题更新原条目。<a href="/knowledge">取消编辑</a></p>{% endif %}
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">{% if edit_entry %}保存修改{% else %}保存条目{% endif %}</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>知识条目</h2>
+    <span class="muted">共 {{ entries | length }} 条</span>
+  </div>
+  {% if not entries %}
+    <div class="empty-state slim">暂无知识条目，先在上方新建一条，或调整搜索条件。</div>
+  {% else %}
+    {% for entry in entries %}
+    <details class="case-result" open>
+      <summary>
+        <span class="badge badge-info">{{ topic_labels.get(entry.topic, entry.topic) }}</span>
+        <strong>{{ entry.title }}</strong>
+        <span class="muted">{{ entry.updated_at | localtime }}{% if entry.verified_by %} · 复核：{{ entry.verified_by }}{% endif %}</span>
+      </summary>
+      {% if entry.tags %}
+        <p class="muted">标签：{% for tag in entry.tags %}<code>{{ tag }}</code>{% if not loop.last %}、{% endif %}{% endfor %}</p>
+      {% endif %}
+      <pre class="code-block">{{ entry.content_md }}</pre>
+      <p><a class="btn" href="/knowledge?edit_id={{ entry.id }}">编辑条目</a></p>
+    </details>
+    {% endfor %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

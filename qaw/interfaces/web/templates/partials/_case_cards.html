@@ -32,6 +32,13 @@
   <div class="selection-bar">
     <span>已勾选 <strong id="selected-count">0</strong> 条用例</span>
     <button type="submit" class="btn btn-primary">去执行 →</button>
+    <input type="text" name="suite_name" placeholder="套件名称（可选）" maxlength="120" aria-label="套件名称">
+    {% if envs %}
+    <select name="environment" aria-label="套件执行环境">
+      {% for env in envs %}<option value="{{ env }}">{{ env }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <button type="submit" formaction="/suites/new" formmethod="post" class="btn">存为套件</button>
   </div>
 </form>
 {% if filters.offset > 0 or page.total > (filters.limit + filters.offset) %}

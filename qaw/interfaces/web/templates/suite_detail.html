@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "macros.html" import run_status %}
+{% block title %}套件 {{ suite.name }} · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>套件详情</h1>
+    <p class="subtitle"><code>{{ suite.id }}</code> · 环境 <code>{{ suite.environment }}</code> · 创建人 {{ suite.created_by }} · 更新 {{ suite.updated_at | localtime }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/suites">← 返回套件列表</a>
+  </div>
+</div>
+
+{% if run_results %}
+<section class="panel">
+  <div class="panel-head"><h2>最近一次执行结果</h2><span class="muted">共 {{ run_results | length }} 步</span></div>
+  <table class="table compact">
+    <thead><tr><th>步骤</th><th>类型</th><th>执行记录</th><th>结果</th><th>通过 / 失败 / 跳过</th></tr></thead>
+    <tbody>
+    {% for run in run_results %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>{{ run.run_type }}</td>
+        <td><a href="/runs/{{ run.id }}"><code>{{ run.id }}</code></a><div class="muted">{{ run.target_ref }}</div></td>
+        <td>{{ run_status(run.status) }}</td>
+        <td>{{ run.summary.passed }} / {{ run.summary.failed }} / {{ run.summary.skipped }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>一键执行</h2></div>
+  <form method="post" action="/suites/{{ suite.id }}/run" class="inline-form">
+    <label class="checkbox-line"><input type="checkbox" name="confirmed" value="1"> 确认执行危险 Recipe 步骤（如有）</label>
+    <button type="submit" class="btn btn-primary">执行套件</button>
+  </form>
+  <p class="hint">按序执行：每步经执行队列入队，等上一步到终态（通过/失败/取消/错误）再入队下一步；失败步骤后停止。执行只通过队列调度，不直接写目标仓库。</p>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>步骤（共 {{ suite.steps | length }} 步）</h2></div>
+  {% if not suite.steps %}
+    <div class="empty-state slim">该套件暂无步骤。</div>
+  {% else %}
+    <table class="table compact">
+      <thead><tr><th>#</th><th>类型</th><th>引用</th><th>显示名</th><th>参数</th><th>失败时</th></tr></thead>
+      <tbody>
+      {% for step in suite.steps %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{% if step.kind == 'recipe' %}Recipe{% else %}pytest{% endif %}</td>
+          <td><code>{{ step.recipe_id or step.target or step.ref or '-' }}</code></td>
+          <td>{{ step.name or '-' }}</td>
+          <td><code>{{ step.params | pretty_json if step.params else '-' }}</code></td>
+          <td>{% if step.stop_on_fail is false %}继续{% else %}停止{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>编辑套件</h2></div>
+  <form method="post" action="/suites/{{ suite.id }}/edit" class="form-grid">
+    <div class="field">
+      <label>套件名称 <span class="required-mark">*</span></label>
+      <input type="text" name="name" required maxlength="120" value="{{ suite.name }}">
+    </div>
+    <div class="field">
+      <label>执行环境 <span class="required-mark">*</span></label>
+      <select name="environment" required>
+        {% for env in envs %}<option value="{{ env }}" {% if env == suite.environment %}selected{% endif %}>{{ env }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field field-wide">
+      <label>描述</label>
+      <input type="text" name="description" maxlength="300" value="{{ suite.description }}">
+    </div>
+    <div class="field field-wide">
+      <label>步骤 JSON <span class="required-mark">*</span></label>
+      <textarea name="steps_json" rows="10" required class="code-block">{{ steps_json }}</textarea>
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">保存修改</button>
+    </div>
+  </form>
+  <form method="post" action="/suites/{{ suite.id }}/delete" class="inline-form" onsubmit="return confirm('确认删除该套件？已产生的执行记录不受影响。')">
+    <button type="submit" class="btn btn-danger">删除套件</button>
+  </form>
+</section>
+{% endblock %}

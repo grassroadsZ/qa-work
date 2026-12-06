@@ -783,5 +783,14 @@ def draft_diff(
         typer.echo("草案尚未渲染，暂无 Diff；请先执行 qaw draft render。")
 
 
+# Phase 2B 接线：套件与 Apifox 子命令。必须放在文件末尾——suite_cli 从
+# 本模块导入 _db/_emit/_handle_errors，顶层导入会造成循环导入。
+from qaw.interfaces.cli.apifox_cli import apifox_app
+from qaw.interfaces.cli.suite_cli import suite_app
+
+app.add_typer(suite_app, name="suite")
+app.add_typer(apifox_app, name="apifox")
+
+
 if __name__ == "__main__":
     app()
