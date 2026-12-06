@@ -21,8 +21,8 @@ Phase 2B 2.4 实现范围：
 Worker（Web 控制台后台 Worker 或 ``qaw worker``）真正执行任务。
 调用方如需在没有后台 Worker 的进程里同步跑完套件，可传 ``drive``
 回调（例如 ``Worker(db_path).run_once``，CLI 就是这么做的），
-服务在每次轮询前调用它推进队列；``drive`` 抛错不中断轮询，
-最终由超时统一报错。
+服务在每次轮询前调用它推进队列；驱动失败或等待超时会取消当前
+任务并停止套件，避免遗留任务在稍后启动的 Worker 中执行。
 """
 
 from __future__ import annotations
@@ -127,7 +127,7 @@ def _normalize_step(raw: Any, index: int) -> dict[str, Any]:
             f"{label}的类型无效: {kind or '（空）'}，合法值: recipe / pytest",
             {"step_index": index, "kind": kind},
         )
-    params = raw.get("params") or {}
+    params = raw.get("params", {})
     if not isinstance(params, dict):
         raise QawError(
             VALIDATION_ERROR,
@@ -163,6 +163,12 @@ def _normalize_step(raw: Any, index: int) -> dict[str, Any]:
             f"{label}缺少 pytest 执行目标 target",
             {"step_index": index},
         )
+    if set(params) - {"markers"} or not isinstance(params.get("markers", ""), str):
+        raise QawError(
+            VALIDATION_ERROR,
+            f"{label}的 pytest 参数仅支持字符串 markers",
+            {"step_index": index},
+        )
     return {
         "kind": "pytest",
         "target": target,
@@ -182,9 +188,18 @@ def validate_steps(
     recipe、recipe 参数/环境不合法时均抛 QawError。返回归一化后的步骤。"""
     if not isinstance(steps, list) or not steps:
         raise QawError(VALIDATION_ERROR, "套件至少需要 1 个步骤", {"field": "steps"})
+    project = get_project(conn, project_id)
+    _require_env(project_id, environment, list(project.config.environments))
     normalized = [_normalize_step(raw, index) for index, raw in enumerate(steps)]
+    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
     for step in normalized:
-        if step["kind"] != "recipe":
+        if step["kind"] == "pytest":
+            runner_service.build_pytest_argv(
+                project_row,
+                env=environment,
+                targets=[step["target"]],
+                markers=step["params"].get("markers", ""),
+            )
             continue
         # 校验 recipe 存在、环境白名单与参数 Schema，并用补齐默认值后的
         # 干净参数替换原 params，保证执行时与单跑 recipe 的校验一致。
@@ -286,8 +301,10 @@ def update_suite(
         _require_env(suite.project_id, environment, list(project.config.environments.keys()))
         clean_env = environment
     normalized = suite.steps
-    if steps is not None:
-        normalized = validate_steps(conn, suite.project_id, clean_env, steps)
+    if steps is not None or environment is not None:
+        normalized = validate_steps(
+            conn, suite.project_id, clean_env, suite.steps if steps is None else steps
+        )
     with conn:
         conn.execute(
             """
@@ -335,8 +352,9 @@ def _wait_for_run(
         if drive is not None:
             try:
                 drive()
-            except Exception:  # noqa: BLE001, S110 - 驱动队列失败不直接中断：继续轮询，超时后统一报超时错误，避免一次瞬时失败就误判整步失败。
-                pass
+            except (QawError, OSError, sqlite3.Error, RuntimeError) as exc:
+                runner_service.cancel_run(conn, run_id)
+                return "error", f"Worker 驱动失败: {exc}"
         try:
             detail = runner_service.get_run(conn, run_id)
         except QawError as exc:
@@ -345,10 +363,17 @@ def _wait_for_run(
         if last_status in _TERMINAL_STATUSES:
             return last_status, ""
         if time.monotonic() >= deadline:
+            try:
+                runner_service.cancel_run(conn, run_id)
+            except QawError:
+                detail = runner_service.get_run(conn, run_id)
+                if detail.status in _TERMINAL_STATUSES:
+                    return detail.status, ""
+                raise
             return (
                 "error",
                 (
-                    f"等待执行结果超时（{timeout_seconds:g} 秒），run 仍为 {last_status}；"
+                    f"等待执行结果超时（{timeout_seconds:g} 秒），已取消当前任务并停止套件；"
                     "请确认 Worker 正在运行（qaw worker 或 Web 控制台后台 Worker）"
                 ),
             )
@@ -462,7 +487,7 @@ def run_suite(
         if status != "passed":
             if first_failed_index is None:
                 first_failed_index = index
-            if step["stop_on_fail"]:
+            if step["stop_on_fail"] or error:
                 return _failed_result(
                     suite,
                     results,

@@ -13,8 +13,9 @@ import sqlite3
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
-from qaw.core import VALIDATION_ERROR, QawError, runner_service, suite_service
+from qaw.core import VALIDATION_ERROR, QawError, project_service, runner_service, suite_service
 from qaw.interfaces.web.common import (
     DbConn,
     current_operator,
@@ -108,8 +109,8 @@ def suite_detail_page(
     run_ids: str = "",
 ) -> HTMLResponse:
     suite = suite_service.get_suite(conn, suite_id)
-    project = resolve_project(conn, request)
-    envs = list(project.config.environments.keys()) if project else []
+    project = project_service.get_project(conn, suite.project_id)
+    envs = list(project.config.environments.keys())
     run_results = []
     for run_id in [part.strip() for part in run_ids.split(",") if part.strip()]:
         try:
@@ -156,7 +157,8 @@ async def run_suite_route(
     confirmed = str(form.get("confirmed", "")).lower() in {"1", "true", "on"}
     # 同步按序执行：每步等上一步到终态再入队下一步，由 Web 后台 Worker
     # 执行任务；执行完重定向到详情页并带回各步 run_id 展示结果。
-    result = suite_service.run_suite(
+    result = await run_in_threadpool(
+        suite_service.run_suite,
         conn,
         suite_id,
         operator=current_operator(request),
