@@ -18,7 +18,7 @@ from qaw.interfaces.web.common import (
     render_error,
     wants_json,
 )
-from qaw.interfaces.web.routes import cases, dashboard, endpoints, recipes, runs
+from qaw.interfaces.web.routes import cases, dashboard, drafts, endpoints, recipes, runs
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +70,7 @@ def create_app(config: WorkbenchConfig | None = None, start_worker: bool = True)
     application.include_router(cases.router)
     application.include_router(recipes.router)
     application.include_router(runs.router)
+    application.include_router(drafts.router)
 
     @application.exception_handler(QawError)
     async def handle_qaw_error(request: Request, exc: QawError) -> Response:

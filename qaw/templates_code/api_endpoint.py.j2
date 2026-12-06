@@ -1,0 +1,27 @@
+{% if existing_content %}{{ existing_content.rstrip() }}
+
+
+@router.{{ spec.method | default('GET') | lower }}({{ spec.path | pyliteral }}, status_code={{ spec.status_code | default(200) }})
+def {{ spec.function_name }}() -> dict[str, object]:
+    """{{ spec.title }}
+
+{% if spec.description %}    {{ spec.description }}
+{% endif %}    """
+    return {"ok": True, "message": {{ spec.title | pyliteral }}}
+{% else %}"""{{ spec.title }}"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+router = APIRouter()
+
+
+@router.{{ spec.method | default('GET') | lower }}({{ spec.path | pyliteral }}, status_code={{ spec.status_code | default(200) }})
+def {{ spec.function_name }}() -> dict[str, object]:
+    """{{ spec.title }}
+
+{% if spec.description %}    {{ spec.description }}
+{% endif %}    """
+    return {"ok": True, "message": {{ spec.title | pyliteral }}}
+{% endif %}

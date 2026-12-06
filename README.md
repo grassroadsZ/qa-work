@@ -52,7 +52,7 @@ export QAW_DATA_DIR=instance
 .venv/bin/qaw-mcp
 ```
 
-当前边界：`builtin_scaffold` 适配器与 Phase 2 的草案生成流水线（`draft_service`、Jinja2 模板、4 道门禁、`/drafts` 页面、Web AI 助手）尚未实现。`testframework` 适配器已实现，但 Phase 1 的 Recipe `regex` 输出格式尚未支持，详见 Phase 1 交付文档的已知限制。
+当前边界：Phase 2A 已交付——Spec-First 草案状态机、Jinja2 模板渲染、4 道机械门禁、Diff 人工确认落盘、`/drafts` 页面、`qaw draft` CLI、MCP 草案工具与 `builtin_scaffold` 新项目脚手架（见 `docs/deliveries/phase2a-draft-pipeline.md`）。Phase 2B 的 Web AI 助手、Apifox 在线同步与失败归因导出尚未实现。`testframework` 适配器已实现，但 Phase 1 的 Recipe `regex` 输出格式尚未支持，详见 Phase 1 交付文档的已知限制。
 
 ## 多人并行开发说明
 
@@ -71,3 +71,13 @@ Phase 0 共享底座已冻结在当前仓库中，请严格按 [docs/DESIGN.md](
   ```
 - 每完成一个子任务即提交一次，提交信息统一使用中文：`<类型>(<范围>): <中文摘要>`，例如 `fix(适配器): 补齐业务标签解析`；类型使用 `feat`、`fix`、`test`、`docs` 或 `chore`。
 - 每批交付都需将 Markdown 验收文档提交到 `docs/deliveries/`，并在每次提交前通过上述 Ruff 与 pytest 门禁。
+
+### 推前评审包
+每次 push 之前，先在仓库根目录生成一份评审包，检查无误后再提交推送：
+```bash
+bash scripts/review_packet.sh
+git add docs/deliveries/review-packet-<分支>.md
+git commit -m 'docs(评审): 更新评审包'
+git push
+```
+脚本默认对比 `main..HEAD`，输出到 `docs/deliveries/review-packet-<分支>.md`，内含 Git Log、Ruff 与 pytest 结果、Diff Stat 与核心 Diff（已排除 `uv.lock`、`tests/fixtures/*`、`docs/deliveries/evidence/*`）。脚本不自动提交或推送，评审包必须由人确认后再进本次推送。可用 `--base`、`--output` 覆盖默认基准与输出路径。

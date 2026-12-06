@@ -1,0 +1,23 @@
+{% if existing_content %}{{ existing_content.rstrip() }}
+
+
+{% else %}"""{{ spec.title }}"""
+
+from __future__ import annotations
+
+import pytest
+
+
+{% endif %}{% for marker in spec.markers %}@pytest.mark.{{ marker }}
+{% endfor %}def {{ spec.function_name }}({% for fixture in spec.fixtures %}{{ fixture }}{% if not loop.last %}, {% endif %}{% endfor %}) -> None:
+    """{{ spec.title }}
+
+    预期结果：{{ spec.expected }}
+{% if spec.notes %}    备注：{{ spec.notes }}
+{% endif %}    """
+{% for call in spec.setup_calls %}    {{ call.assign_to }} = {{ call.capability }}({{ call.args | pykwargs }})
+{% endfor %}{% if spec.action_call.expect_mode == "failed" %}    with pytest.raises(Exception):
+        {{ spec.action_call.assign_to }} = {{ spec.action_call.capability }}({{ spec.action_call.args | pykwargs }})
+{% else %}    {{ spec.action_call.assign_to }} = {{ spec.action_call.capability }}({{ spec.action_call.args | pykwargs }})
+{% endif %}{% for assertion in spec.assertions %}    assert {{ assertion.expr }}, {{ assertion.message | pyliteral }}
+{% endfor %}

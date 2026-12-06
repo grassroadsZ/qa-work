@@ -1,0 +1,38 @@
+{% if existing_content %}{{ existing_content.rstrip() }}
+
+
+def {{ spec.function_name }}({% for param in spec.params %}{{ param.name }}{% if param.annotation %}: {{ param.annotation }}{% endif %}{% if param.default is defined and param.default is not none %} = {{ param.default | pyliteral }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}) -> {{ spec.return_type | default('dict') }}:
+    """{{ spec.title }}
+
+{% if spec.description %}    {{ spec.description }}
+{% endif %}    """
+    raise NotImplementedError({{ spec.title | pyliteral }})
+{% elif spec.class_name %}"""{{ spec.title }}"""
+
+from __future__ import annotations
+
+
+class {{ spec.class_name }}:
+    """{{ spec.title }}所属的业务封装。"""
+
+    def {{ spec.function_name }}(
+        self,
+{% for param in spec.params %}        {{ param.name }}{% if param.annotation %}: {{ param.annotation }}{% endif %}{% if param.default is defined and param.default is not none %} = {{ param.default | pyliteral }}{% endif %},
+{% endfor %}    ) -> {{ spec.return_type | default('dict') }}:
+        """{{ spec.title }}
+
+{% if spec.description %}        {{ spec.description }}
+{% endif %}        """
+        raise NotImplementedError({{ spec.title | pyliteral }})
+{% else %}"""{{ spec.title }}"""
+
+from __future__ import annotations
+
+
+def {{ spec.function_name }}({% for param in spec.params %}{{ param.name }}{% if param.annotation %}: {{ param.annotation }}{% endif %}{% if param.default is defined and param.default is not none %} = {{ param.default | pyliteral }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}) -> {{ spec.return_type | default('dict') }}:
+    """{{ spec.title }}
+
+{% if spec.description %}    {{ spec.description }}
+{% endif %}    """
+    raise NotImplementedError({{ spec.title | pyliteral }})
+{% endif %}

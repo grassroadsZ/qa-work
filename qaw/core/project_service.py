@@ -111,6 +111,10 @@ def register_project(
         from qaw.adapters.plugins.testframework import default_project_config
 
         config = default_project_config()
+    elif adapter_type == "builtin_scaffold":
+        from qaw.adapters.builtin_scaffold import default_project_config, slugify
+
+        config = default_project_config(slugify(root.name), root.name)
     else:
         raise QawError(VALIDATION_ERROR, f"项目缺少配置文件: {config_path}")
 
@@ -138,6 +142,30 @@ def register_project(
         )
     row = conn.execute("SELECT * FROM projects WHERE id = ?", (config.id,)).fetchone()
     return _project_from_row(row)
+
+
+def init_scaffold_project(
+    conn: sqlite3.Connection,
+    root_path: str,
+    *,
+    project_id: str | None = None,
+    name: str | None = None,
+) -> ProjectOut:
+    """为空目录一键初始化 builtin_scaffold 脚手架并挂载为项目。
+
+    只在目标目录内写新文件（见 ``create_scaffold``）；目录已有
+    ``.qaw/project.yaml`` 时拒绝，避免覆盖已有项目。
+    """
+    from qaw.adapters.builtin_scaffold import create_scaffold, default_project_config, slugify
+
+    root = Path(root_path).expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    if not root.is_dir():
+        raise QawError(VALIDATION_ERROR, f"项目路径不是目录: {root}")
+    clean_id = slugify(project_id.strip()) if project_id and project_id.strip() else slugify(root.name)
+    config = default_project_config(clean_id, (name or root.name).strip() or root.name)
+    create_scaffold(root, config)
+    return register_project(conn, str(root))
 
 
 def list_projects(conn: sqlite3.Connection) -> list[ProjectOut]:

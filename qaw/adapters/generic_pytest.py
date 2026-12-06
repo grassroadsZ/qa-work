@@ -420,6 +420,22 @@ def _resolve_executable(root: Path, python_bin: str) -> str | None:
     return shutil.which(python_bin)
 
 
+def _resolve_project_python(root: Path, python_bin: str) -> str:
+    """门禁用的项目 Python 解释器：路径型配置优先解析为项目内的解释器。
+
+    - ``.venv/bin/python`` / 绝对路径这类带目录的配置：解析为项目内的
+      解释器（如 TestFramework 的独立 .venv），解析不到时回退到工作台
+      自身的 ``sys.executable``；
+    - ``python3`` 这类裸名配置：直接用工作台自身的 ``sys.executable``。
+      裸名经 ``shutil.which`` 常会命中系统 Python（如 ``/usr/bin/python3``），
+      那里往往没有 pytest，而工作台 venv 里一定有。
+    """
+    value = Path(python_bin).expanduser()
+    if len(value.parts) > 1 or "/" in python_bin or "\\" in python_bin:
+        return _resolve_executable(root, python_bin) or sys.executable
+    return sys.executable
+
+
 def _gate_error(
     gates: list[GateCheckItem],
     name: str,
@@ -705,9 +721,14 @@ class GenericPytestAdapter:
                 _gate_error(gates, "ast_guard", error.rule, error.message, error.line)
 
             if config.gates.collect_only and written:
+                # 与 smoke 门禁一致：用被测项目配置的 Python 解释器收集，
+                # 不用工作台自身的 sys.executable，否则独立 .venv 项目
+                # 会因缺第三方依赖而收集失败。
+                # 优先用项目配置的解释器（见 _resolve_project_python）。
+                collect_python = _resolve_project_python(root, config.python_bin)
                 completed = _run_process(
                     [
-                        sys.executable,
+                        collect_python,
                         "-m",
                         "pytest",
                         str(base),

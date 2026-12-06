@@ -1,0 +1,50 @@
+{% if existing_content %}{{ existing_content.rstrip() }}
+
+
+def {{ spec.function_name }}() -> dict[str, object]:
+    """{{ spec.name }}
+
+    {{ spec.description }}
+    """
+    return {
+{% for param in spec.params %}        {{ param.name | pyliteral }}: {{ param.default | pyliteral }},
+{% endfor %}    }
+{% else %}"""{{ spec.name }}
+
+{{ spec.description }}
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+
+
+def _to_bool(value: str) -> bool:
+    """把命令行字符串解析为布尔值。"""
+    return value.lower() in {"1", "true", "yes", "on"}
+
+
+def main() -> dict[str, object]:
+    """{{ spec.name }}"""
+    parser = argparse.ArgumentParser(description={{ spec.name | pyliteral }})
+{% for param in spec.params %}    parser.add_argument(
+        "--{{ param.name }}",
+{% if param.type == "integer" %}        type=int,
+{% elif param.type == "number" %}        type=float,
+{% elif param.type == "boolean" %}        type=_to_bool,
+{% else %}        type=str,
+{% endif %}        default={{ param.default | pyliteral }},
+        help={{ param.label | pyliteral }},
+    )
+{% endfor %}    args = parser.parse_args()
+    result: dict[str, object] = {
+{% for param in spec.params %}        {{ param.name | pyliteral }}: args.{{ param.name }},
+{% endfor %}    }
+    print(json.dumps(result, ensure_ascii=False))
+    return result
+
+
+if __name__ == "__main__":
+    main()
+{% endif %}
