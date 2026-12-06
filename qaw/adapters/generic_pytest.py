@@ -105,7 +105,7 @@ def iter_case_files(root: Path, config: ProjectConfig) -> list[Path]:
     ]
 
 
-def _load_catalog(root: Path, config: ProjectConfig) -> dict[str, str]:
+def load_module_catalog(root: Path, config: ProjectConfig) -> dict[str, str]:
     catalog_file = config.discovery.catalog_file
     if not catalog_file:
         return {}
@@ -600,7 +600,7 @@ class GenericPytestAdapter:
     ) -> list[CaseItem]:
         root = root.expanduser().resolve()
         cases: list[CaseItem] = []
-        catalog = _load_catalog(root, config)
+        catalog = load_module_catalog(root, config)
         for path in iter_case_files(root, config):
             relative = _relative_posix(path, root)
             current_hash = _sha256(path)

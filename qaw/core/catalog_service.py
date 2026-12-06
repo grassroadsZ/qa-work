@@ -8,10 +8,10 @@ import json
 import sqlite3
 import time
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
-from qaw.adapters.generic_pytest import GenericPytestAdapter, iter_case_files
+from qaw.adapters.generic_pytest import GenericPytestAdapter, iter_case_files, load_module_catalog
 from qaw.core.errors import ADAPTER_ERROR, NOT_FOUND, QawError
 from qaw.core.project_service import get_project
 from qaw.models import (
@@ -340,6 +340,36 @@ def sync_project_index(
         upserted_capabilities=upserted_capabilities,
         duration_ms=int((time.monotonic() - started) * 1000),
     )
+
+
+def get_case_module_tree(conn: sqlite3.Connection, project_id: str) -> list[dict[str, Any]]:
+    """按完整项目索引汇总目录树与子树用例数，并复用中文目录映射。"""
+    project = get_project(conn, project_id)
+    catalog = load_module_catalog(Path(project.root_path), project.config)
+    rows = conn.execute(
+        """
+        SELECT module_path, MAX(module_label) AS module_label, COUNT(*) AS case_count
+        FROM case_items WHERE project_id = ? GROUP BY module_path ORDER BY module_path
+        """,
+        (project_id,),
+    ).fetchall()
+    tree: list[dict[str, Any]] = []
+    nodes: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        parts = PurePosixPath(row["module_path"]).parts
+        children = tree
+        for depth in range(1, len(parts) + 1):
+            path = "/".join(parts[:depth])
+            if path not in nodes:
+                label = catalog.get(path) or (
+                    row["module_label"] if path == row["module_path"] else ""
+                ) or parts[depth - 1]
+                nodes[path] = {"path": path, "label": label, "count": 0, "children": []}
+                children.append(nodes[path])
+            node = nodes[path]
+            node["count"] += row["case_count"]
+            children = node["children"]
+    return tree
 
 
 def search_cases(

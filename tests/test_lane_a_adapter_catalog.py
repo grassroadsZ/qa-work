@@ -11,6 +11,7 @@ from qaw.adapters import GenericPytestAdapter, ProjectAdapter, generic_pytest
 from qaw.core import ENV_FORBIDDEN, QawError
 from qaw.core.catalog_service import (
     get_case_detail,
+    get_case_module_tree,
     list_capabilities,
     search_cases,
     sync_project_index,
@@ -285,6 +286,10 @@ def test_catalog_incremental_sync_search_and_capabilities(tmp_path: Path) -> Non
 
         page = search_cases(conn, project.id)
         assert page.total == 1
+        tree = get_case_module_tree(conn, project.id)
+        assert tree[0]["path"] == "tests"
+        assert tree[0]["count"] == 1
+        assert tree[0]["children"][0]["label"] == "嵌套订单流程"
         assert search_cases(conn, project.id, q="CREATED").total == 1
         assert search_cases(conn, project.id, module="tests/nested").total == 1
         assert search_cases(conn, project.id, marker="smoke").total == 1
