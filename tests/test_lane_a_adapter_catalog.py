@@ -205,6 +205,67 @@ def test_ast_scan_extracts_title_expected_markers_fixtures_and_calls(tmp_path: P
     assert adapter.scan_cases(root, project.config, {case.file_path: case.file_sha256}) == []
 
 
+@pytest.mark.parametrize(
+    "module_marks",
+    [
+        "pytestmark = [pytest.mark.rest, pytest.mark.rest, pytest.mark.parametrize('value', [1])]",
+        "pytestmark = pytest.mark.rest",
+        "pytestmark: list = [pytest.mark.rest]",
+    ],
+)
+def test_ast_scan_merges_module_class_and_function_business_markers(
+    tmp_path: Path,
+    module_marks: str,
+) -> None:
+    root = _make_repo(tmp_path)
+    source = f'''
+import pytest
+
+{module_marks}
+
+@pytest.mark.rest
+@pytest.mark.skipif(False, reason="仅用于 AST 扫描")
+def test_module_case():
+    assert True
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("client")
+class TestOrders:
+    pytestmark = [pytest.mark.orders, pytest.mark.rest]
+
+    @pytest.mark.smoke
+    @pytest.mark.integration
+    @pytest.mark.parametrize("value", [1])
+    @pytest.mark.filterwarnings("ignore")
+    def test_order(self, value):
+        pytestmark = pytest.mark.local_only
+        assert value == 1
+
+    @pytest.mark.regression
+    class TestRefunds:
+        @pytest.mark.xfail
+        def test_refund(self):
+            assert True
+'''
+    (root / "tests" / "nested" / "test_flow.py").write_text(source, encoding="utf-8")
+    conn = connect(tmp_path / "qaw.sqlite")
+    init_db(conn)
+    try:
+        project = _register(conn, root)
+        sync_project_index(conn, project.id)
+        cases = search_cases(conn, project.id).items
+        assert [case.markers for case in cases] == [
+            ["rest"],
+            ["rest", "integration", "orders", "smoke"],
+            ["rest", "integration", "orders", "regression"],
+        ]
+        assert search_cases(conn, project.id, marker="rest").total == 3
+        assert search_cases(conn, project.id, marker="integration").total == 2
+        assert search_cases(conn, project.id, marker="parametrize").total == 0
+    finally:
+        conn.close()
+
+
 def test_catalog_incremental_sync_search_and_capabilities(tmp_path: Path) -> None:
     root = _make_repo(tmp_path)
     conn = connect(tmp_path / "qaw.sqlite")

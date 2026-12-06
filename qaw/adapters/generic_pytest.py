@@ -30,6 +30,9 @@ from qaw.models import (
 )
 
 _MARKER_PREFIXES = (("pytest", "mark"), ("mark",))
+_NON_BUSINESS_MARKERS = frozenset(
+    {"parametrize", "usefixtures", "filterwarnings", "skip", "skipif", "xfail", "tryfirst", "trylast"}
+)
 _API_PATH_RE = re.compile(r"/api(?:/[A-Za-z0-9_\-${}.:]+)+")
 _WRITE_NAME_TOKENS = frozenset(
     {
@@ -183,6 +186,31 @@ def _marker_name(node: ast.expr) -> str:
     return ""
 
 
+def _business_markers(nodes: list[ast.expr]) -> list[str]:
+    return [
+        marker
+        for node in nodes
+        if (marker := _marker_name(node)) and marker not in _NON_BUSINESS_MARKERS
+    ]
+
+
+def _scope_markers(node: ast.Module | ast.ClassDef) -> list[str]:
+    markers = _business_markers(node.decorator_list) if isinstance(node, ast.ClassDef) else []
+    for statement in node.body:
+        if isinstance(statement, ast.Assign):
+            targets, value = statement.targets, statement.value
+        elif isinstance(statement, ast.AnnAssign):
+            targets, value = [statement.target], statement.value
+        else:
+            continue
+        if value is not None and any(
+            isinstance(target, ast.Name) and target.id == "pytestmark" for target in targets
+        ):
+            values = value.elts if isinstance(value, (ast.List, ast.Tuple)) else [value]
+            markers.extend(_business_markers(values))
+    return markers
+
+
 def _fixture_names(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
     arguments = [
         *node.args.posonlyargs,
@@ -235,13 +263,15 @@ def _linked_endpoints(node: ast.AST) -> list[str]:
 def _iter_test_functions(
     node: ast.Module | ast.ClassDef,
     class_prefix: tuple[str, ...] = (),
+    inherited_markers: tuple[str, ...] = (),
 ):
+    markers = (*inherited_markers, *_scope_markers(node))
     for child in node.body:
         if isinstance(child, ast.ClassDef):
             prefix = (*class_prefix, child.name)
-            yield from _iter_test_functions(child, prefix)
+            yield from _iter_test_functions(child, prefix, markers)
         elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and child.name.startswith("test_"):
-            yield child, (*class_prefix, child.name)
+            yield child, (*class_prefix, child.name), [*markers, *_business_markers(child.decorator_list)]
 
 
 def _module_path(file_path: str) -> str:
@@ -269,10 +299,9 @@ def _scan_case_file(
     file_hash = _sha256(path)
     updated_at = _now()
     cases: list[CaseItem] = []
-    for node, qualname in _iter_test_functions(tree):
+    for node, qualname, markers in _iter_test_functions(tree):
         doc = _docstring(node)
         title = _docstring_title(node) or node.name
-        markers = [marker for decorator in node.decorator_list if (marker := _marker_name(decorator))]
         nodeid = f"{relative}::{ '::'.join(qualname) }"
         cases.append(
             CaseItem(
@@ -494,7 +523,7 @@ def _ast_guard(files: dict[str, str], config: ProjectConfig) -> list[GateErrorIt
                         message="禁止在用例中直接调用 time.sleep，请改用 wait_until",
                     )
                 )
-        for test_node, _ in _iter_test_functions(tree):
+        for test_node, _, _ in _iter_test_functions(tree):
             if config.gates.require_docstring_title and not _docstring_title(test_node):
                 errors.append(
                     GateErrorItem(
