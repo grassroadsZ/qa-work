@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}草案工作台 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>无代码草案与门禁工作台</h1>
+    <p class="subtitle">草案按“提交 → 确认 → 渲染 → 门禁 → 采纳”状态机推进，门禁全绿且人工批准后才写入仓库。</p>
+  </div>
+</div>
+
+{% if not current_project %}
+  <div class="empty-state panel">
+    <h2>暂无挂载项目</h2>
+    <p>请先执行 <code>qaw project add &lt;项目路径&gt;</code> 挂载项目。</p>
+  </div>
+{% else %}
+<section class="panel">
+  <div class="panel-head"><h2>提交新草案</h2></div>
+  <form method="post" action="/drafts" class="form-grid">
+    <div class="field">
+      <label>草案类型</label>
+      <select name="draft_type">
+        {% for key, label in type_labels.items() %}
+          <option value="{{ key }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field field-wide">
+      <label>草案 JSON <span class="required-mark">*</span></label>
+      <textarea name="spec_json" rows="8" required placeholder='{"target_file": "tests/api/test_order.py", "function_name": "test_xxx", "title": "……", "action_call": {"capability": "……", "args": {}}, "assertions": [{"expr": "……", "message": "……"}]}'></textarea>
+      <p class="hint">pytest 用例草案须符合 DESIGN §7.1 的结构化 Schema；提交后由服务做 Pydantic 校验，错误会以中文返回。</p>
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">提交草案</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>草案列表</h2>
+    <span class="muted">共 {{ drafts | length }} 条</span>
+  </div>
+  <div class="tab-row">
+    <a class="tab {% if not status %}active{% endif %}" href="/drafts">全部</a>
+    {% for key, label in status_labels.items() %}
+      <a class="tab {% if status == key %}active{% endif %}" href="/drafts?status={{ key }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  {% if not drafts %}
+    <div class="empty-state slim">暂无草案，先在上方提交一份草案，或用 MCP / CLI 提交。</div>
+  {% else %}
+    <table class="table compact">
+      <thead><tr><th>草案</th><th>类型</th><th>状态</th><th>目标文件</th><th>门禁</th><th>更新时间</th></tr></thead>
+      <tbody>
+      {% for draft in drafts %}
+        <tr>
+          <td><a href="/drafts/{{ draft.id }}"><code>{{ draft.id }}</code></a></td>
+          <td>{{ type_labels.get(draft.draft_type, draft.draft_type) }}</td>
+          <td><span class="badge {% if draft.status == 'gate_passed' or draft.status == 'applied' %}badge-ok{% elif draft.status == 'gate_failed' %}badge-danger{% elif draft.status in ['confirmed', 'rendered'] %}badge-info{% else %}badge-neutral{% endif %}">{{ status_labels.get(draft.status, draft.status) }}</span></td>
+          <td><code>{{ draft.spec.get('target_file', '-') }}</code></td>
+          <td>{% if draft.gate_report.gates %}通过 {{ draft.gate_report.passed }}{% else %}-{% endif %}</td>
+          <td>{{ draft.updated_at | localtime }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

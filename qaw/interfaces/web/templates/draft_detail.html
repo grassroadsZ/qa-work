@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}草案 {{ draft.id }} · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>草案详情 <span class="badge {% if draft.status == 'gate_passed' or draft.status == 'applied' %}badge-ok{% elif draft.status == 'gate_failed' %}badge-danger{% elif draft.status in ['confirmed', 'rendered'] %}badge-info{% else %}badge-neutral{% endif %}">{{ status_labels.get(draft.status, draft.status) }}</span></h1>
+    <p class="subtitle"><code>{{ draft.id }}</code> · {{ type_labels.get(draft.draft_type, draft.draft_type) }} · 目标文件 <code>{{ draft.spec.get('target_file', '-') }}</code></p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/drafts">← 返回草案列表</a>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>推进草案</h2></div>
+  <div class="page-actions">
+    {% if draft.status in ['editing', 'gate_failed'] %}
+    <form method="post" action="/drafts/{{ draft.id }}/confirm" class="inline-form">
+      <button type="submit" class="btn btn-primary">确认草案</button>
+    </form>
+    {% endif %}
+    {% if draft.status in ['confirmed', 'rendered', 'gate_failed', 'gate_passed'] %}
+    <form method="post" action="/drafts/{{ draft.id }}/render" class="inline-form">
+      <label class="checkbox-line"><input type="checkbox" name="run_smoke" value="1"> 门禁全绿后执行单条真实试跑</label>
+      <button type="submit" class="btn">渲染并检查门禁</button>
+    </form>
+    {% endif %}
+    {% if draft.status == 'gate_passed' %}
+    <form method="post" action="/drafts/{{ draft.id }}/apply" class="inline-form" onsubmit="return confirm('确认将渲染结果写入目标仓库？请先核对下方 Diff。')">
+      <label class="checkbox-line"><input type="checkbox" name="approved" value="1" required> 我已核对 Diff，批准采纳写入仓库</label>
+      <button type="submit" class="btn btn-primary">采纳写入仓库</button>
+    </form>
+    {% endif %}
+    {% if draft.status == 'applied' %}
+    <span class="badge badge-ok">已写入仓库</span>
+    {% endif %}
+  </div>
+  <p class="hint">状态机：编辑中 → 已确认 → 渲染 → 门禁失败 / 门禁通过 → 已采纳。未确认的草案不能渲染；门禁未通过或未勾选批准的草案不能采纳。</p>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>结构化草案</h2></div>
+  <pre class="code-block">{{ draft.spec | pretty_json }}</pre>
+</section>
+
+{% if draft.gate_report.gates %}
+<section class="panel">
+  <div class="panel-head"><h2>质量门禁</h2><span class="muted">总结果：{{ '通过' if draft.gate_report.passed else '未通过' }}</span></div>
+  <table class="table compact">
+    <thead><tr><th>门禁</th><th>结果</th><th>错误</th></tr></thead>
+    <tbody>
+    {% for gate in draft.gate_report.gates %}
+      <tr>
+        <td><code>{{ gate.name }}</code></td>
+        <td>{% if gate.passed is true %}<span class="badge badge-ok">通过</span>{% elif gate.passed is false %}<span class="badge badge-danger">未通过</span>{% else %}<span class="badge badge-neutral">未执行</span>{% endif %}</td>
+        <td>
+          {% for error in gate.errors %}
+            <div>[{{ error.rule }}]{% if error.line is not none %} 第 {{ error.line }} 行{% endif %} {{ error.message }}</div>
+          {% else %}-
+          {% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if draft.rendered_files %}
+<section class="panel">
+  <div class="panel-head"><h2>渲染结果</h2></div>
+  {% for path, code in draft.rendered_files.items() %}
+    <h3><code>{{ path }}</code></h3>
+    <pre class="code-block">{{ code }}</pre>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if draft.diff_text %}
+<section class="panel">
+  <div class="panel-head"><h2>Unified Diff 预览</h2></div>
+  <pre class="log-block">{{ draft.diff_text }}</pre>
+</section>
+{% endif %}
+{% endblock %}

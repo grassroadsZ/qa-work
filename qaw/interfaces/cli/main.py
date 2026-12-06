@@ -17,7 +17,15 @@ from qaw.core import VALIDATION_ERROR, QawError
 from qaw.core.apifox_service import get_coverage_gaps, import_openapi_file, search_endpoints
 from qaw.core.catalog_service import get_case_detail, search_cases, sync_project_index
 from qaw.core.defect_service import export_run_report_md
-from qaw.core.project_service import list_projects, register_project
+from qaw.core.draft_service import (
+    apply_draft,
+    confirm_draft,
+    get_draft,
+    list_drafts,
+    render_and_check_draft,
+    submit_draft,
+)
+from qaw.core.project_service import init_scaffold_project, list_projects, register_project
 from qaw.core.recipe_service import list_recipes, sync_recipes
 from qaw.core.runner_service import (
     cancel_run,
@@ -36,7 +44,9 @@ case_app = typer.Typer(help="用例检索与详情", no_args_is_help=True)
 recipe_app = typer.Typer(help="造数与工具脚本", no_args_is_help=True)
 run_app = typer.Typer(help="执行队列与历史", no_args_is_help=True)
 report_app = typer.Typer(help="测试报告导出", no_args_is_help=True)
+draft_app = typer.Typer(help="Spec-First 草案流水线", no_args_is_help=True)
 
+app.add_typer(draft_app, name="draft")
 app.add_typer(project_app, name="project")
 app.add_typer(index_app, name="index")
 app.add_typer(endpoint_app, name="endpoint")
@@ -182,6 +192,26 @@ def project_add(
         typer.echo(f"已挂载项目: {project.name} ({project.id})")
         typer.echo(f"根目录: {project.root_path}")
         typer.echo(f"适配器: {project.adapter_type}")
+
+    _emit(project, json_output, human)
+
+
+@project_app.command("scaffold")
+@_handle_errors
+def project_scaffold(
+    root_path: Annotated[str, typer.Argument(help="空目录路径，将写入 builtin_scaffold 脚手架")],
+    project_id: Annotated[str | None, typer.Option("--id", help="项目 ID，默认取目录名")] = None,
+    name: Annotated[str | None, typer.Option("--name", help="项目展示名，默认取目录名")] = None,
+    json_output: JsonFlag = False,
+) -> None:
+    """为空目录一键初始化新项目脚手架并挂载（Phase 2A）。"""
+    with _db() as (_, conn):
+        project = init_scaffold_project(conn, root_path, project_id=project_id, name=name)
+
+    def human() -> None:
+        typer.echo(f"脚手架已初始化: {project.name} ({project.id})")
+        typer.echo(f"根目录: {project.root_path}")
+        typer.echo("首条用例: python -m pytest tests/test_smoke.py -q")
 
     _emit(project, json_output, human)
 
@@ -584,6 +614,173 @@ def report_export(
         typer.echo(json.dumps({"run_id": run_id, "output": str(path)}, ensure_ascii=False))
     else:
         typer.echo(f"报告已导出: {path}")
+
+
+def _load_spec_json(raw: str | None, spec_file: str | None) -> dict[str, Any]:
+    """读取 --spec JSON 字符串或 --spec-file 文件内容，失败时报中文校验错误。"""
+    if spec_file:
+        path = Path(spec_file).expanduser()
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise QawError(VALIDATION_ERROR, f"草案文件读取失败: {path}") from exc
+    if not raw:
+        raise QawError(VALIDATION_ERROR, "缺少草案内容，请用 --spec 传入 JSON 或用 --spec-file 指定文件")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise QawError(VALIDATION_ERROR, f"草案 JSON 解析失败: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise QawError(VALIDATION_ERROR, "草案内容必须是 JSON 对象")
+    return payload
+
+
+@draft_app.command("submit")
+@_handle_errors
+def draft_submit(
+    project_id: Annotated[str, typer.Argument(help="项目 ID")],
+    draft_type: Annotated[
+        str, typer.Option("--type", help="草案类型：pytest_case / recipe / service_method / refactor_case")
+    ] = "pytest_case",
+    spec: Annotated[str | None, typer.Option("--spec", help="草案 JSON 字符串")] = None,
+    spec_file: Annotated[str | None, typer.Option("--spec-file", help="草案 JSON 文件路径")] = None,
+    operator: Annotated[str, typer.Option("--operator", help="创建人")] = "local",
+    json_output: JsonFlag = False,
+) -> None:
+    """提交结构化草案 JSON，校验通过后创建 editing 状态草案。"""
+    payload = _load_spec_json(spec, spec_file)
+    with _db() as (_, conn):
+        draft = submit_draft(conn, project_id, draft_type=draft_type, spec=payload, created_by=operator)
+
+    def human() -> None:
+        typer.echo(f"草案已提交: {draft.id} 状态={draft.status} 类型={draft.draft_type}")
+
+    _emit(draft, json_output, human)
+
+
+@draft_app.command("list")
+@_handle_errors
+def draft_list(
+    project_id: Annotated[str, typer.Argument(help="项目 ID")],
+    status: Annotated[str, typer.Option("--status", help="按状态过滤")] = "",
+    json_output: JsonFlag = False,
+) -> None:
+    """列出指定项目的草案。"""
+    with _db() as (_, conn):
+        drafts = list_drafts(conn, project_id, status=status)
+
+    def human() -> None:
+        if not drafts:
+            typer.echo("暂无草案。")
+            return
+        for draft in drafts:
+            typer.echo(f"{draft.id}\t{draft.draft_type}\t{draft.status}\t{draft.updated_at}")
+
+    _emit(drafts, json_output, human)
+
+
+@draft_app.command("show")
+@_handle_errors
+def draft_show(
+    draft_id: Annotated[str, typer.Argument(help="草案 ID")],
+    json_output: JsonFlag = False,
+) -> None:
+    """查看草案详情、渲染结果、Diff 与门禁报告。"""
+    with _db() as (_, conn):
+        draft = get_draft(conn, draft_id)
+
+    def human() -> None:
+        typer.echo(f"草案 {draft.id}: {draft.draft_type} 状态={draft.status}")
+        typer.echo(f"目标文件: {draft.spec.get('target_file', '-')}")
+        typer.echo(f"门禁通过: {draft.gate_report.passed}")
+        for gate in draft.gate_report.gates:
+            typer.echo(f"- {gate.name}: {'通过' if gate.passed else '未通过' if gate.passed is False else '未执行'}")
+            for error in gate.errors:
+                typer.echo(f"  [{error.rule}] {error.message}")
+        if draft.diff_text:
+            typer.echo("\n--- Diff ---")
+            typer.echo(draft.diff_text)
+
+    _emit(draft, json_output, human)
+
+
+@draft_app.command("confirm")
+@_handle_errors
+def draft_confirm(
+    draft_id: Annotated[str, typer.Argument(help="草案 ID")],
+    spec_patch: Annotated[str | None, typer.Option("--spec-patch", help="修正草案的 JSON 对象")] = None,
+    operator: Annotated[str, typer.Option("--operator", help="确认人")] = "local",
+    json_output: JsonFlag = False,
+) -> None:
+    """确认草案（可附带修正），推进至 confirmed 状态。"""
+    patch = _load_spec_json(spec_patch, None) if spec_patch else None
+    with _db() as (_, conn):
+        draft = confirm_draft(conn, draft_id, spec_patch=patch, operator=operator)
+
+    def human() -> None:
+        typer.echo(f"草案已确认: {draft.id} 状态={draft.status}")
+
+    _emit(draft, json_output, human)
+
+
+@draft_app.command("render")
+@_handle_errors
+def draft_render(
+    draft_id: Annotated[str, typer.Argument(help="草案 ID")],
+    smoke: Annotated[bool, typer.Option("--smoke", help="门禁全绿后执行单条真实试跑")] = False,
+    env: Annotated[str, typer.Option("--env", help="试跑环境")] = "",
+    json_output: JsonFlag = False,
+) -> None:
+    """渲染草案并执行 4 道质量门禁（仅预览，不改原仓库）。"""
+    with _db() as (_, conn):
+        draft = render_and_check_draft(conn, draft_id, run_smoke=smoke, env=env)
+
+    def human() -> None:
+        typer.echo(f"草案 {draft.id} 状态={draft.status} 门禁通过={draft.gate_report.passed}")
+        for gate in draft.gate_report.gates:
+            state = "通过" if gate.passed else "未通过" if gate.passed is False else "未执行"
+            typer.echo(f"- {gate.name}: {state}")
+            for error in gate.errors:
+                typer.echo(f"  [{error.rule}] {error.message}")
+
+    _emit(draft, json_output, human)
+
+
+@draft_app.command("apply")
+@_handle_errors
+def draft_apply(
+    draft_id: Annotated[str, typer.Argument(help="草案 ID")],
+    approve: Annotated[bool, typer.Option("--approve", help="批准采纳并写入目标仓库")] = False,
+    operator: Annotated[str, typer.Option("--operator", help="采纳人")] = "local",
+    json_output: JsonFlag = False,
+) -> None:
+    """门禁全绿且带 --approve 时，将渲染结果写入目标仓库。"""
+    with _db() as (_, conn):
+        result = apply_draft(conn, draft_id, operator=operator, approved=approve)
+
+    def human() -> None:
+        typer.echo(f"草案已采纳: {result.draft_id}")
+        for path in result.written_files:
+            typer.echo(f"已写入: {path}")
+
+    _emit(result, json_output, human)
+
+
+@draft_app.command("diff")
+@_handle_errors
+def draft_diff(
+    draft_id: Annotated[str, typer.Argument(help="草案 ID")],
+    json_output: JsonFlag = False,
+) -> None:
+    """只打印草案的 Unified Diff 预览，不写仓库。"""
+    with _db() as (_, conn):
+        draft = get_draft(conn, draft_id)
+    if json_output:
+        typer.echo(json.dumps({"draft_id": draft.id, "diff_text": draft.diff_text}, ensure_ascii=False))
+    elif draft.diff_text:
+        typer.echo(draft.diff_text)
+    else:
+        typer.echo("草案尚未渲染，暂无 Diff；请先执行 qaw draft render。")
 
 
 if __name__ == "__main__":
