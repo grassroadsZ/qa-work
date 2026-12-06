@@ -310,6 +310,7 @@ def test_config_save_get_masked_0600_and_token_not_in_db(tmp_path: Path, caplog)
         )
     target = keys_dir / "apifox-sample-shop.json"
     assert target.is_file()
+    assert FAKE_TOKEN not in target.read_text(encoding="utf-8")
     assert stat.S_IMODE(os.stat(target).st_mode) == 0o600
     assert saved.token_masked == "apif...3456"
     assert saved.has_token is True
@@ -352,6 +353,19 @@ def test_config_save_with_empty_token_reuses_saved_token(tmp_path: Path) -> None
     saved = save_apifox_config(keys_dir, "sample-shop", project_id_apifox="222", token=None)
     assert saved.apifox_project_id == "222"
     assert saved.token_masked == "apif...3456"
+
+
+def test_legacy_apifox_token_is_migrated(tmp_path: Path) -> None:
+    keys_dir = tmp_path / "keys"
+    keys_dir.mkdir()
+    path = keys_dir / "apifox-sample-shop.json"
+    path.write_text(json.dumps({
+        "project_id_apifox": "123",
+        "access_token": FAKE_TOKEN,
+        "base_url": "https://api.apifox.com",
+    }), encoding="utf-8")
+    assert get_apifox_config(keys_dir, "sample-shop").token_masked == "apif...3456"
+    assert FAKE_TOKEN not in path.read_text(encoding="utf-8")
 
 
 def test_sync_uses_saved_config_when_no_token_passed(tmp_path: Path) -> None:

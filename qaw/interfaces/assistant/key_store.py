@@ -1,4 +1,4 @@
-"""模型 Key 配置：只存 instance/keys/ 下文件（0600）或环境变量。
+"""模型 Key 配置：加密存入 instance/keys/（0600）或使用环境变量。
 
 - 绝不存库、不进日志；读取与展示一律经掩码或 ``qaw.core.redact``。
 - 优先级：环境变量 ``QAW_MODEL_API_KEY``（回落 ``OPENAI_API_KEY``）
@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 
 from qaw.config import WorkbenchConfig
+from qaw.core.credentials import decrypt_secret, encrypt_secret, is_encrypted, write_private
 
 DEFAULT_KEY_NAME = "model"
 ENV_KEY_VARS = ("QAW_MODEL_API_KEY", "OPENAI_API_KEY")
@@ -38,7 +39,7 @@ def load_api_key(
     name: str = DEFAULT_KEY_NAME,
     env: dict[str, str] | None = None,
 ) -> str | None:
-    """读 Key：先环境变量，后 Key 文件；都没有返回 None（不抛异常）。"""
+    """读 Key：先环境变量，后加密文件；旧明文自动迁移，缺少凭证返回 None。"""
     environ = os.environ if env is None else env
     for var in ENV_KEY_VARS:
         value = (environ.get(var) or "").strip()
@@ -49,7 +50,12 @@ def load_api_key(
         value = path.read_text(encoding="utf-8").strip()
     except OSError:
         return None
-    return value or None
+    if not value:
+        return None
+    secret = decrypt_secret(config.keys_dir, value)
+    if not is_encrypted(value):
+        save_api_key(config, secret, name)
+    return secret
 
 
 def key_source(
@@ -85,7 +91,7 @@ def save_api_key(
     api_key: str,
     name: str = DEFAULT_KEY_NAME,
 ) -> Path:
-    """把 Key 写进 instance/keys/ 下文件，权限 0600，目录 0700。
+    """把 Key 加密写进 instance/keys/ 下文件，权限 0600，目录 0700。
 
     调用方不得记录 ``api_key`` 明文；返回值只是路径。
     """
@@ -94,9 +100,5 @@ def save_api_key(
         raise ValueError("模型 Key 不能为空")
     config.ensure_dirs()
     path = key_file_path(config, name)
-    path.write_text(key + "\n", encoding="utf-8")
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    write_private(path, encrypt_secret(config.keys_dir, key) + "\n")
     return path

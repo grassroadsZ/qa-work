@@ -411,6 +411,7 @@ def test_key_file_is_0600_and_masked(tmp_path, monkeypatch) -> None:
     path = save_api_key(cfg, SECRET_KEY)
     assert path.is_file()
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert SECRET_KEY not in path.read_text(encoding="utf-8")
     assert load_api_key(cfg) == SECRET_KEY
     assert mask_api_key(SECRET_KEY) == "sk-****1234"
     assert SECRET_KEY not in mask_api_key(SECRET_KEY)
@@ -419,6 +420,25 @@ def test_key_file_is_0600_and_masked(tmp_path, monkeypatch) -> None:
     assert status["source"] == "file"
     assert status["masked"] == "sk-****1234"
     assert SECRET_KEY not in json.dumps(status, ensure_ascii=False)
+
+
+def test_legacy_model_key_is_migrated_and_master_key_is_required(tmp_path, monkeypatch) -> None:
+    from qaw.core import QawError
+
+    monkeypatch.delenv("QAW_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    cfg = _cfg(tmp_path)
+    cfg.ensure_dirs()
+    path = cfg.keys_dir / "model.key"
+    path.write_text(SECRET_KEY, encoding="utf-8")
+    assert load_api_key(cfg) == SECRET_KEY
+    assert SECRET_KEY not in path.read_text(encoding="utf-8")
+    master = cfg.keys_dir / "master.key"
+    assert stat.S_IMODE(master.stat().st_mode) == 0o600
+    master.unlink()
+    with pytest.raises(QawError, match="主密钥"):
+        load_api_key(cfg)
+    assert not master.exists()
 
 
 def test_key_env_takes_precedence_over_file(tmp_path, monkeypatch) -> None:

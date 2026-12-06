@@ -24,7 +24,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 import re
 import sqlite3
 import uuid
@@ -36,6 +35,7 @@ import httpx
 import yaml
 from pydantic import BaseModel, Field
 
+from qaw.core.credentials import decrypt_secret, encrypt_secret, is_encrypted, write_private
 from qaw.core.errors import NOT_FOUND, VALIDATION_ERROR, QawError
 from qaw.core.project_service import get_project
 from qaw.core.redact import redact_text
@@ -640,7 +640,7 @@ def save_apifox_config(
     token: str | None = None,
     base_url: str = APIFOX_DEFAULT_BASE_URL,
 ) -> ApifoxConfigOut:
-    """保存 Apifox 项目 ID + 只读 Access Token 到 instance/keys/ 下文件（0600）。
+    """保存 Apifox 项目 ID + 加密的只读 Access Token 到 instance/keys/（0600）。
 
     Token 不写入数据库、不写入日志；返回的视图只含掩码。
     token 为空时复用已保存的 Token（用于只改项目 ID 的场景）；
@@ -661,27 +661,13 @@ def save_apifox_config(
     if not base.startswith(("http://", "https://")):
         raise QawError(VALIDATION_ERROR, "Apifox 服务地址必须是 http(s) URL", {"field": "base_url"})
     keys_path = Path(keys_dir)
-    keys_path.mkdir(parents=True, exist_ok=True)
-    try:
-        os.chmod(keys_path, 0o700)
-    except OSError:
-        pass
     target = _apifox_config_path(keys_path, project_id)
     payload = {
         "project_id_apifox": apifox_project_id,
-        "access_token": resolved_token,
+        "access_token": encrypt_secret(keys_path, resolved_token),
         "base_url": base,
     }
-    raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        os.write(fd, raw)
-    finally:
-        os.close(fd)
-    try:
-        os.chmod(target, 0o600)
-    except OSError:
-        pass
+    write_private(target, json.dumps(payload, ensure_ascii=False, indent=2))
     logger.info("Apifox 配置已保存: project_id=%s apifox_project_id=%s", project_id, apifox_project_id)
     return ApifoxConfigOut(
         project_id=project_id,
@@ -697,21 +683,11 @@ def get_apifox_config(keys_dir: Path | str, project_id: str) -> ApifoxConfigOut 
     target = _apifox_config_path(keys_dir, project_id)
     if not target.is_file():
         return None
-    try:
-        payload = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise QawError(
-            VALIDATION_ERROR,
-            "Apifox 配置文件损坏，请重新保存 Apifox 配置",
-            {"error": redact_text(str(exc))},
-        ) from exc
-    if not isinstance(payload, dict) or not payload.get("project_id_apifox"):
-        raise QawError(VALIDATION_ERROR, "Apifox 配置文件损坏，请重新保存 Apifox 配置")
-    token = str(payload.get("access_token") or "")
+    apifox_project_id, token, base_url = _load_apifox_credentials(keys_dir, project_id)
     return ApifoxConfigOut(
         project_id=project_id,
-        apifox_project_id=str(payload["project_id_apifox"]),
-        base_url=str(payload.get("base_url") or APIFOX_DEFAULT_BASE_URL),
+        apifox_project_id=apifox_project_id,
+        base_url=base_url,
         token_masked=mask_apifox_token(token),
         has_token=bool(token),
     )
@@ -738,12 +714,16 @@ def _load_apifox_credentials(
     if not isinstance(payload, dict):
         raise QawError(VALIDATION_ERROR, "Apifox 配置文件损坏，请重新保存 Apifox 配置")
     apifox_project_id = str(payload.get("project_id_apifox") or "").strip()
-    token = str(payload.get("access_token") or "").strip()
+    stored_token = str(payload.get("access_token") or "").strip()
+    token = decrypt_secret(Path(keys_dir), stored_token)
     if not apifox_project_id or not token:
         raise QawError(
             VALIDATION_ERROR,
             "Apifox 配置不完整，请重新保存 Apifox 项目 ID 与 Access Token",
         )
+    if not is_encrypted(stored_token):
+        payload["access_token"] = encrypt_secret(Path(keys_dir), token)
+        write_private(target, json.dumps(payload, ensure_ascii=False, indent=2))
     return apifox_project_id, token, str(payload.get("base_url") or APIFOX_DEFAULT_BASE_URL)
 
 

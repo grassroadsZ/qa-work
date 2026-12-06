@@ -19,7 +19,7 @@
   </div>
 {% endif %}
 {% if key_saved %}
-  <div class="alert alert-ok">模型 Key 已保存到 instance/keys/ 下文件（0600 权限），页面只显示掩码。</div>
+  <div class="alert alert-ok">模型 Key 已加密保存到 instance/keys/ 下文件（0600 权限），页面只显示掩码。</div>
 {% endif %}
 
 <section class="panel">
@@ -28,7 +28,7 @@
     <div class="field">
       <label>模型 Key <span class="required-mark">*</span></label>
       <input type="password" name="api_key" autocomplete="off" placeholder="粘贴模型 Key（保存后只显示掩码）">
-      <p class="hint">只写入 instance/keys/model.key（0600），不存库、不进日志；当前：<code>{{ key_status.masked or '未配置' }}</code></p>
+      <p class="hint">加密保存在 instance/keys/model.key（0600）；当前：<code>{{ key_status.masked or '未配置' }}</code></p>
     </div>
     <div class="field field-action">
       <button type="submit" class="btn btn-primary">保存 Key</button>

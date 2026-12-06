@@ -41,3 +41,24 @@
 | P2 | 助手 `create_defect_draft` 返回缺陷 ID | 页面链接错误指向 `/drafts` | 按缺陷和套件类型分别指向 `/defects` 与 `/suites` |
 
 5 个新增复现在修复前全部失败；针对助手、MCP、Apifox、套件的 79 个测试已通过。
+
+## 3. 本地凭证加密
+
+| 级别 | 触发操作与参数 | 原实际结果 | 预期与整改 |
+| --- | --- | --- | --- |
+| P1 | Web 保存模型 Key 或 Apifox Access Token，读取 `instance/keys/` 对应文件 | 文件权限为 0600，但内容为明文，与 DESIGN §5.1 / §10 的加密要求有差距 | 两类凭证统一采用 Fernet 加密，原子替换写入；主密钥 `keys/master.key` 权限 0600，目录 0700 |
+| P2 | 升级后读取既有明文配置 | 原格式缺少迁移路径 | 首次读取自动迁移；环境变量仍优先；缺少或损坏主密钥返回中文结构化错误 |
+
+4 个加密与迁移断言在修复前全部失败。验证命令：
+
+```bash
+uv sync --locked --extra dev --extra mcp
+.venv/bin/pytest tests/test_phase2b_assistant.py tests/test_phase2b_apifox_sync.py -q
+```
+
+迁移、备份与恢复：
+
+- 安装本批依赖后正常启动工作台，首次读取旧模型 Key / Apifox 配置时自动加密。
+- 备份实例时保留完整 `instance/keys/` 目录；主密钥和密文文件必须配对恢复。
+- 读取密文时若主密钥缺失，保留文件并报告恢复路径；主密钥与凭证均受当前操作系统账号的文件权限保护。
+- 接口和页面继续只返回掩码；环境变量中的 Key 使用原有优先级，执行时解密，落盘、日志和展示继续脱敏。
