@@ -91,3 +91,28 @@ uv sync --locked --extra dev --extra mcp
 ```bash
 .venv/bin/pytest tests/test_lane_b_defect_knowledge.py tests/test_phase2b_defect_knowledge.py -q
 ```
+
+## 6. 安装包任务卡资源
+
+| 级别 | 触发操作与参数 | 原实际结果 | 预期与整改 |
+| --- | --- | --- | --- |
+| P2 | `uv build --wheel --offline` 后检查 wheel 的 `qaw/playbooks/` | 包配置只包含 `*.yaml`，3 张 Markdown 任务卡全部遗漏；源码测试通过，安装包缺资源 | 包配置改为包含 `playbooks/*.md`，以实际 wheel 归档核验 3 张任务卡及其 Input / Output Schema |
+
+复现使用 `/tmp/qaw-phase2b-review-wheel-before/`，其中任务卡数量为 0；修复后使用独立输出目录重新构建。
+
+```bash
+uv build --wheel --offline --out-dir /tmp/qaw-phase2b-review-wheel
+.venv/bin/python - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile
+
+wheel = next(Path("/tmp/qaw-phase2b-review-wheel").glob("*.whl"))
+with ZipFile(wheel) as archive:
+    names = sorted(name for name in archive.namelist() if name.startswith("qaw/playbooks/"))
+    assert len(names) == 3, names
+    for name in names:
+        text = archive.read(name).decode("utf-8")
+        assert "## Input Schema" in text and "## Output Schema" in text, name
+    print(wheel.name, names)
+PY
+```

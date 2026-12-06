@@ -35,7 +35,7 @@ include = ["qaw*"]
 qaw = [
   "db/*.sql",
   "templates_code/*.j2",
-  "playbooks/*.yaml",
+  "playbooks/*.md",
   "interfaces/web/templates/**/*.html",
   "interfaces/web/static/*",
 ]
