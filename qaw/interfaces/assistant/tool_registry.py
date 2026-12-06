@@ -180,7 +180,7 @@ def get_endpoint_schema(project_id: str, endpoint_id: str) -> dict[str, Any]:
 
 
 def get_api_coverage_gaps(project_id: str, snapshot_id: str | None = None) -> dict[str, Any]:
-    """返回未覆盖或已变更待补测的接口列表。"""
+    """返回指定快照中尚未关联用例的接口列表。"""
     return _execute(
         lambda conn: apifox_service.get_coverage_gaps(conn, project_id, snapshot_id)
     )

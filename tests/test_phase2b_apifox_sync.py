@@ -125,7 +125,7 @@ def test_sync_posts_export_openapi_and_first_sync_all_added(tmp_path: Path) -> N
         conn.close()
 
 
-def test_sync_second_time_no_changes_and_no_gaps(tmp_path: Path) -> None:
+def test_sync_second_time_keeps_uncovered_endpoints(tmp_path: Path) -> None:
     conn, project_id = _connection(tmp_path)
     try:
         _sync(conn, project_id, _transport(_export_document()), version_label="v1")
@@ -133,7 +133,8 @@ def test_sync_second_time_no_changes_and_no_gaps(tmp_path: Path) -> None:
         assert second.added == []
         assert second.modified == []
         assert second.removed == []
-        assert second.coverage_gaps == []
+        assert len(second.coverage_gaps) == 3
+        assert {gap.change_status for gap in second.coverage_gaps} == {"unchanged"}
         assert second.endpoint_count == 3
     finally:
         conn.close()
@@ -157,7 +158,7 @@ def test_sync_modified_when_field_type_or_enum_changes(tmp_path: Path) -> None:
             "POST /api/v1/wallet/recharge",
         }
         assert result.removed == []
-        assert len(result.coverage_gaps) == 2
+        assert len(result.coverage_gaps) == 3
     finally:
         conn.close()
 
@@ -172,7 +173,10 @@ def test_sync_removed_when_endpoint_disappears(tmp_path: Path) -> None:
         assert result.added == []
         assert result.modified == []
         assert result.removed == ["POST /api/v1/wallet/recharge"]
-        assert result.coverage_gaps == []
+        assert {gap.path for gap in result.coverage_gaps} == {
+            "/api/v1/orders",
+            "/api/v1/orders/{orderId}",
+        }
     finally:
         conn.close()
 

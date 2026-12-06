@@ -291,6 +291,8 @@ definitions:
             ),
         )
         assert get_coverage_gaps(conn, project_id) == []
+        import_openapi_file(conn, project_id, str(path), "swagger-v2")
+        assert get_coverage_gaps(conn, project_id) == []
 
         conn.execute("UPDATE case_items SET linked_endpoints = '[]'")
         gaps = get_coverage_gaps(conn, project_id)

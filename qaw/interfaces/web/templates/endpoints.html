@@ -24,7 +24,7 @@
 
 {% if config_saved %}
 <div class="alert alert-ok">
-  Apifox 配置已保存。Token 只存于 instance/keys/（文件权限 0600），不写入数据库，页面只显示掩码。
+  Apifox 配置已保存。Token 加密存于 instance/keys/（文件权限 0600），页面只显示掩码。
 </div>
 {% endif %}
 
@@ -84,7 +84,7 @@
     </div>
   </form>
   {% if coverage_gaps %}
-  <div class="panel-head"><h2>覆盖率缺口（本次变更中尚未被用例覆盖）</h2></div>
+  <div class="panel-head"><h2>覆盖率缺口（当前快照中尚未关联用例）</h2></div>
   <ul>
     {% for gap in coverage_gaps %}
     <li><code>{{ gap.method }} {{ gap.path }}</code> · {{ gap.change_status }} · {{ gap.summary or '' }}</li>

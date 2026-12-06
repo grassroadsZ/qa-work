@@ -983,7 +983,7 @@ def get_coverage_gaps(
     project_id: str,
     snapshot_id: str | None = None,
 ) -> list[CoverageGap]:
-    """计算未覆盖或本次变更待补测的接口清单。"""
+    """计算指定快照中尚未关联用例的接口清单。"""
     get_project(conn, project_id)
     if snapshot_id is None:
         snapshot = _latest_snapshot(conn, project_id)
@@ -1004,7 +1004,7 @@ def get_coverage_gaps(
     rows = conn.execute(
         """
         SELECT * FROM endpoints
-        WHERE project_id = ? AND snapshot_id = ? AND change_status IN ('added', 'modified')
+        WHERE project_id = ? AND snapshot_id = ?
         ORDER BY path, method, id
         """,
         (project_id, snapshot_id),
