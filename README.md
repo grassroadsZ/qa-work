@@ -76,8 +76,8 @@ Phase 0 共享底座已冻结在当前仓库中，请严格按 [docs/DESIGN.md](
 每次 push 之前，先在仓库根目录生成一份评审包，检查无误后再提交推送：
 ```bash
 bash scripts/review_packet.sh
-git add docs/deliveries/review-packet-<分支>.md
+git add docs/changelog/review_packet_<分支>.md
 git commit -m 'docs(评审): 更新评审包'
 git push
 ```
-脚本默认对比 `main..HEAD`，输出到 `docs/deliveries/review-packet-<分支>.md`，内含 Git Log、Ruff 与 pytest 结果、Diff Stat 与核心 Diff（已排除 `uv.lock`、`tests/fixtures/*`、`docs/deliveries/evidence/*`）。脚本不自动提交或推送，评审包必须由人确认后再进本次推送。可用 `--base`、`--output` 覆盖默认基准与输出路径。
+脚本默认对比 `main..HEAD`，输出到 `docs/changelog/review_packet_<分支>.md`，内含 Git Log、Ruff 与 pytest 结果、Diff Stat 与核心 Diff（已排除 `uv.lock`、`tests/fixtures/*`、`docs/deliveries/evidence/*`）。脚本不自动提交或推送，评审包必须由人确认后再进本次推送。可用 `--base`、`--output` 覆盖默认基准与输出路径。
