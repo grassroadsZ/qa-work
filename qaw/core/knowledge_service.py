@@ -1,4 +1,4 @@
-"""跨会话知识库（.qa/）服务。"""
+"""基于工作台 SQLite 的跨会话知识库服务。"""
 
 from __future__ import annotations
 

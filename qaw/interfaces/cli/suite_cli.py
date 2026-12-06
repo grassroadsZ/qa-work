@@ -74,7 +74,7 @@ def suite_create(
     operator: Annotated[str, typer.Option("--operator", help="创建人")] = "local",
     json_output: JsonFlag = False,
 ) -> None:
-    """创建套件（步骤经服务校验：recipe 须存在、target 非空）。"""
+    """创建套件（校验步骤目标、参数、环境及适配器限制）。"""
     payload = _load_steps_json(steps, steps_file)
     with _db() as (_, conn):
         suite = suite_service.create_suite(

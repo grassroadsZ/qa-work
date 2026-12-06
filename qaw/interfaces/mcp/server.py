@@ -1,6 +1,6 @@
 """QAWorkbench MCP Server：为外部 Agent 提供与 CLI/Web 共享的窄口工具。
 
-薄注册层：17 个工具函数的实现与定义全部在
+薄注册层：21 个工具函数的实现与定义全部在
 ``qaw/interfaces/assistant/tool_registry.py``（与 Web 内嵌 AI 助手共用
 同一套工具函数、同一份定义），这里只把它们挂到 FastMCP 上，不复制
 任何工具行为。
@@ -94,9 +94,6 @@ create_defect_draft = mcp.tool()(_create_defect_draft)
 query_knowledge = mcp.tool()(_query_knowledge)
 save_knowledge = mcp.tool()(_save_knowledge)
 
-# Phase 2B 扩展工具：TOOL_NAMES 仍为助手共用的 17 个核心工具（与
-# tool_registry.REGISTRY 保持一致）；套件 2 个与 Apifox 2 个工具另行
-# 注册，工具名分别见 SUITE_TOOL_NAMES 与 APIFOX_TOOL_NAMES。
 from qaw.interfaces.mcp.apifox_tools import APIFOX_TOOL_NAMES
 from qaw.interfaces.mcp.suite_tools import SUITE_TOOL_NAMES
 

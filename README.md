@@ -52,7 +52,7 @@ export QAW_DATA_DIR=instance
 .venv/bin/qaw-mcp
 ```
 
-当前边界：Phase 2 已全部交付——Phase 2A（草案流水线与脚手架，见 `docs/deliveries/phase2a-draft-pipeline.md`）与 Phase 2B（无代码编排套件 `/suites`、缺陷归因 `/defects`、知识库 `/knowledge`、Web AI 助手 `/chat`、Apifox 在线同步，见 `docs/deliveries/phase2b.md`）。MCP 工具共 21 个（17 个核心工具 + 套件 2 个 + Apifox 2 个）。`testframework` 适配器已实现，但 Phase 1 的 Recipe `regex` 输出格式尚未支持，详见 Phase 1 交付文档的已知限制。
+当前边界：Phase 2A 草案流水线与脚手架已交付，见 [对应报告](docs/deliveries/phase2a-draft-pipeline.md)。Phase 2B 已实现套件 `/suites`、缺陷 `/defects`、知识库 `/knowledge`、AI 助手 `/chat` 和 Apifox 在线同步；**2.5 的 `.qa/` 文件同步及完整缺陷分类仍待补齐**，逐项验收见 [Phase 2B 交付报告](docs/deliveries/phase2b.md) 与 [本次复查记录](docs/deliveries/phase2b-review.md)。MCP 与 Web 助手共用全部 21 个工具；保存到本地的模型 Key 和 Apifox Token 均加密，旧明文首次读取时自动迁移。备份实例时须保留完整 `instance/keys/`，以便主密钥与密文配对恢复。Phase 1 的 Recipe `regex` 输出格式仍未支持，详见第一批交付文档。
 
 ## 多人并行开发说明
 

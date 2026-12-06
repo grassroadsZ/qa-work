@@ -31,7 +31,7 @@ flowchart TD
         APIFOX["Apifox / OpenAPI 解析与 Diff 引擎"]
         GEN["模板渲染器 + 4 道机械质量门禁"]
         QUEUE["异步任务队列与环境互斥锁 (Worker)"]
-        KB["知识库与 Playbooks 管理 (.qa/)"]
+        KB["知识库与 Playbooks 管理 (SQLite)"]
         DB[("SQLite (WAL 模式)")]
     end
 
@@ -97,7 +97,7 @@ QAWorkbench/
 │   │   ├── worker.py               # 单进程后台 Worker（轮询 SQLite 任务表并执行）
 │   │   ├── draft_service.py        # Spec-First 草案状态机、模板渲染、质量门禁、Diff 采纳落盘
 │   │   ├── defect_service.py       # 失败归因、缺陷草稿、回归清单、Markdown 报告导出
-│   │   └── knowledge_service.py    # .qa/ 知识库与精简 playbooks 读写
+│   │   └── knowledge_service.py    # SQLite 跨会话知识库读写
 │   ├── templates_code/             # 4 类代码生成 Jinja2 模板（给确定性渲染器用）
 │   │   ├── api_endpoint.py.j2
 │   │   ├── service_method.py.j2
@@ -539,28 +539,33 @@ AI 只需填写这份结构化 JSON（约 15 个字段），大幅降低弱模�
 
 ## 8. 统一能力与接口清单（Web / CLI / MCP）
 
-### 8.1 MCP & CLI 窄口工具清单（核心 16 个工具）
+### 8.1 MCP & CLI 窄口工具清单（17 个核心工具 + 4 个扩展工具）
 
-以下工具同时注册到 `qaw` CLI、MCP Server 和 Phase 2 的 Web AI 助手中，权限分为 `read`（自动执行）、`exec_test`（测试环境可执行）、`write_repo`（必须经人工确认）：
+以下能力由 `qaw` CLI、MCP Server 和 Phase 2 的 Web AI 助手调用同一服务层；MCP 与助手共用全部 21 个工具函数。权限标签沿用注册表：`read` 用于查询，`exec_test` 用于索引、同步和测试执行，`write_repo` 用于工作台草案与知识条目写入。正式目标仓库的写入继续走人工采纳流程；助手中模型自传 `confirmed=true` 会返回 `CONFIRMATION_REQUIRED`。
 
 | 工具名 | 权限级别 | 功能与抗弱模型设计 |
 | :--- | :--- | :--- |
 | `list_projects` | `read` | 列出已挂载项目及允许环境 |
-| `sync_project_index` | `read` | 增量触发 AST 扫描用例与能力目录 |
+| `sync_project_index` | `exec_test` | 增量触发 AST 扫描用例与能力目录 |
 | `search_cases` | `read` | 按关键词/模块/marker/失败状态检索用例语义卡片 |
 | `get_case_detail` | `read` | 读取单条用例的语义卡片 + 精简源码片段 |
 | `search_endpoints` | `read` | 按路径/目录/变更状态（`added`/`modified`）查接口 |
 | `get_endpoint_schema` | `read` | 获取单个接口展开 `$ref` 后的精简 Schema 与必填字段 |
-| `get_api_coverage_gaps` | `read` | 返回未覆盖或已变更待补测的接口列表 |
+| `get_api_coverage_gaps` | `read` | 返回当前快照中尚未关联用例的接口；字段变更后的回归验收仍需单独确认 |
 | `list_capabilities` | `read` | 查询项目已有 Service/Helper/Fixture 签名（写草案前必调） |
 | `list_recipes` | `read` | 查询可用造数与工具脚本列表及其参数 Schema |
 | `run_recipe` | `exec_test` | 校验入参和环境白名单后执行造数，返回结构化提取结果 |
 | `run_pytest_scope` | `exec_test` | 按安全环境规则入队执行指定用例/目录/套件，返回 `run_id` |
 | `get_run_result` | `read` | 读取执行摘要、失败断言与脱敏 HTTP 轨迹 |
-| `submit_draft` | `read` | 提交用例/Recipe/重构草案 JSON，返回 Schema 校验结果 |
+| `submit_draft` | `write_repo` | 提交用例/Recipe/重构草案 JSON，返回 Schema 校验结果，保存于工作台 |
 | `render_and_check_draft` | `exec_test` | 触发模板渲染 + 4 道门禁检查（仅预览，不改原仓库） |
-| `create_defect_draft` | `read` | 基于失败 `run_id` 自动组装带证据的缺陷草稿与回归建议 |
-| `query_knowledge` / `save_knowledge` | `read` | 读写 `.qa/` 跨会话知识库（环境怪癖、Flaky 结论、业务规则） |
+| `create_defect_draft` | `write_repo` | 基于失败 `run_id` 自动组装带证据的缺陷草稿与回归建议，保存于工作台 |
+| `query_knowledge` | `read` | 查询 SQLite 跨会话知识库（环境怪癖、Flaky 结论、业务规则） |
+| `save_knowledge` | `write_repo` | 新增或更新经复核的 SQLite 知识条目；`.qa/` 文件同步待实现 |
+| `list_suites` | `read` | 列出指定项目的编排套件 |
+| `run_suite` | `exec_test` | 按序入队执行套件，需启动 Worker，危险 Recipe 需人工确认 |
+| `sync_apifox` | `exec_test` | 从 Apifox 只读导出 OpenAPI，在工作台保存快照与 Diff |
+| `get_apifox_config_status` | `read` | 查询 Apifox 配置状态，仅返回 Token 掩码 |
 
 > **关键安全红线**：MCP/CLI **故意不提供**“直接覆写仓库文件”的免审工具。`draft_service.apply_draft()` 必须由测试人员在 Web 页面点击确认，或在本地 CLI 显式带 `--approve` 交互确认后才写入目标仓库。
 
@@ -574,8 +579,8 @@ AI 只需填写这份结构化 JSON（约 15 个字段），大幅降低弱模�
 4. **造数与工具中心 (`/recipes`)**：分类卡片展示，点开自动渲染参数表单，提交后右侧实时滚日志，结束后展示可一键复制的结果键值表。
 5. **执行台与报告 (`/runs`)**：队列状态、实时日志流、单条用例断言与 HTTP 轨迹展开、一键重跑失败用例、一键导出 Markdown 测试报告。
 6. **无代码草案与门禁工作台 (`/drafts`)**：查看 AI 或人工创建的中文草案表单、查看门禁 4 道检查结果、查看代码 Unified Diff、点击“采纳写入”。
-7. **缺陷归因与回归 (`/defects`)**：失败用例自动归类（环境阻塞 / Flaky / 真实缺陷）、证据预览、回归清单一键触发重跑。
-8. **知识库与 Playbooks (`/knowledge`)**：Markdown 卡片式维护 `.qa/` 经验条目与精简任务卡。
+7. **缺陷归因与回归 (`/defects`)**：失败用例归类、证据预览、回归清单一键触发重跑；当前自动分类为环境阻塞 / 真实缺陷，Flaky 与需求缺口的自动判断待补齐。
+8. **知识库与 Playbooks (`/knowledge`)**：Markdown 卡片式维护 SQLite 经验条目，附带精简任务卡；`.qa/` 文件同步待补齐。
 9. **AI 测试助手 (`/chat`，Phase 2)**：内嵌对话侧栏/全页，支持选模型（OpenAI 兼容或桥接本地 CLI）、展示每次 Tool Calling 的入参与结果、一键跳转生成的草案或运行记录。
 
 ---
@@ -585,7 +590,7 @@ AI 只需填写这份结构化 JSON（约 15 个字段），大幅降低弱模�
 无需引入重型 RBAC、Redis 或 MySQL，通过 4 个轻量机制平滑过渡：
 
 1. **资产分层存储**：
-   - **走 Git 共享**：被测测试仓库、`.qaw/project.yaml`、`.qaw/recipes/*.yaml`、`.qa/` 知识库导出文件。
+   - **走 Git 共享**：被测测试仓库、`.qaw/project.yaml`、`.qaw/recipes/*.yaml`；`.qa/` 知识库导出文件待实现。
    - **走单机 SQLite（WAL）**：运行记录、索引缓存、任务队列、草案草稿。
 2. **极简操作人标识**：无密码登录，首次打开 Web 弹窗或右上角填写昵称（存于浏览器 Cookie），所有 `runs`、`drafts`、`defects` 自动记录 `operator`。
 3. **环境写操作互斥锁**：`worker.py` 在调度 `runs` 时，读取 `lock_key`（如 `vonci:test:write`）。只读任务可并发，同一环境的写/造数任务自动串行排队，避免 2–3 人同时跑导致测试账号数据打架。
@@ -609,6 +614,8 @@ AI 只需填写这份结构化 JSON（约 15 个字段），大幅降低弱模�
 | **1.8** | CLI 与 MCP Server | `interfaces/cli/` + `interfaces/mcp/` | 在 Claude Code / Codex / Antigravity 中挂载 `qaw-mcp`，通过对话完成“查用例 → 查接口变更 → 调造数 → 跑 pytest”全链路 |
 
 ### Phase 2：抗弱模型无代码生成 + Web AI 助手 + 缺陷闭环（预计 2~3 周）
+
+> <span style="color:#b91c1c">2026-12-06 复查状态：2.5 的 `.qa/` 文件同步和完整缺陷分类仍待补齐；真实模型与 Apifox 成功链路待配置凭据验收。下表保留目标 DoD，当前完成度与证据见 `docs/deliveries/phase2b.md` 和 `phase2b-review.md`。</span>
 
 | 序号 | 模块与任务 | 具体交付物 | 验收标准（DoD） |
 | :--- | :--- | :--- | :--- |

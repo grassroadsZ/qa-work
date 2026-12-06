@@ -412,7 +412,8 @@ def run_suite(
 
     失败步骤（入队失败、执行 failed/error/cancelled、等待超时）后，
     若该步 ``stop_on_fail`` 为 True 则立即停止并返回 failed 汇总；
-    为 False 则继续执行后续步骤，但整轮汇总仍为 failed。
+    为 False 则继续执行后续步骤，但整轮汇总仍为 failed；
+    等待超时或 Worker 驱动出错时取消当前任务并始终停止套件。
     危险 Recipe 步骤需调用方传 ``confirmed=True``，否则入队失败。
     本函数只入队与轮询，不直接执行命令、不写目标仓库。
     """

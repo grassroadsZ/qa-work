@@ -122,3 +122,66 @@ PY
 | 级别 | 触发操作与参数 | 原实际结果 | 预期与整改 |
 | --- | --- | --- | --- |
 | P2 | 1200px 宽浏览器打开含 `tests/api/order/test_order_create.py::test_create_order_returns_created_status` 的套件详情 | 步骤引用连续长字符串撑开表格，显示名与参数列挤压，末列超出面板 | 引用与参数单元格复用现有 `preview` 换行样式，保留完整 nodeid 与执行链接 |
+
+## 8. 真实浏览器验收与复现步骤
+
+验收使用 sample_repo 的独立临时副本，数据目录、SQLite 与运行产物均保存在临时目录；真实 TestFramework 与产品接口保持原状。浏览器访问 `127.0.0.1:8804`，套件详情使用 1200px 宽窗口检查换行与列宽。
+
+| 操作 | 输入与实际结果 | 截图 |
+| --- | --- | --- |
+| 两步套件执行 | `suite-74fe585d5a09`，环境 `test`，先执行 `sample-seed-order`（`amount=100`、`channel_order=["vx","zfb"]`），再运行订单 pytest；run `40afffb5654f45ee90310dc86d98fd30` 通过 | [套件通过](evidence/phase2b-review/suite-passed.png) |
+| 注入断言失败 | 副本订单状态由 `CREATED` 改为 `REJECTED`，执行同一 nodeid；run `588b444e710e45f6b9aba927d0ccae30` 为 failed，页面保留实际值与预期值 | [失败证据](evidence/phase2b-review/failed-run.png) |
+| 创建缺陷 | 从失败运行创建缺陷，回归清单包含原始 `tests/api/order/test_order_create.py::test_create_order_returns_created_status` | [缺陷与回归目标](evidence/phase2b-review/defect-regression.png) |
+| 恢复并回归 | 副本恢复 `CREATED`，从缺陷页发起重跑；run `8251c6c7dae642e1a1e316bf996b5615` 通过 | [回归通过](evidence/phase2b-review/regression-passed.png) |
+| 编辑知识库 | 通过 `/knowledge` 编辑并保存条目，页面显示更新后的内容 | [知识条目](evidence/phase2b-review/knowledge-edited.png) |
+| 助手配置边界 | `/chat` 展示全部 21 个工具及模型未配置提示；真实模型调用待凭据验收 | [助手工具](evidence/phase2b-review/assistant-tools.png) |
+
+从仓库根目录准备独立验证实例：
+
+```bash
+uv sync --locked --extra dev --extra mcp
+export QAW_REVIEW_ROOT="$(mktemp -d /tmp/qaw-phase2b-review-XXXXXX)"
+export QAW_DATA_DIR="$QAW_REVIEW_ROOT/data"
+cp -R tests/fixtures/sample_repo "$QAW_REVIEW_ROOT/repo"
+.venv/bin/python - <<'PY'
+import os
+import sys
+from pathlib import Path
+
+config = Path(os.environ["QAW_REVIEW_ROOT"]) / "repo/.qaw/project.yaml"
+config.write_text(
+    config.read_text(encoding="utf-8").replace("python_bin: python3", f"python_bin: {sys.executable}"),
+    encoding="utf-8",
+)
+PY
+.venv/bin/qaw init
+.venv/bin/qaw project add "$QAW_REVIEW_ROOT/repo"
+.venv/bin/qaw index sync sample-shop
+.venv/bin/qaw web --host 127.0.0.1 --port 8804
+```
+
+浏览器选择 `sample-shop` → `/suites` 新建“Recipe + pytest”两步套件，使用上表参数与 nodeid → 执行并确认两步通过。随后仅在临时副本中修改订单夹具返回状态，执行失败后从运行页创建缺陷，恢复夹具再从缺陷页重跑。新实例会生成新的套件与运行 ID。Web 自带后台 Worker，终止该服务即可结束本次实例验证。
+
+## 9. 提交门禁与剩余验收边界
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/pytest
+git diff --check
+```
+
+结果：Ruff `All checks passed!`，pytest **183 passed、1 warning**，Diff 空白检查通过。唯一 Warning 为 Phase 1 既有 `fastapi/testclient.py` 的 `StarletteDeprecationWarning`，新增 Warning 为 0。推前评审包会再次运行门禁并记录完整输出。
+
+本次修复已拆为 7 个中文提交：
+
+| 提交 | 内容 |
+| --- | --- |
+| `df545a3` | `fix(套件): 修复超时残留任务与页面阻塞并补齐步骤校验` |
+| `3862a39` | `fix(助手): 统一完整工具集并校验参数与人工确认边界` |
+| `40b667e` | `fix(凭证): 加密模型密钥与同步令牌并迁移旧配置` |
+| `47bd0d0` | `fix(接口): 保留重复同步后的未覆盖接口缺口` |
+| `7a74fa8` | `fix(缺陷): 校验失败结果并补齐原用例回归目标` |
+| `e7c45dd` | `fix(打包): 将三张 Markdown 任务卡纳入安装包` |
+| `8d2bf78` | `fix(页面): 修复套件详情长引用与参数列溢出` |
+
+剩余边界：`.qa/` 文件同步、Flaky / spec_gap 自动分类和套件级历史独立持久化尚未实现；真实模型与 Apifox 成功链路待有效凭据验收。步骤 run 已持久化，保留详情页 `?run_ids=` 刷新仍能回显结果。完整范围以 [Phase 2B 交付报告](phase2b.md) 为准。
