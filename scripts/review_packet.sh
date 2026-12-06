@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 推前评审包生成器：汇总当前分支相对 base 分支的提交、门禁与 Diff，
-# 写入 docs/deliveries/，供评审人阅读；生成后请自行 git add/commit 再 push。
+# 写入 docs/changelog/，供评审人阅读；生成后请自行 git add/commit 再 push。
 #
 # 用法（在仓库根目录执行）：
-#   bash scripts/review_packet.sh                  # 对比 main..HEAD，输出到 docs/deliveries/review-packet-<分支>.md
-#   bash scripts/review_packet.sh --base main --output docs/deliveries/review-packet-phase-2a.md
+#   bash scripts/review_packet.sh                  # 对比 main..HEAD，输出到 docs/changelog/review_packet_<分支>.md
+#   bash scripts/review_packet.sh --base main --output docs/changelog/review_packet_phase-2a.md
 #   bash scripts/review_packet.sh --help
 #
 # 约定：
@@ -48,7 +48,7 @@ fi
 CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 BRANCH="${BRANCH:-$CURRENT_BRANCH}"
 SAFE_BRANCH="${BRANCH//\//-}"
-OUTPUT="${OUTPUT:-docs/deliveries/review-packet-${SAFE_BRANCH}.md}"
+OUTPUT="${OUTPUT:-docs/changelog/review_packet_${SAFE_BRANCH}.md}"
 HEAD_SHA="$(git rev-parse HEAD)"
 GENERATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
