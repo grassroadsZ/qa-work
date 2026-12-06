@@ -778,6 +778,8 @@ def save_knowledge(conn, project_id: str, *, topic: str, title: str, content_md:
 ### 11.6 Git 并行协作与联调节奏
 
 - **分支策略**：主干保护 `main`；每人按泳道拉特性分支（`feat/track-a-*`、`feat/track-b-*`、`feat/track-c-*`），**小步 PR（每 2~3 天合并一次）**，禁止攒两周代码一次性大合并。
+- **提交规范**：每完成一个子任务即提交，使用中文摘要和 `<类型>(<范围>): <中文摘要>` 格式；类型限用 `feat`、`fix`、`test`、`docs`、`chore`，例如 `fix(适配器): 补齐业务标签解析`。
+- **批次验收**：每个阶段或批次须把 Markdown 交付与验收文档提交到 `docs/deliveries/`；每次提交前运行 `.venv/bin/ruff check .` 和 `.venv/bin/pytest` 并确认通过。
 - **契约变更流程**：若某条泳道确实需要修改 `schema.sql` 或 `models/*.py`，必须单独提一个极小的 `chore/contract-*` PR，经其他泳道确认合并后再各自 `rebase`。
 - **PR 自动准入门禁**：每次合并前必须本地跑通 `ruff check .` 和 `pytest tests/`，确保自己泳道的单测全绿。
 

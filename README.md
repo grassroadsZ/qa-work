@@ -69,3 +69,5 @@ Phase 0 共享底座已冻结在当前仓库中，请严格按 [docs/DESIGN.md](
   .venv/bin/ruff check .
   .venv/bin/pytest
   ```
+- 每完成一个子任务即提交一次，提交信息统一使用中文：`<类型>(<范围>): <中文摘要>`，例如 `fix(适配器): 补齐业务标签解析`；类型使用 `feat`、`fix`、`test`、`docs` 或 `chore`。
+- 每批交付都需将 Markdown 验收文档提交到 `docs/deliveries/`，并在每次提交前通过上述 Ruff 与 pytest 门禁。
