@@ -1,0 +1,30 @@
+project:
+  id: sample-shop
+  name: 示例电商接口项目
+  adapter: generic_pytest
+  python_bin: python3
+
+discovery:
+  case_dirs: ["tests/api", "tests/flows"]
+  capability_dirs: ["services"]
+  recipe_dirs: [".qaw/recipes"]
+  catalog_file: ".qaw/catalog.yaml"
+
+environments:
+  test:
+    pytest_args: []
+    default_exclude_markers: ["ui", "defect"]
+    parallel_args: []
+    allow_write: true
+  staging:
+    pytest_args: []
+    default_exclude_markers: ["ui", "defect", "stateful"]
+    parallel_args: []
+    allow_write: false
+
+gates:
+  ruff_enabled: true
+  collect_only: true
+  forbid_raw_sleep: true
+  require_docstring_title: true
+  require_assertion: true

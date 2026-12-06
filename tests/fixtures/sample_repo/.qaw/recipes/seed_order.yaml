@@ -1,0 +1,30 @@
+id: sample-seed-order
+name: 造一条已支付测试订单
+category: seed
+description: 创建示例用户并按渠道优先顺序完成模拟充值与下单。
+exec_type: python_script
+entrypoint: scripts/seed_order.py
+allowed_envs: ["test"]
+is_dangerous: false
+
+params:
+  - name: amount
+    label: 订单金额
+    type: number
+    default: 100
+    required: true
+    min: 1
+    max: 50000
+  - name: channel_order
+    label: 充值渠道降级顺序
+    type: array
+    default: ["vx", "zfb"]
+    enum: ["vx", "zfb"]
+
+output:
+  format: json_stdout_last_line
+  expose_fields:
+    - key: order_id
+      label: 订单号
+    - key: actual_channel
+      label: 实际充值渠道

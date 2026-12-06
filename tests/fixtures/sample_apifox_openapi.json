@@ -1,0 +1,71 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Sample Shop API (Apifox Export)",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/orders": {
+      "post": {
+        "summary": "创建订单",
+        "x-apifox-folder": "订单模块/下单",
+        "tags": ["order"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/wallet/recharge": {
+      "post": {
+        "summary": "钱包充值",
+        "x-apifox-folder": "钱包模块/充值",
+        "tags": ["wallet"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amount", "channel"],
+                "properties": {
+                  "amount": { "type": "number" },
+                  "channel": { "type": "string", "enum": ["vx", "zfb"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreateOrderReq": {
+        "type": "object",
+        "required": ["sku_id", "amount"],
+        "properties": {
+          "sku_id": { "type": "string" },
+          "amount": { "type": "number" },
+          "remark": { "type": "string" }
+        }
+      }
+    }
+  }
+}
