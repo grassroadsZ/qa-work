@@ -91,6 +91,10 @@ def _capability_from_row(row: sqlite3.Row) -> CapabilityOut:
 def _pick_adapter(config: ProjectConfig):
     if config.adapter == "generic_pytest":
         return GenericPytestAdapter()
+    if config.adapter == "builtin_scaffold":
+        from qaw.adapters.builtin_scaffold import BuiltinScaffoldAdapter
+
+        return BuiltinScaffoldAdapter()
     if config.adapter == "testframework":
         from qaw.adapters.plugins.testframework import TestFrameworkAdapter
 
