@@ -209,6 +209,86 @@ def test_five_pages_return_200(client) -> None:
         assert marker in response.text
 
 
+def test_case_module_tree_filters_htmx_and_sync_button(client) -> None:
+    test_client, cfg = client
+    _seed_endpoint_and_case(cfg.db_path, cfg.data_dir.parent)
+
+    response = test_client.get("/cases")
+    assert response.status_code == 200
+    assert 'module=tests/api' in response.text
+    assert 'name="module" value="tests/api"' not in response.text
+    assert "同步索引" in response.text
+
+    response = test_client.get(
+        "/cases",
+        params={"module": "tests/api"},
+        headers={"HX-Request": "true"},
+    )
+    assert response.status_code == 200
+    assert 'data-module="tests/api"' in response.text
+    assert "创建订单成功" in response.text
+    assert "同步索引" not in response.text
+    assert 'title="tests/api/test_order.py::test_create">test_create</code>' in response.text
+    assert "订单 · 第 1 行" in response.text
+
+    response = test_client.get(
+        "/cases",
+        headers={"HX-Request": "true", "HX-History-Restore-Request": "true"},
+    )
+    assert "<html" in response.text
+    assert "同步索引" in response.text
+
+    target = cfg.data_dir.parent / "tests" / "api" / "test_order.py"
+    target.write_text(
+        'def test_create():\n    """同步后的订单标题。"""\n    assert True\n',
+        encoding="utf-8",
+    )
+
+    response = test_client.post(
+        "/index/sync",
+        data={"next": "/cases"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/cases?synced=")
+    listing = test_client.get(response.headers["location"])
+    assert "索引同步完成" in listing.text
+    assert "同步后的订单标题。" in listing.text
+
+    response = test_client.get("/")
+    assert "同步索引" in response.text
+    response = test_client.post("/index/sync", data={"next": "/"})
+    assert response.url.path == "/"
+    assert "索引同步完成" in response.text
+
+
+def test_case_pagination_preserves_filters_and_returns_from_last_page(client) -> None:
+    test_client, cfg = client
+    _seed_endpoint_and_case(cfg.db_path, cfg.data_dir.parent)
+    conn = connect(cfg.db_path)
+    try:
+        original = conn.execute("SELECT * FROM case_items WHERE id = 'case-demo'").fetchone()
+        with conn:
+            conn.execute(
+                f"INSERT INTO case_items VALUES ({', '.join('?' for _ in original)})",
+                ("case-second", *tuple(original)[1:]),
+            )
+    finally:
+        conn.close()
+
+    response = test_client.get(
+        "/cases",
+        params={"q": "订单", "module": "tests/api", "marker": "smoke", "status": "passed",
+                "limit": 1, "offset": 1},
+        headers={"HX-Request": "true"},
+    )
+    assert response.status_code == 200
+    assert "← 上一页" in response.text
+    assert "下一页 →" not in response.text
+    assert "module=tests/api&amp;marker=smoke&amp;status=passed&amp;limit=1&amp;offset=0" in response.text
+    assert 'hx-target="#case-workspace"' in response.text
+
+
 def test_project_and_operator_cookie_switch(client) -> None:
     test_client, _ = client
     response = test_client.post(
@@ -311,6 +391,22 @@ def test_recipe_param_form_and_submit(client) -> None:
     detail = test_client.get(location)
     assert detail.status_code == 200
     assert "排队中" in detail.text
+
+
+def test_recipe_category_headings_match_chinese_filter_labels(client) -> None:
+    test_client, cfg = client
+    recipe_id = _seed_recipe(cfg.db_path)
+    conn = connect(cfg.db_path)
+    try:
+        for category, label in {"seed": "造数", "cleanup": "清理", "probe": "探测", "flow": "流程"}.items():
+            with conn:
+                conn.execute("UPDATE recipes SET category = ? WHERE id = ?", (category, recipe_id))
+            response = test_client.get("/recipes", params={"category": category})
+            assert response.status_code == 200
+            assert f"<h2>{label}</h2>" in response.text
+            assert f"<h2>{category}</h2>" not in response.text
+    finally:
+        conn.close()
 
 
 def test_recipe_registry_sync_button(client) -> None:

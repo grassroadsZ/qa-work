@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 from typing import Annotated, Any
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from qaw.core import apifox_service, catalog_service, project_service, recipe_service, runner_service
+from qaw.core import (
+    VALIDATION_ERROR,
+    QawError,
+    apifox_service,
+    catalog_service,
+    project_service,
+    recipe_service,
+    runner_service,
+)
 from qaw.interfaces.web.common import (
     DbConn,
     load_projects,
@@ -50,6 +58,27 @@ def switch_operator(
     response = RedirectResponse(_safe_next(next), status_code=303)
     response.set_cookie("qaw_operator", clean, max_age=365 * 24 * 3600, samesite="lax")
     return response
+
+
+@router.post("/index/sync")
+def sync_case_index(
+    request: Request,
+    conn: DbConn,
+    next: Annotated[str, Form()] = "/cases",
+) -> RedirectResponse:
+    project = resolve_project(conn, request)
+    if project is None:
+        raise QawError(VALIDATION_ERROR, "尚未挂载任何项目，请先执行 qaw project add")
+    result = catalog_service.sync_project_index(conn, project.id, full=True)
+    target = _safe_next(next)
+    if target not in {"/", "/cases"}:
+        target = "/cases"
+    message = (
+        f"索引同步完成：扫描 {result.scanned_files} 个文件，"
+        f"更新 {result.upserted_cases} 条用例，移除 {result.removed_cases} 条，"
+        f"耗时 {result.duration_ms}ms。"
+    )
+    return RedirectResponse(f"{target}?{urlencode({'synced': message})}", status_code=303)
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -127,4 +156,5 @@ def dashboard_page(
         recent_runs=recent_runs,
         gaps=gaps,
         errors=errors,
+        synced=request.query_params.get("synced", ""),
     )

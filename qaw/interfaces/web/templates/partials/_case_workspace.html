@@ -1,0 +1,54 @@
+{% macro module_link(path, label, count) %}
+  {% set url = '/cases?q=' ~ (filters.q | urlencode) ~ '&module=' ~ (path | urlencode) ~ '&marker=' ~ (filters.marker | urlencode) ~ '&status=' ~ (filters.status | urlencode) ~ '&limit=' ~ filters.limit %}
+  <a class="module-link {% if filters.module == path %}active{% endif %}"
+     href="{{ url }}" hx-get="{{ url }}" hx-target="#case-workspace" hx-swap="outerHTML" data-module="{{ path }}"
+     title="{{ path or '全部用例' }}" {% if filters.module == path %}aria-current="true"{% endif %}>
+    <span>{{ label }}</span><span class="module-count">{{ count }}</span>
+  </a>
+{% endmacro %}
+{% macro module_nodes(nodes, depth=0) %}
+  <ul class="module-tree">
+  {% for node in nodes %}
+    <li>
+      {% if node.children %}
+        <details {% if depth < 2 or filters.module == node.path or filters.module.startswith(node.path ~ '/') %}open{% endif %}>
+          <summary>{{ module_link(node.path, node.label, node.count) }}</summary>
+          {{ module_nodes(node.children, depth + 1) }}
+        </details>
+      {% else %}
+        {{ module_link(node.path, node.label, node.count) }}
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+{% endmacro %}
+<div id="case-workspace" class="case-workspace" hx-target="this" hx-swap="outerHTML" hx-push-url="true">
+  <aside class="panel module-sidebar">
+    <div class="panel-head"><h2>产品与模块</h2></div>
+    <nav aria-label="产品与模块目录">
+      {{ module_link('', '全部用例', case_total) }}
+      {{ module_nodes(module_tree) }}
+    </nav>
+  </aside>
+  <section class="panel case-list-panel">
+    <form id="case-filters" class="filters" method="get" action="/cases"
+          hx-get="/cases" hx-target="#case-workspace" hx-swap="outerHTML"
+          hx-push-url="true" hx-trigger="submit, change delay:120ms">
+      <input type="hidden" name="module" value="{{ filters.module }}">
+      <input type="hidden" name="limit" value="{{ filters.limit }}">
+      <input id="case-search" type="search" name="q" value="{{ filters.q }}" placeholder="搜索中文标题 / 预期 / 调用方法" aria-label="搜索用例">
+      <input id="case-marker" type="text" name="marker" value="{{ filters.marker }}" placeholder="marker" aria-label="业务标签">
+      <select id="case-status" name="status" aria-label="最近执行状态">
+        <option value="">全部状态</option>
+        <option value="passed" {% if filters.status == 'passed' %}selected{% endif %}>通过</option>
+        <option value="failed" {% if filters.status == 'failed' %}selected{% endif %}>失败</option>
+        <option value="skipped" {% if filters.status == 'skipped' %}selected{% endif %}>跳过</option>
+        <option value="unrun" {% if filters.status == 'unrun' %}selected{% endif %}>未运行</option>
+      </select>
+      <button type="submit" class="btn">搜索</button>
+    </form>
+    <div id="case-results">
+      {% include "partials/_case_cards.html" %}
+    </div>
+  </section>
+</div>

@@ -4,7 +4,7 @@
   <span class="muted">共 {{ page.total if page else 0 }} 条</span>
 </div>
 {% if not page or not page.items %}
-  <div class="empty-state slim">没有匹配的用例。请先执行 <code>qaw index sync &lt;project_id&gt;</code> 或调整筛选条件。</div>
+  <div class="empty-state slim">没有匹配的用例，请点击右上角「同步索引」或调整筛选条件。</div>
 {% else %}
 <form method="get" action="/runs" id="case-run-form">
   <input type="hidden" name="new" value="1">
@@ -16,7 +16,7 @@
           <input type="checkbox" name="targets" value="{{ case.nodeid }}">
           <span>{{ case_status(case.last_status) }}</span>
         </label>
-        <code class="case-id">{{ case.nodeid }}</code>
+        <code class="case-id" title="{{ case.nodeid }}">{{ case.nodeid.rsplit('::', 1)[-1] }}</code>
       </div>
       <h3><a href="/cases/{{ case.id }}">{{ case.title }}</a></h3>
       {% if case.expected %}<p class="case-expected">预期：{{ case.expected }}</p>{% endif %}
@@ -24,8 +24,7 @@
         {% for marker in case.markers %}<span class="chip chip-marker">{{ marker }}</span>{% endfor %}
       </div>
       <div class="case-meta">
-        <span title="{{ case.file_path }}">{{ case.file_path }}:{{ case.line_no }}</span>
-        {% if case.module_label %}<span>{{ case.module_label }}</span>{% endif %}
+        <span title="{{ case.nodeid }}">{{ case.module_label or case.file_path.rsplit('/', 1)[-1] }} · 第 {{ case.line_no }} 行</span>
       </div>
     </article>
   {% endfor %}
@@ -35,12 +34,16 @@
     <button type="submit" class="btn btn-primary">去执行 →</button>
   </div>
 </form>
-{% if page.total > (filters.limit + filters.offset) %}
+{% if filters.offset > 0 or page.total > (filters.limit + filters.offset) %}
   <div class="pagination">
     {% if filters.offset > 0 %}
-      <a class="btn btn-ghost" href="/cases?q={{ filters.q | urlencode }}&module={{ filters.module | urlencode }}&marker={{ filters.marker | urlencode }}&status={{ filters.status | urlencode }}&limit={{ filters.limit }}&offset={{ [filters.offset - filters.limit, 0] | max }}">← 上一页</a>
+      {% set previous_url = '/cases?q=' ~ (filters.q | urlencode) ~ '&module=' ~ (filters.module | urlencode) ~ '&marker=' ~ (filters.marker | urlencode) ~ '&status=' ~ (filters.status | urlencode) ~ '&limit=' ~ filters.limit ~ '&offset=' ~ ([filters.offset - filters.limit, 0] | max) %}
+      <a class="btn btn-ghost" href="{{ previous_url }}" hx-get="{{ previous_url }}" hx-target="#case-workspace" hx-swap="outerHTML">← 上一页</a>
     {% endif %}
-    <a class="btn btn-ghost" href="/cases?q={{ filters.q | urlencode }}&module={{ filters.module | urlencode }}&marker={{ filters.marker | urlencode }}&status={{ filters.status | urlencode }}&limit={{ filters.limit }}&offset={{ filters.offset + filters.limit }}">下一页 →</a>
+    {% if page.total > (filters.limit + filters.offset) %}
+      {% set next_url = '/cases?q=' ~ (filters.q | urlencode) ~ '&module=' ~ (filters.module | urlencode) ~ '&marker=' ~ (filters.marker | urlencode) ~ '&status=' ~ (filters.status | urlencode) ~ '&limit=' ~ filters.limit ~ '&offset=' ~ (filters.offset + filters.limit) %}
+      <a class="btn btn-ghost" href="{{ next_url }}" hx-get="{{ next_url }}" hx-target="#case-workspace" hx-swap="outerHTML">下一页 →</a>
+    {% endif %}
   </div>
 {% endif %}
 {% endif %}

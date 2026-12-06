@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}造数与工具 · QAWorkbench{% endblock %}
 {% block content %}
+{% set category_labels = {'seed': '造数', 'cleanup': '清理', 'probe': '探测', 'flow': '流程'} %}
 <div class="page-head">
   <div>
     <h1>造数与工具中心</h1>
@@ -17,7 +18,7 @@
 
 <div class="tab-row">
   <a class="tab {% if not category %}active{% endif %}" href="/recipes">全部</a>
-  {% for key, label in [('seed', '造数'), ('cleanup', '清理'), ('probe', '探测'), ('flow', '流程')] %}
+  {% for key, label in category_labels.items() %}
     <a class="tab {% if category == key %}active{% endif %}" href="/recipes?category={{ key }}">{{ label }}</a>
   {% endfor %}
 </div>
@@ -31,7 +32,7 @@
   {% for category_name, items in groups.items() %}
     <section class="panel">
       <div class="panel-head">
-        <h2>{{ category_name }}</h2>
+        <h2>{{ category_labels[category_name] }}</h2>
         <span class="muted">{{ items | length }} 个</span>
       </div>
       <div class="recipe-grid">

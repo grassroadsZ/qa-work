@@ -14,10 +14,18 @@
     </p>
   </div>
   <div class="page-actions">
+    {% if current_project %}
+    <form method="post" action="/index/sync" class="inline-form">
+      <input type="hidden" name="next" value="/">
+      <button type="submit" class="btn">同步索引</button>
+    </form>
+    {% endif %}
     <a class="btn btn-primary" href="/runs">发起执行</a>
     <a class="btn" href="/recipes">快捷造数</a>
   </div>
 </div>
+
+{% if synced %}<div class="alert alert-ok" role="status">{{ synced }}</div>{% endif %}
 
 {% if not current_project %}
   <div class="empty-state panel">

@@ -48,23 +48,32 @@ def cases_page(
         "module": module,
         "marker": marker,
         "status": status,
-        "limit": limit,
-        "offset": offset,
+        "limit": max(1, min(limit, 300)),
+        "offset": max(0, offset),
     }
-    if is_htmx(request):
+    context = {
+        "page": page,
+        "filters": filters,
+        "module_tree": (
+            catalog_service.get_case_module_tree(conn, project.id) if project else []
+        ),
+        "case_total": (
+            catalog_service.search_cases(conn, project.id, limit=1).total if project else 0
+        ),
+    }
+    if is_htmx(request) and request.headers.get("HX-History-Restore-Request") != "true":
         return render_partial(
             request,
-            "partials/_case_cards.html",
-            page=page,
-            filters=filters,
+            "partials/_case_workspace.html",
+            **context,
         )
     return render_page(
         request,
         conn,
         "cases.html",
         current_project=project,
-        page=page,
-        filters=filters,
+        synced=request.query_params.get("synced", ""),
+        **context,
     )
 
 
