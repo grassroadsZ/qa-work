@@ -77,3 +77,17 @@ uv sync --locked --extra dev --extra mcp
 .venv/bin/ruff check .
 .venv/bin/pytest
 ```
+
+## 5. 缺陷入口与回归重跑
+
+| 级别 | 触发操作与参数 | 原实际结果 | 预期与整改 |
+| --- | --- | --- | --- |
+| P2 | Web `POST /defects/from-run`，选择 `outcome=passed` 或 `skipped` 的 nodeid | 返回 303 并新增“用例执行失败”缺陷 | 服务层仅允许 failed / error；其余结果返回中文 400，缺陷表记录数保持原值；MCP 与助手复用同一校验 |
+| P1 | 缺陷详情点击重跑，失败用例在文件中还有其他用例 | 只重跑其他用例，原失败用例始终漏跑 | 回归清单首项包含原失败 nodeid，同文件关联项随后保留 |
+| P2 | 单用例文件生成缺陷，或读取历史上空清单的缺陷 | 页面没有重跑入口，提交重跑返回 400 | 单用例可以重跑；读取既有缺陷时补齐原 nodeid 并去重，无需改表或手工迁移 |
+
+6 个入口与重跑复现在修复前全部失败。验证直接检查队列中的 `params_json.targets`，确保原失败用例实际进入执行目标。
+
+```bash
+.venv/bin/pytest tests/test_lane_b_defect_knowledge.py tests/test_phase2b_defect_knowledge.py -q
+```

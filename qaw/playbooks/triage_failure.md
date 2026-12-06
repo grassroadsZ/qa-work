@@ -24,7 +24,7 @@
 | category | string | 归因分类：`env_block`（环境阻塞）／`flaky`（不稳定用例）／`bug`（真实缺陷）／`spec_gap`（需求缺口） |
 | evidence_md | string | 证据 Markdown：执行摘要、失败断言、脱敏后的 HTTP 轨迹、错误摘要 |
 | root_cause | string | 根因分析（未确认时为空字符串，由人工补写） |
-| regression_list | string[] | 回归清单：同文件其他用例 nodeid，用于一键重跑 |
+| regression_list | string[] | 回归清单：原失败用例与同文件关联用例 nodeid，原失败用例排首位，用于一键重跑 |
 | suggested_action | string | 建议动作：`retry_env`（修环境后重跑）／`create_defect`（生成 Bug 草稿）／`mark_flaky`（记不稳定判定入知识库）／`confirm_spec`（找产品确认需求） |
 | defect_id | string \| null | 已生成 Bug 草稿时的缺陷 ID，否则为空 |
 

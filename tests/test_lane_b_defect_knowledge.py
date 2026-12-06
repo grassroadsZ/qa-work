@@ -234,7 +234,7 @@ def test_create_defect_and_export_report_with_redacted_evidence(tmp_path: Path) 
         assert defect.run_id == run_id
         assert defect.nodeid == failed.nodeid
         assert "用例执行失败" in defect.title
-        assert defect.regression_list == [other.nodeid]
+        assert defect.regression_list == [failed.nodeid, other.nodeid]
         assert "## 执行摘要" in defect.evidence_md
         assert "## 失败断言" in defect.evidence_md
         assert "## HTTP 轨迹（已脱敏）" in defect.evidence_md
@@ -284,7 +284,7 @@ def test_create_defect_uses_bug_category_for_assertion_failure(tmp_path: Path) -
             nodeid=failed.nodeid,
         )
         assert defect.category == "bug"
-        assert defect.regression_list == []
+        assert defect.regression_list == [failed.nodeid]
         assert defect.evidence_md
     finally:
         conn.close()

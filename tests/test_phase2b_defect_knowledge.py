@@ -156,9 +156,6 @@ def _seed_runs_defects_knowledge(db_path: Path) -> dict[str, str]:
         )
         assert env_defect.category == "env_block"
         assert bug_defect.category == "bug"
-        assert env_defect.regression_list == [OTHER_NODEID, ASSERT_NODEID]
-        assert lone_defect.regression_list == []
-
         save_knowledge(
             conn,
             "demo",
@@ -253,10 +250,17 @@ def test_defect_detail_shows_evidence_root_cause_regression_and_report_link(web_
     assert "一键重跑回归清单" in response.text
 
 
-def test_regression_rerun_enqueues_run_only(web_client) -> None:
+@pytest.mark.parametrize(
+    ("defect_key", "targets"),
+    [
+        ("env_defect_id", [CONN_NODEID, OTHER_NODEID, ASSERT_NODEID]),
+        ("lone_defect_id", [LONE_NODEID]),
+    ],
+)
+def test_regression_rerun_enqueues_run_only(web_client, defect_key, targets) -> None:
     test_client, cfg, ids = web_client
     response = test_client.post(
-        f"/defects/{ids['env_defect_id']}/rerun",
+        f"/defects/{ids[defect_key]}/rerun",
         data={"env": "test"},
         follow_redirects=False,
     )
@@ -273,8 +277,57 @@ def test_regression_rerun_enqueues_run_only(web_client) -> None:
     assert row is not None
     assert row["status"] == "queued"
     assert row["run_type"] == "pytest"
-    assert OTHER_NODEID in row["target_ref"]
-    assert ASSERT_NODEID in row["target_ref"]
+    assert json.loads(row["params_json"])["targets"] == targets
+
+
+@pytest.mark.parametrize("stored_targets", [[], [OTHER_NODEID, ASSERT_NODEID]])
+def test_regression_rerun_includes_original_for_legacy_defects(web_client, stored_targets) -> None:
+    test_client, cfg, ids = web_client
+    conn = connect(cfg.db_path)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE defects SET regression_list = ? WHERE id = ?",
+                (json.dumps(stored_targets), ids["env_defect_id"]),
+            )
+        page = test_client.get(f"/defects/{ids['env_defect_id']}")
+        assert page.status_code == 200
+        assert "一键重跑回归清单" in page.text
+        response = test_client.post(
+            f"/defects/{ids['env_defect_id']}/rerun",
+            data={"env": "test"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        run_id = response.headers["location"].removeprefix("/runs/")
+        row = conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+        assert row["status"] == "queued"
+        assert json.loads(row["params_json"])["targets"] == [CONN_NODEID, *stored_targets]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("outcome", ["passed", "skipped"])
+def test_create_defect_rejects_non_failed_outcomes(web_client, outcome) -> None:
+    test_client, cfg, _ids = web_client
+    conn = connect(cfg.db_path)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE run_case_results SET outcome = ? WHERE run_id = ? AND nodeid = ?",
+                (outcome, "run-failed", OTHER_NODEID),
+            )
+        before = conn.execute("SELECT COUNT(*) FROM defects").fetchone()[0]
+        response = test_client.post(
+            "/defects/from-run",
+            data={"run_id": "run-failed", "nodeid": OTHER_NODEID},
+            follow_redirects=False,
+        )
+        assert response.status_code == 400
+        assert "只有失败或错误的用例结果才能生成缺陷草稿" in response.text
+        assert conn.execute("SELECT COUNT(*) FROM defects").fetchone()[0] == before
+    finally:
+        conn.close()
 
 
 def test_create_defect_from_run_via_web(web_client) -> None:
@@ -352,7 +405,7 @@ def test_playbooks_exist_with_input_output_schema() -> None:
 
 
 def test_invalid_inputs_return_chinese_errors(web_client) -> None:
-    test_client, _cfg, ids = web_client
+    test_client, _cfg, _ids = web_client
     cases = [
         ("get", "/defects?category=not_a_category", "缺陷分类必须是"),
         ("get", "/defects/defect-does-not-exist", "缺陷不存在"),
@@ -377,14 +430,6 @@ def test_invalid_inputs_return_chinese_errors(web_client) -> None:
     )
     assert response.status_code == 404
     assert "执行记录不存在" in response.text
-
-    response = test_client.post(
-        f"/defects/{ids['lone_defect_id']}/rerun",
-        data={"env": "test"},
-        follow_redirects=False,
-    )
-    assert response.status_code == 400
-    assert "暂无回归清单" in response.text
 
     response = test_client.post(
         "/knowledge",

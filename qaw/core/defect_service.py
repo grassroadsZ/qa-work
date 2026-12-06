@@ -88,7 +88,7 @@ def _default_regression_list(conn: sqlite3.Connection, project_id: str, run_id: 
         (project_id, file_path, nodeid),
     ).fetchall()
     if rows:
-        return [row["nodeid"] for row in rows]
+        return [nodeid, *[row["nodeid"] for row in rows]]
     rows = conn.execute(
         """
         SELECT nodeid
@@ -99,7 +99,7 @@ def _default_regression_list(conn: sqlite3.Connection, project_id: str, run_id: 
         """,
         (run_id, nodeid, file_path),
     ).fetchall()
-    return [row["nodeid"] for row in rows]
+    return list(dict.fromkeys([nodeid, *[row["nodeid"] for row in rows]]))
 
 
 def _infer_category(case_result: RunCaseResultOut) -> str:
@@ -216,6 +216,12 @@ def create_defect_from_run(
             {"run_id": run_id, "nodeid": nodeid},
         )
     case_result = _parse_case_result(case_row)
+    if case_result.outcome not in {"failed", "error"}:
+        raise QawError(
+            VALIDATION_ERROR,
+            "只有失败或错误的用例结果才能生成缺陷草稿",
+            {"run_id": run_id, "nodeid": nodeid, "outcome": case_result.outcome},
+        )
     project_row = conn.execute("SELECT name FROM projects WHERE id = ?", (project_id,)).fetchone()
     project_name = project_row["name"] if project_row is not None else project_id
     defect_title = title.strip() or f"{project_name} 用例执行失败：{nodeid}"
@@ -253,6 +259,8 @@ def _defect_out_from_row(row: Any) -> DefectOut:
     regression_data = _load_json(row["regression_list"], [])
     if not isinstance(regression_data, list):
         regression_data = []
+    if row["nodeid"]:
+        regression_data = list(dict.fromkeys([row["nodeid"], *regression_data]))
     return DefectOut(
         id=row["id"],
         project_id=row["project_id"],
