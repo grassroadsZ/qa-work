@@ -1,0 +1,71 @@
+{% macro run_status(status) -%}
+  {% if status == 'queued' %}<span class="badge badge-neutral">排队中</span>
+  {% elif status == 'running' %}<span class="badge badge-info">运行中</span>
+  {% elif status == 'passed' %}<span class="badge badge-ok">通过</span>
+  {% elif status == 'failed' %}<span class="badge badge-danger">失败</span>
+  {% elif status == 'cancelled' %}<span class="badge badge-neutral">已取消</span>
+  {% elif status == 'error' %}<span class="badge badge-danger">错误</span>
+  {% else %}<span class="badge badge-neutral">{{ status }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro change_badge(status) -%}
+  {% if status == 'added' %}<span class="badge badge-ok">新增</span>
+  {% elif status == 'modified' %}<span class="badge badge-warn">变更</span>
+  {% elif status == 'removed' %}<span class="badge badge-danger">删除</span>
+  {% else %}<span class="badge badge-neutral">未变</span>{% endif %}
+{%- endmacro %}
+
+{% macro case_status(status) -%}
+  {% if status == 'passed' %}<span class="badge badge-ok">通过</span>
+  {% elif status == 'failed' %}<span class="badge badge-danger">失败</span>
+  {% elif status == 'skipped' %}<span class="badge badge-neutral">跳过</span>
+  {% else %}<span class="badge badge-neutral">未运行</span>{% endif %}
+{%- endmacro %}
+
+{% macro recipe_param_field(param) -%}
+<div class="field">
+  <label for="param-{{ param.name }}">
+    {{ param.label }}
+    {% if param.required %}<span class="required-mark">*</span>{% endif %}
+    <code class="param-name">{{ param.name }}</code>
+  </label>
+  {% if param.enum %}
+    {% if param.type == 'array' %}
+      <select id="param-{{ param.name }}" name="{{ param.name }}" multiple size="4">
+        {% for option in param.enum %}
+          <option value="{{ option }}" {% if param.default and option in param.default %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+      <p class="hint">可多选；默认值：{{ param.default|join(', ') if param.default is not none else '无' }}</p>
+    {% else %}
+      <select id="param-{{ param.name }}" name="{{ param.name }}" {% if param.required %}required{% endif %}>
+        {% if not param.required and param.default is none %}<option value="">（不传）</option>{% endif %}
+        {% for option in param.enum %}
+          <option value="{{ option }}" {% if param.default is not none and option == param.default %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+    {% endif %}
+  {% elif param.type == 'boolean' %}
+    <label class="checkbox-line">
+      <input type="checkbox" id="param-{{ param.name }}" name="{{ param.name }}" value="true" {% if param.default %}checked{% endif %}>
+      启用
+    </label>
+  {% elif param.type == 'integer' or param.type == 'number' %}
+    <input
+      type="number"
+      id="param-{{ param.name }}"
+      name="{{ param.name }}"
+      value="{{ param.default if param.default is not none else '' }}"
+      step="{{ '1' if param.type == 'integer' else 'any' }}"
+      {% if param.min is not none %}min="{{ param.min }}"{% endif %}
+      {% if param.max is not none %}max="{{ param.max }}"{% endif %}
+      {% if param.required %}required{% endif %}
+    >
+  {% elif param.type == 'array' %}
+    <input type="text" id="param-{{ param.name }}" name="{{ param.name }}" value="{{ param.default|join(', ') if param.default is not none else '' }}" placeholder="多个值用英文逗号分隔">
+  {% else %}
+    <input type="text" id="param-{{ param.name }}" name="{{ param.name }}" value="{{ param.default if param.default is not none else '' }}" {% if param.required %}required{% endif %}>
+  {% endif %}
+  {% if param.description %}<p class="hint">{{ param.description }}</p>{% endif %}
+</div>
+{%- endmacro %}

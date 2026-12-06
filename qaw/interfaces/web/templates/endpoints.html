@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}接口契约 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>接口契约与覆盖</h1>
+    <p class="subtitle">导入 OpenAPI / Apifox 快照，按路径、目录与变更状态检索接口。</p>
+  </div>
+</div>
+
+{% if imported %}
+<div class="alert alert-ok">
+  OpenAPI 导入成功：版本 <strong>{{ imported_version }}</strong>，接口数 <strong>{{ imported_count }}</strong>，快照 <code>{{ imported }}</code>。
+</div>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>导入 OpenAPI / Apifox</h2></div>
+  <form method="post" action="/endpoints/import" enctype="multipart/form-data" class="form-grid import-form">
+    <div class="field">
+      <label>版本标签 <span class="required-mark">*</span></label>
+      <input type="text" name="version_label" placeholder="如 v1.2.0-20261206" required>
+    </div>
+    <div class="field">
+      <label>本地文件路径</label>
+      <input type="text" name="file_path" placeholder="/path/to/openapi.json 或 .yaml">
+    </div>
+    <div class="field">
+      <label>或上传文件</label>
+      <input type="file" name="file" accept=".json,.yaml,.yml">
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">导入并计算 Diff</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <form
+    class="filters"
+    hx-get="/endpoints"
+    hx-target="#endpoint-results"
+    hx-push-url="true"
+    hx-trigger="submit, change delay:120ms"
+  >
+    <input type="search" name="q" value="{{ filters.q }}" placeholder="搜索路径 / 摘要 / 目录">
+    <input type="text" name="folder" value="{{ filters.folder }}" placeholder="目录过滤">
+    <select name="change_status">
+      <option value="">全部变更状态</option>
+      <option value="added" {% if filters.change_status == 'added' %}selected{% endif %}>新增</option>
+      <option value="modified" {% if filters.change_status == 'modified' %}selected{% endif %}>已变更</option>
+      <option value="unchanged" {% if filters.change_status == 'unchanged' %}selected{% endif %}>未变化</option>
+      <option value="removed" {% if filters.change_status == 'removed' %}selected{% endif %}>已删除</option>
+    </select>
+    <button type="submit" class="btn">搜索</button>
+  </form>
+  <div id="endpoint-results">
+    {% include "partials/_endpoint_list.html" %}
+  </div>
+</section>
+{% endblock %}

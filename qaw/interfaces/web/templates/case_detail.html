@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "macros.html" import case_status %}
+{% block title %}{{ case.title }} · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ case.title }}</h1>
+    <p class="subtitle">{{ case_status(case.last_status) }} · <code>{{ case.nodeid }}</code></p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/cases">← 返回用例列表</a>
+    <a class="btn btn-primary" href="/runs?targets={{ case.nodeid | urlencode }}&new=1">运行此用例</a>
+  </div>
+</div>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>语义卡片</h2></div>
+    <dl class="detail-list">
+      <dt>文件位置</dt><dd><code>{{ case.file_path }}:{{ case.line_no }}</code></dd>
+      <dt>模块</dt><dd>{{ case.module_label or case.module_path or '-' }}</dd>
+      <dt>预期结果</dt><dd>{{ case.expected or '-' }}</dd>
+      <dt>备注</dt><dd>{{ case.notes or '-' }}</dd>
+      <dt>Markers</dt><dd>{% for marker in case.markers %}<span class="chip chip-marker">{{ marker }}</span>{% else %}-{% endfor %}</dd>
+      <dt>Fixtures</dt><dd>{% for fixture in case.fixtures %}<code class="chip">{{ fixture }}</code>{% else %}-{% endfor %}</dd>
+      <dt>调用方法</dt><dd>{% for method in case.called_methods %}<code class="chip">{{ method }}</code>{% else %}-{% endfor %}</dd>
+      <dt>关联接口</dt><dd>{% for endpoint in case.linked_endpoints %}<code class="chip">{{ endpoint }}</code>{% else %}-{% endfor %}</dd>
+    </dl>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>断言</h2></div>
+    {% if case.assertions %}
+      <table class="table compact">
+        <thead><tr><th>表达式</th><th>说明</th></tr></thead>
+        <tbody>
+        {% for assertion in case.assertions %}
+          <tr><td><code>{{ assertion.expr }}</code></td><td>{{ assertion.message or '-' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty-state slim">AST 未提取到断言。</div>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>源码片段</h2></div>
+  <pre class="code-block source-block">{{ case.source_snippet or '源码不可用' }}</pre>
+</section>
+{% endblock %}

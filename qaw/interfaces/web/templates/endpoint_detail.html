@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "macros.html" import change_badge %}
+{% block title %}{{ endpoint.method }} {{ endpoint.path }} · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1><span class="method method-{{ endpoint.method | lower }}">{{ endpoint.method }}</span> <code>{{ endpoint.path }}</code></h1>
+    <p class="subtitle">{{ endpoint.summary or '无摘要' }} · {{ endpoint.folder or '根目录' }} · {{ change_badge(endpoint.change_status) }}</p>
+  </div>
+  <a class="btn" href="/endpoints">← 返回接口列表</a>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>必填字段</h2></div>
+  {% if endpoint.required_fields %}
+    <div class="chip-row">
+      {% for field in endpoint.required_fields %}<code class="chip">{{ field }}</code>{% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state slim">未标记必填字段。</div>
+  {% endif %}
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>请求 Schema</h2></div>
+    <pre class="code-block">{{ endpoint.request_schema | pretty_json }}</pre>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>响应 Schema</h2></div>
+    <pre class="code-block">{{ endpoint.response_schema | pretty_json }}</pre>
+  </section>
+</div>
+{% endblock %}

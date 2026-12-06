@@ -1,0 +1,26 @@
+{% from "macros.html" import change_badge %}
+<div class="panel-head list-head">
+  <h2>接口列表</h2>
+  <span class="muted">共 {{ endpoints | length }} 个</span>
+</div>
+{% if not endpoints %}
+  <div class="empty-state slim">当前筛选条件下没有接口。请先导入 OpenAPI 文件，或调整筛选条件。</div>
+{% else %}
+<table class="table">
+  <thead>
+    <tr><th>方法</th><th>路径</th><th>摘要</th><th>目录</th><th>变更</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for endpoint in endpoints %}
+    <tr>
+      <td><span class="method method-{{ endpoint.method | lower }}">{{ endpoint.method }}</span></td>
+      <td><code>{{ endpoint.path }}</code></td>
+      <td>{{ endpoint.summary or '-' }}</td>
+      <td class="muted">{{ endpoint.folder or '-' }}</td>
+      <td>{{ change_badge(endpoint.change_status) }}</td>
+      <td class="right"><a class="link" href="/endpoints/detail?endpoint_id={{ endpoint.id | urlencode }}">详情 →</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}

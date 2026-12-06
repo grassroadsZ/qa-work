@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}造数与工具 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>造数与工具中心</h1>
+    <p class="subtitle">按分类浏览 Recipe，参数表单由参数 Schema 自动渲染。</p>
+  </div>
+  <form method="post" action="/recipes/sync" class="inline-form">
+    <button type="submit" class="btn">同步 Recipe 注册表</button>
+  </form>
+</div>
+
+{% if synced %}
+<div class="alert alert-ok">Recipe 同步完成：共注册 {{ synced }} 个 Recipe。</div>
+{% endif %}
+
+<div class="tab-row">
+  <a class="tab {% if not category %}active{% endif %}" href="/recipes">全部</a>
+  {% for key, label in [('seed', '造数'), ('cleanup', '清理'), ('probe', '探测'), ('flow', '流程')] %}
+    <a class="tab {% if category == key %}active{% endif %}" href="/recipes?category={{ key }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+{% if not recipes %}
+  <div class="empty-state panel">
+    <h2>暂无可用 Recipe</h2>
+    <p>在项目 <code>.qaw/recipes/</code> 下新增 YAML 后执行 <code>qaw recipe list &lt;project_id&gt;</code> 或通过索引同步注册。</p>
+  </div>
+{% else %}
+  {% for category_name, items in groups.items() %}
+    <section class="panel">
+      <div class="panel-head">
+        <h2>{{ category_name }}</h2>
+        <span class="muted">{{ items | length }} 个</span>
+      </div>
+      <div class="recipe-grid">
+        {% for recipe in items %}
+          <a class="recipe-card" href="/recipes/{{ recipe.id }}">
+            <div class="recipe-card-head">
+              <strong>{{ recipe.name }}</strong>
+              {% if recipe.is_dangerous %}<span class="badge badge-warn">危险操作</span>{% endif %}
+            </div>
+            <p>{{ recipe.description or '无描述' }}</p>
+            <div class="case-meta">
+              <span>环境：{{ recipe.allowed_envs | join(', ') or '未配置' }}</span>
+              <span>{{ recipe.params | length }} 个参数</span>
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+{% endif %}
+{% endblock %}

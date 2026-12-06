@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}QAWorkbench{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <script src="{{ url_for('static', path='htmx.min.js') }}"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">QA</span>
+      <div class="brand-text">
+        <strong>QAWorkbench</strong>
+        <small>测试工程师工作台</small>
+      </div>
+    </div>
+    <nav class="nav">
+      <a href="/" class="nav-item {% if request.url.path == '/' %}active{% endif %}"><span class="nav-icon">◈</span>仪表盘</a>
+      <a href="/endpoints" class="nav-item {% if request.url.path.startswith('/endpoints') %}active{% endif %}"><span class="nav-icon">⌁</span>接口契约</a>
+      <a href="/cases" class="nav-item {% if request.url.path.startswith('/cases') %}active{% endif %}"><span class="nav-icon">☰</span>用例语义树</a>
+      <a href="/recipes" class="nav-item {% if request.url.path.startswith('/recipes') %}active{% endif %}"><span class="nav-icon">⚙</span>造数与工具</a>
+      <a href="/runs" class="nav-item {% if request.url.path.startswith('/runs') %}active{% endif %}"><span class="nav-icon">▶</span>执行台</a>
+    </nav>
+    <div class="sidebar-foot">Phase 1 MVP · 本地单机</div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <form method="post" action="/project/switch" class="inline-form">
+        <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+        <label class="inline-label">项目
+          <select name="project_id" onchange="this.form.submit()" {% if not projects %}disabled{% endif %}>
+            {% if not projects %}<option value="">未挂载项目</option>{% endif %}
+            {% for project in projects %}
+              <option value="{{ project.id }}" {% if current_project and project.id == current_project.id %}selected{% endif %}>{{ project.name }} · {{ project.id }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </form>
+      <div class="topbar-right">
+        <form method="post" action="/operator" class="inline-form">
+          <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+          <label class="inline-label">操作人
+            <input type="text" name="operator" value="{{ operator }}" maxlength="64" class="operator-input">
+          </label>
+          <button type="submit" class="btn btn-ghost">切换</button>
+        </form>
+      </div>
+    </header>
+    <main class="content">
+      {% if errors %}
+        <div class="alert alert-warn">
+          <strong>部分数据暂不可用：</strong>
+          <ul>{% for message in errors %}<li>{{ message }}</li>{% endfor %}</ul>
+        </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="footer">QAWorkbench · SQLite 本地工作台 · 所有执行经队列 Worker 调度</footer>
+  </div>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

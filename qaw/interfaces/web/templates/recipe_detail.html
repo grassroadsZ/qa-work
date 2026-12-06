@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "macros.html" import recipe_param_field %}
+{% block title %}{{ recipe.name }} · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ recipe.name }}</h1>
+    <p class="subtitle">{{ recipe.description or '无描述' }} · 分类 {{ recipe.category }} · <code>{{ recipe.id }}</code></p>
+  </div>
+  <a class="btn" href="/recipes">← 返回 Recipe 列表</a>
+</div>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>执行参数</h2></div>
+    {% if recipe.is_dangerous %}
+      <div class="alert alert-warn">该 Recipe 被标记为危险操作，执行前需要确认。</div>
+    {% endif %}
+    <form method="post" action="/recipes/{{ recipe.id }}/run" class="stack-form">
+      <div class="field">
+        <label>执行环境 <span class="required-mark">*</span></label>
+        <select name="env" required>
+          {% for env in envs %}<option value="{{ env }}">{{ env }}</option>{% else %}<option value="">未配置允许环境</option>{% endfor %}
+        </select>
+      </div>
+      {% for param in recipe.params %}
+        {{ recipe_param_field(param) }}
+      {% endfor %}
+      {% if recipe.is_dangerous %}
+        <label class="checkbox-line">
+          <input type="checkbox" name="confirmed" value="true">
+          我已确认该操作会影响测试环境数据
+        </label>
+      {% endif %}
+      <button type="submit" class="btn btn-primary">提交执行</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Recipe 信息</h2></div>
+    <dl class="detail-list">
+      <dt>执行类型</dt><dd><code>{{ recipe.exec_type }}</code></dd>
+      <dt>入口</dt><dd><code>{{ recipe.entrypoint }}</code></dd>
+      <dt>允许环境</dt><dd>{{ recipe.allowed_envs | join(', ') or '-' }}</dd>
+      <dt>来源文件</dt><dd><code>{{ recipe.source_file or '-' }}</code></dd>
+      <dt>输出格式</dt><dd><code>{{ recipe.output.format }}</code></dd>
+      <dt>暴露字段</dt>
+      <dd>
+        {% for field in recipe.output.expose_fields %}
+          <span class="chip">{{ field.label }} <code>{{ field.key }}</code></span>
+        {% else %}-{% endfor %}
+      </dd>
+    </dl>
+  </section>
+</div>
+{% endblock %}

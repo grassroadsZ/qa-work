@@ -1,0 +1,46 @@
+{% from "macros.html" import case_status %}
+<div class="panel-head list-head">
+  <h2>用例卡片</h2>
+  <span class="muted">共 {{ page.total if page else 0 }} 条</span>
+</div>
+{% if not page or not page.items %}
+  <div class="empty-state slim">没有匹配的用例。请先执行 <code>qaw index sync &lt;project_id&gt;</code> 或调整筛选条件。</div>
+{% else %}
+<form method="get" action="/runs" id="case-run-form">
+  <input type="hidden" name="new" value="1">
+  <div class="case-grid">
+  {% for case in page.items %}
+    <article class="case-card">
+      <div class="case-card-head">
+        <label class="case-check">
+          <input type="checkbox" name="targets" value="{{ case.nodeid }}">
+          <span>{{ case_status(case.last_status) }}</span>
+        </label>
+        <code class="case-id">{{ case.nodeid }}</code>
+      </div>
+      <h3><a href="/cases/{{ case.id }}">{{ case.title }}</a></h3>
+      {% if case.expected %}<p class="case-expected">预期：{{ case.expected }}</p>{% endif %}
+      <div class="chip-row">
+        {% for marker in case.markers %}<span class="chip chip-marker">{{ marker }}</span>{% endfor %}
+      </div>
+      <div class="case-meta">
+        <span title="{{ case.file_path }}">{{ case.file_path }}:{{ case.line_no }}</span>
+        {% if case.module_label %}<span>{{ case.module_label }}</span>{% endif %}
+      </div>
+    </article>
+  {% endfor %}
+  </div>
+  <div class="selection-bar">
+    <span>已勾选 <strong id="selected-count">0</strong> 条用例</span>
+    <button type="submit" class="btn btn-primary">去执行 →</button>
+  </div>
+</form>
+{% if page.total > (filters.limit + filters.offset) %}
+  <div class="pagination">
+    {% if filters.offset > 0 %}
+      <a class="btn btn-ghost" href="/cases?q={{ filters.q | urlencode }}&module={{ filters.module | urlencode }}&marker={{ filters.marker | urlencode }}&status={{ filters.status | urlencode }}&limit={{ filters.limit }}&offset={{ [filters.offset - filters.limit, 0] | max }}">← 上一页</a>
+    {% endif %}
+    <a class="btn btn-ghost" href="/cases?q={{ filters.q | urlencode }}&module={{ filters.module | urlencode }}&marker={{ filters.marker | urlencode }}&status={{ filters.status | urlencode }}&limit={{ filters.limit }}&offset={{ filters.offset + filters.limit }}">下一页 →</a>
+  </div>
+{% endif %}
+{% endif %}

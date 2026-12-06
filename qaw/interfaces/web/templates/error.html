@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}错误 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>操作未完成</h1>
+    <p class="subtitle">错误码：<code>{{ error.code }}</code></p>
+  </div>
+  <a class="btn" href="javascript:history.back()">返回上一页</a>
+</div>
+<div class="panel">
+  <div class="error-block">
+    <p class="error-message">{{ error.message }}</p>
+    {% if error.details %}
+      <details class="stack-details">
+        <summary>技术细节</summary>
+        <pre>{{ error.details | pretty_json }}</pre>
+      </details>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

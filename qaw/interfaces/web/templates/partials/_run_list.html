@@ -1,0 +1,23 @@
+{% from "macros.html" import run_status %}
+{% if not runs %}
+  <div class="empty-state slim">暂无执行记录。从上方发起 pytest，或在用例语义树中勾选后执行。</div>
+{% else %}
+<table class="table">
+  <thead>
+    <tr><th>状态</th><th>类型</th><th>目标</th><th>环境</th><th>操作人</th><th>创建时间</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for run in runs %}
+    <tr>
+      <td>{{ run_status(run.status) }}</td>
+      <td>{{ run.run_type }}</td>
+      <td class="truncate"><a href="/runs/{{ run.id }}">{{ run.target_ref or run.id }}</a></td>
+      <td>{{ run.environment }}</td>
+      <td>{{ run.operator }}</td>
+      <td class="nowrap">{{ run.created_at | localtime }}</td>
+      <td class="right"><a class="link" href="/runs/{{ run.id }}">详情 →</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}

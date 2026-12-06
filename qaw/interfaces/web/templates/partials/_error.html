@@ -1,0 +1,5 @@
+<div class="alert alert-error">
+  <strong>{{ error.code }}</strong>
+  <p>{{ error.message }}</p>
+  {% if error.details %}<details><summary>技术细节</summary><pre>{{ error.details | pretty_json }}</pre></details>{% endif %}
+</div>

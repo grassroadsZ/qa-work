@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "macros.html" import run_status, change_badge %}
+{% block title %}仪表盘 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>仪表盘</h1>
+    <p class="subtitle">
+      {% if current_project %}
+        当前项目：<strong>{{ current_project.name }}</strong> · {{ current_project.root_path }}
+      {% else %}
+        尚未挂载项目
+      {% endif %}
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/runs">发起执行</a>
+    <a class="btn" href="/recipes">快捷造数</a>
+  </div>
+</div>
+
+{% if not current_project %}
+  <div class="empty-state panel">
+    <h2>还没有挂载项目</h2>
+    <p>请先在终端执行 <code>qaw project add &lt;项目根目录&gt;</code>，项目需包含 <code>.qaw/project.yaml</code>。</p>
+  </div>
+{% else %}
+  <section class="stat-grid">
+    <div class="stat-card">
+      <span class="stat-label">用例总数</span>
+      <strong class="stat-value">{{ stats.case_total }}</strong>
+      <span class="stat-foot">通过 {{ stats.case_passed }} · 失败 {{ stats.case_failed }}</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">历史通过率</span>
+      <strong class="stat-value">{{ stats.pass_rate }}</strong>
+      <span class="stat-foot">按用例最近执行状态统计</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">接口总数</span>
+      <strong class="stat-value">{{ stats.endpoint_total }}</strong>
+      <span class="stat-foot">来自最新 OpenAPI 快照</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">覆盖缺口</span>
+      <strong class="stat-value {% if stats.gap_total %}text-warn{% endif %}">{{ stats.gap_total }}</strong>
+      <span class="stat-foot">新增或变更且无关联用例</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">可用 Recipe</span>
+      <strong class="stat-value">{{ stats.recipe_total }}</strong>
+      <span class="stat-foot">造数与工具脚本</span>
+    </div>
+  </section>
+
+  <div class="two-col">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>最近运行</h2>
+        <a href="/runs" class="link">查看全部 →</a>
+      </div>
+      {% if recent_runs %}
+        <table class="table compact">
+          <thead><tr><th>状态</th><th>类型</th><th>目标</th><th>环境</th><th>时间</th></tr></thead>
+          <tbody>
+          {% for run in recent_runs %}
+            <tr>
+              <td>{{ run_status(run.status) }}</td>
+              <td>{{ run.run_type }}</td>
+              <td class="truncate"><a href="/runs/{{ run.id }}">{{ run.target_ref or run.id }}</a></td>
+              <td>{{ run.environment }}</td>
+              <td class="nowrap">{{ run.created_at | localtime }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <div class="empty-state slim">暂无执行记录，去 <a href="/cases">用例语义树</a> 勾选用例开始第一轮执行。</div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>接口覆盖缺口</h2>
+        <a href="/endpoints?change_status=added" class="link">查看接口 →</a>
+      </div>
+      {% if gaps %}
+        <ul class="gap-list">
+        {% for gap in gaps %}
+          <li>
+            <span class="method method-{{ gap.method | lower }}">{{ gap.method }}</span>
+            <code>{{ gap.path }}</code>
+            {{ change_badge(gap.change_status) }}
+          </li>
+        {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state slim">暂无覆盖缺口。导入 OpenAPI 或同步索引后会自动计算。</div>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="quick-grid">
+    <a class="quick-card" href="/endpoints">
+      <strong>导入接口契约</strong>
+      <span>OpenAPI / Apifox 文件导入与版本 Diff</span>
+    </a>
+    <a class="quick-card" href="/cases">
+      <strong>浏览用例语义树</strong>
+      <span>中文标题、预期、marker 与源码定位</span>
+    </a>
+    <a class="quick-card" href="/recipes">
+      <strong>运行造数 Recipe</strong>
+      <span>表单化参数、结构化结果提取</span>
+    </a>
+    <a class="quick-card" href="/runs">
+      <strong>查看执行队列</strong>
+      <span>实时日志、断言轨迹与 Markdown 报告</span>
+    </a>
+  </section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}执行台 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>执行台与报告</h1>
+    <p class="subtitle">pytest 与 Recipe 任务统一入队执行，实时日志通过 SSE 推送。</p>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>发起 pytest 执行</h2>
+    {% if filters.new %}<span class="badge badge-info">来自用例选择</span>{% endif %}
+  </div>
+  {% if not current_project %}
+    <div class="empty-state slim">请先挂载项目后再发起执行。</div>
+  {% else %}
+  <form method="post" action="/runs" class="form-grid">
+    <div class="field">
+      <label>执行环境 <span class="required-mark">*</span></label>
+      <select name="env" required>
+        {% for env in envs %}<option value="{{ env }}">{{ env }}</option>{% else %}<option value="">未配置环境</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label>Markers</label>
+      <input type="text" name="markers" placeholder="如 smoke or not ui">
+    </div>
+    <div class="field field-wide">
+      <label>执行目标 <span class="required-mark">*</span></label>
+      <textarea name="targets" rows="4" placeholder="每行一个 pytest nodeid 或目录" required>{{ filters.targets | join('\n') }}</textarea>
+      <p class="hint">支持用例 nodeid、目录或文件路径；每行一个。</p>
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">加入队列</button>
+    </div>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>队列与历史</h2>
+    <span class="muted">共 {{ runs | length }} 条{% if active_count %} · {{ active_count }} 条进行中{% endif %}</span>
+  </div>
+  <div id="run-board" {% if active_count %}hx-get="/runs" hx-trigger="every 5s" hx-target="#run-board"{% endif %}>
+    {% include "partials/_run_list.html" %}
+  </div>
+</section>
+{% endblock %}
