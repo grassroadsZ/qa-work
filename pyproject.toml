@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qaworkbench"
+version = "0.1.0"
+description = "Independent AI-ready QA workbench for API contracts, pytest catalogs, data seeding recipes, and gated code generation."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.30,<1",
+  "jinja2>=3.1,<4",
+  "python-multipart>=0.0.20",
+  "pydantic>=2.9,<3",
+  "PyYAML>=6.0,<7",
+  "typer>=0.12,<1",
+  "httpx>=0.27,<1",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2,<2"]
+dev = ["pytest>=8.0,<9", "ruff>=0.8,<1"]
+
+[project.scripts]
+qaw = "qaw.interfaces.cli.main:app"
+qaw-mcp = "qaw.interfaces.mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["qaw*"]
+
+[tool.setuptools.package-data]
+qaw = [
+  "db/*.sql",
+  "templates_code/*.j2",
+  "playbooks/*.yaml",
+  "interfaces/web/templates/**/*.html",
+  "interfaces/web/static/*",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--tb=short"]
+norecursedirs = ["tests/fixtures"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
