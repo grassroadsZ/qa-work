@@ -491,7 +491,12 @@ def _sanitize_render_spec(value: Any, key: str | None = None) -> Any:
     return value
 
 
-def _render_code(draft_type: str, spec: dict[str, Any], existing_content: str) -> str:
+def _render_code(
+    draft_type: str,
+    spec: dict[str, Any],
+    existing_content: str,
+    first_party_roots: frozenset[str] = frozenset(),
+) -> str:
     """用确定性 Jinja2 模板把 spec 渲染为完整文件内容。
 
     同一 spec 多次渲染结果完全相同：模板无时间、无随机数，dict 参数按
@@ -511,9 +516,94 @@ def _render_code(draft_type: str, spec: dict[str, Any], existing_content: str) -
         if isinstance(value, str) and value and not value.endswith(("。", ".", "!", "?", "！", "？")):
             spec_for_render[key] = value + "。"
     rendered = template.render(spec=spec_for_render, existing_content=existing_content)
+    if draft_type in {"pytest_case", "refactor_case"}:
+        rendered = _ensure_pytest_import(rendered, first_party_roots)
     if not rendered.endswith("\n"):
         rendered += "\n"
     return rendered
+
+
+def _ensure_pytest_import(content: str, first_party_roots: frozenset[str] = frozenset()) -> str:
+    """追加渲染时补缺失的 ``import pytest``。
+
+    新文件模板自带 ``import pytest``；但往已有用例文件追加时，若该文件
+    本来就没导入 pytest，渲染出的 ``@pytest.mark`` 会让 ruff 报 F821。
+    只有渲染结果确实用了 ``pytest.`` 且全文无 pytest 导入时才补一行，
+    按 isort 的段顺序插放（``__future__`` → 标准库 → 第三方按字母序 →
+    项目内模块），跳过开头的 docstring / 注释 / 空行，渲染确定。
+    """
+    if "pytest." not in content:
+        return content
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped == "import pytest" or stripped.startswith("from pytest import"):
+            return content
+    lines = content.splitlines()
+    idx = 0
+    # 跳过 shebang / 编码注释 / 空行 / 普通注释 / 开头模块 docstring
+    while idx < len(lines):
+        stripped = lines[idx].strip()
+        if stripped == "" or stripped.startswith("#"):
+            idx += 1
+            continue
+        if stripped.startswith(('"""', "'''")):
+            quote = stripped[:3]
+            if stripped.count(quote) >= 2 and len(stripped) > 3:
+                idx += 1
+                continue
+            idx += 1
+            while idx < len(lines) and quote not in lines[idx]:
+                idx += 1
+            idx += 1
+            continue
+        break
+    insert_at = idx
+    while idx < len(lines):
+        stripped = lines[idx].strip()
+        if stripped == "" or stripped.startswith("#"):
+            idx += 1
+            continue
+        root = _import_root(stripped)
+        if root is None:
+            break
+        if root == "__future__" or root in sys.stdlib_module_names:
+            insert_at = idx + 1
+            idx += 1
+            continue
+        if root in first_party_roots or root > "pytest":
+            break
+        insert_at = idx + 1
+        idx += 1
+    # isort 要求不同段之间空一行：上一行是 __future__/标准库导入时前面补
+    # 空行（同为第三方段时不用）；下一行是项目内导入或相对导入时后面补空行。
+    if insert_at > 0:
+        prev_root = _import_root(lines[insert_at - 1].strip())
+        if prev_root == "__future__" or (prev_root and prev_root in sys.stdlib_module_names):
+            lines.insert(insert_at, "")
+            insert_at += 1
+    lines.insert(insert_at, "import pytest")
+    if insert_at + 1 < len(lines):
+        nxt = lines[insert_at + 1].strip()
+        if nxt.startswith(("import ", "from ")):
+            nxt_root = _import_root(nxt)
+            if nxt_root is None or nxt_root in first_party_roots:
+                lines.insert(insert_at + 1, "")
+    return "\n".join(lines) + "\n"
+
+
+def _import_root(stripped_line: str) -> str | None:
+    """取一行 import 语句的顶层模块名；不是 import 行（或相对导入）返回 None。"""
+    if stripped_line.startswith("from __future__ import"):
+        return "__future__"
+    if stripped_line.startswith("import "):
+        names = stripped_line[len("import "):].split(",")[0].strip()
+        return names.split(".")[0] or None
+    if stripped_line.startswith("from "):
+        rest = stripped_line[len("from "):].strip()
+        if rest.startswith("."):
+            return None
+        return rest.split(".")[0].split()[0] or None
+    return None
 
 
 def _safe_target_path(root: Path, target_file: str) -> Path:
@@ -901,7 +991,7 @@ def render_and_check_draft(
     existing_content = target_path.read_text(encoding="utf-8") if target_path.is_file() else ""
     # 仅 pytest_case 支持追加到已有文件；其余类型渲染完整新文件。
     render_existing = existing_content if draft.draft_type in {"pytest_case", "refactor_case"} else ""
-    rendered = _render_code(draft.draft_type, spec, render_existing)
+    rendered = _render_code(draft.draft_type, spec, render_existing, _project_module_roots(root))
     rendered_files = {target_file: rendered}
     diff_text = _unified_diff(target_file, existing_content, rendered)
     # 子进程门禁在事务外执行，拿到结果后再开短事务写库（§12 红线 3）。

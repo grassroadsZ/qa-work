@@ -19,6 +19,8 @@ from qaw.interfaces.web.common import (
     wants_json,
 )
 from qaw.interfaces.web.routes import (
+    agent_api,
+    apitest,
     cases,
     chat,
     dashboard,
@@ -27,7 +29,10 @@ from qaw.interfaces.web.routes import (
     endpoints,
     knowledge,
     recipes,
+    requirement_cases,
+    requirements,
     runs,
+    scoring_api,
     suites,
 )
 
@@ -83,6 +88,11 @@ def create_app(config: WorkbenchConfig | None = None, start_worker: bool = True)
     application.include_router(runs.router)
     application.include_router(drafts.router)
     application.include_router(suites.router)
+    application.include_router(requirements.router)
+    application.include_router(requirement_cases.router)
+    application.include_router(apitest.router)
+    application.include_router(scoring_api.router)
+    application.include_router(agent_api.router)
     application.include_router(defects.router)
     application.include_router(knowledge.router)
     application.include_router(chat.router)

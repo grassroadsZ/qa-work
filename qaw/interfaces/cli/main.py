@@ -792,10 +792,22 @@ def draft_diff(
 # Phase 2B 接线：套件与 Apifox 子命令。必须放在文件末尾——suite_cli 从
 # 本模块导入 _db/_emit/_handle_errors，顶层导入会造成循环导入。
 from qaw.interfaces.cli.apifox_cli import apifox_app
+from qaw.interfaces.cli.requirement_case_cli import requirement_case_app
 from qaw.interfaces.cli.suite_cli import suite_app
 
 app.add_typer(suite_app, name="suite")
 app.add_typer(apifox_app, name="apifox")
+app.add_typer(requirement_case_app, name="requirement-case")
+
+# 通用工作台第 3 步接线：接口自动化测试工程导出子命令。
+from qaw.interfaces.cli.apitest_cli import apitest_app
+
+app.add_typer(apitest_app, name="apitest")
+
+# 通用工作台第 1 步接线：业务需求文档子命令。
+from qaw.interfaces.cli.requirement_cli import requirement_app
+
+app.add_typer(requirement_app, name="requirement")
 
 
 if __name__ == "__main__":

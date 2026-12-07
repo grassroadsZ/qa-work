@@ -190,6 +190,30 @@ def sync_from_apifox_route(
     return RedirectResponse(f"/endpoints?{query}", status_code=303)
 
 
+def _linked_requirements(project_root: str, method: str, path: str) -> list[dict[str, str]]:
+    """薄层展示：找出 linked_endpoints 含本接口（方法 + 去查询串后的路径）的需求文档。"""
+    from qaw.core import requirement_service
+
+    target = f"{(method or '').strip().upper()} {(path or '').strip()}"
+    linked: list[dict[str, str]] = []
+    for doc in requirement_service.list_requirements(project_root):
+        refs = list(doc.linked_endpoints)
+        for rule in doc.rules:
+            refs.extend(rule.linked_endpoints)
+        matched = False
+        for ref in refs:
+            text = (ref or "").strip()
+            parts = text.split(None, 1)
+            ref_method = parts[0].upper() if len(parts) == 2 and parts[0].isalpha() else "GET"
+            ref_path = (parts[1] if len(parts) == 2 else parts[0]).partition("?")[0].strip()
+            if f"{ref_method} {ref_path}" == target:
+                matched = True
+                break
+        if matched:
+            linked.append({"slug": doc.slug, "title": doc.title, "status": doc.status})
+    return linked
+
+
 @router.get("/detail", response_class=HTMLResponse)
 def endpoint_detail(
     request: Request,
@@ -206,4 +230,7 @@ def endpoint_detail(
         "endpoint_detail.html",
         current_project=project,
         endpoint=endpoint,
+        linked_requirements=_linked_requirements(
+            project.root_path, endpoint.method, endpoint.path
+        ),
     )

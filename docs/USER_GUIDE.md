@@ -230,6 +230,10 @@ qaw suite list / create / show / run / delete
 qaw apifox sync <project_id>
 qaw apifox config-save <project_id> --project-id <id>
 qaw apifox config-show <project_id>
+qaw requirement list / create / get / update / import <project_id>
+qaw requirement-case generate <project_id> <slug>
+qaw requirement-case export <project_id> <slug> --fmt markdown|json|csv -o <文件>
+qaw apitest export <project_id> --requirement <slug> --out-dir <目录> [--base-url <地址>]
 ```
 
 MCP 接入（供 Codex / Claude Code 等客户端以 stdio 启动）：
@@ -238,11 +242,65 @@ MCP 接入（供 Codex / Claude Code 等客户端以 stdio 启动）：
 .venv/bin/qaw-mcp
 ```
 
-共 21 个工具：17 个核心工具（查项目、用例、接口、覆盖缺口、能力目录、Recipe、
-跑用例、读运行结果、提交与检查草案、生成缺陷草稿、读写知识库）+ 套件 2 个 + Apifox 2 个。
-MCP 故意不提供“直接覆写仓库文件”的免审工具。
+共 39 个工具：17 个核心工具（查项目、用例、接口、覆盖缺口、能力目录、Recipe、
+跑用例、读运行结果、提交与检查草案、生成缺陷草稿、读写知识库）+ 套件 2 个 + Apifox 2 个
++ 需求 5 个 + 需求用例 4 个 + 打分 6 个 + 草案确认/采纳 3 个。
+MCP 故意不提供“直接覆写仓库文件”的免审工具：采纳落盘必须由调用方显式传
+`approved: true`，且门禁全绿，否则服务层直接拒绝。
 
-## 12. 已知限制
+## 12. 通用工作台：需求 → 用例 → 接口自动化测试工程
+
+需求不落数据库，单一事实来源是挂载项目里的 Markdown 文档：
+`<项目>/.qaw/requirements/<需求 slug>/index.md`（YAML frontmatter：
+id、标题、状态 draft/reviewing/approved/deprecated、版本、负责人、关联接口、
+关联需求；正文固定小节：背景 / 业务目标 / 适用范围 / 业务规则表，
+每行规则含编号、条件/输入、预期行为/输出、优先级、关联接口、用例提示、边界/枚举说明）。
+
+```bash
+# 1. 在项目里写需求文档（或在 /requirements 页面新建/编辑），然后生成用例
+qaw requirement-case generate <project_id> <slug>   # 每条规则至少 1 条正向用例，带边界信号时另有边界用例
+# 需求页“生成用例”可逐条勾选后批量提交为草案，走 /drafts 的 4 道门禁与人工确认落盘
+
+# 2. 导出用例集（纯读，不写仓库）
+qaw requirement-case export <project_id> <slug> --fmt markdown -o cases.md
+qaw requirement-case export <project_id> <slug> --fmt json -o cases.json
+qaw requirement-case export <project_id> <slug> --fmt csv -o cases.csv
+
+# 3. 导出接口自动化测试工程（真实 httpx 调用，门禁通过后才给下载）
+qaw apitest export <project_id> --requirement <slug> --out-dir ./apitest-out --base-url https://petstore.swagger.io
+# 注意：若接口路径本身带 /v2 前缀，base-url 不要再带 /v2，否则路径会 double
+
+# 可选：把文档导入数据库做快照（幂等；文档仍是事实来源，不改 schema.sql）
+qaw requirement import <project_id>
+```
+
+## 13. AI 闭环：让外部 agent 编写与调整用例
+
+一期工作台自身不提供 AI 能力，不内置模型调用，也不复用 `/chat` 助手做这件事；
+工作台只提供入口，由外部 agent 按 skill 走完闭环。两份 skill 都在仓库里：
+
+- 编写与调整：`qaw/skills/api_case_authoring/SKILL.md`（+ 同目录 `schema.json`）
+- 打分：`qaw/skills/case_scoring/SKILL.md`（+ `rubric.yaml` 与 `schema.json`）
+
+闭环（全程可无人工点击）：读需求文档 → 生成用例 → 提交草案 → 确认 →
+渲染过 4 道门禁 → 采纳落盘 → 执行 → 读失败归因 → 按归因调整用例
+（改 spec、重提交、重确认、重过门禁、重执行）→ 导出自动化测试工程 →
+（可选）提交打分。入口分两类，同一份数据结构：REST API（`/api/agent/...`，
+另有 `/api/scoring/...`）与 MCP 工具（`qaw-mcp`，39 个）。
+
+三条红线（写进 skill，服务层强制执行）：
+
+- 草案提交先过 spec 结构校验；落盘前必须确认 + 渲染 + 4 道门禁全绿。
+- 采纳一步必须显式传 `{"approved": true}`（API 请求体或 MCP `apply_draft` 参数），
+  缺省或 `false` 时直接拒绝，绝不默认自动落盘。
+- 需求文档对外部 agent 只读不写（改需求等于自己改考卷）；用例删除不对外部 agent 开放。
+  读到需求与实现矛盾、或需要删用例时，agent 应停下来问人，由人处理。
+
+失败调整先读归因再决策：`env_block`（环境阻塞）修环境重跑、不要改用例；
+`bug` 先判用例错还是接口错，用例错按需求改 spec，接口疑似真缺陷时不要改断言迁就错误返回。
+同一用例连续调整 3 轮仍未通过时停下来问人。
+
+## 14. 已知限制
 
 - Recipe 的 `regex` 输出格式尚未支持（Phase 1 遗留，见 `docs/deliveries/phase1-mvp.md`）。
 - 缺陷归因目前只产出 `env_block` 与 `bug`，不产出 `flaky` 与 `spec_gap`。
@@ -252,9 +310,11 @@ MCP 故意不提供“直接覆写仓库文件”的免审工具。
 - 知识库目前以后台表存储，未与 `.qa/` 文件双向同步。
 - `/endpoints` 没有一键发起补用例草案的按钮，`/cases` 没有勾选批量运行与“存为套件”入口；
   对应操作分别见第 8、9 节。
+- AI 闭环里需求文档对外部 agent 只读不写，用例删除不对外部 agent 开放；
+  打分与编写/调整均由外部 agent 执行，一期工作台自身不提供 AI 能力。
 - 本指南未覆盖 Phase 3（多人内网共享、Flaky 统计、独立打包）——尚未实现。
 
-## 13. 出问题先看这里
+## 15. 出问题先看这里
 
 | 现象 | 先检查 |
 | --- | --- |

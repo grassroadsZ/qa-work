@@ -11,6 +11,19 @@
 </div>
 
 <section class="panel">
+  <div class="panel-head"><h2>关联需求</h2></div>
+  {% if linked_requirements %}
+    <ul class="link-list">
+      {% for req in linked_requirements %}
+      <li><a href="/requirements/{{ req.slug }}">{{ req.title }}</a> <code>{{ req.slug }}</code> · {{ req.status }}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="empty-state slim">暂无需求文档关联本接口（在需求文档的 linked_endpoints 里写 <code>{{ endpoint.method }} {{ endpoint.path }}</code> 即可关联）。</div>
+  {% endif %}
+</section>
+
+<section class="panel">
   <div class="panel-head"><h2>必填字段</h2></div>
   {% if endpoint.required_fields %}
     <div class="chip-row">

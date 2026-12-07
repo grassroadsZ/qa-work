@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% block title %}需求 {{ requirement.title }} · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ requirement.title }}</h1>
+    <p class="subtitle"><code>{{ requirement.slug }}</code> · 状态 {{ requirement.status }} · v{{ requirement.version }} · 负责人 {{ requirement.owner }} · 来源 {% if imported %}已导入{% else %}文档{% endif %}</p>
+    <p class="subtitle">文档：<code>.qaw/requirements/{{ requirement.slug }}/index.md</code></p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/requirements">← 返回需求列表</a>
+    <form method="post" action="/requirements/{{ requirement.slug }}/import" class="inline-form">
+      <button type="submit" class="btn">导入到数据库</button>
+    </form>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>需求内容</h2></div>
+  <h3>背景</h3>
+  <p>{{ requirement.background or '-' }}</p>
+  <h3>业务目标</h3>
+  <p>{{ requirement.goal or '-' }}</p>
+  <h3>适用范围</h3>
+  <p>{{ requirement.scope or '-' }}</p>
+  {% if related_docs %}
+  <h3>关联需求</h3>
+  <ul>
+    {% for rel in related_docs %}<li><a href="/requirements/{{ rel.slug }}">{{ rel.title }}</a></li>{% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" action="/requirements/{{ requirement.slug }}/status" class="inline-form">
+    <label class="inline-label">状态
+      <select name="status">
+        {% for value in ['draft', 'reviewing', 'approved', 'deprecated'] %}
+        <option value="{{ value }}" {% if value == requirement.status %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="btn">切换状态</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>关联接口及变更状态</h2><span class="muted">共 {{ endpoints | length }} 个</span></div>
+  {% if not endpoints %}
+    <div class="empty-state slim">该需求未关联任何接口。</div>
+  {% else %}
+    <table class="table compact">
+      <thead><tr><th>方法</th><th>路径</th><th>变更状态</th><th>接口标题</th></tr></thead>
+      <tbody>
+      {% for ep in endpoints %}
+        <tr>
+          <td><code>{{ ep.method }}</code></td>
+          <td><code>{{ ep.path }}</code></td>
+          <td>{% if ep.change_status == 'missing' %}缺失{% else %}{{ ep.change_status }}{% endif %}</td>
+          <td>{{ ep.title or '-' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>业务规则（共 {{ requirement.rules | length }} 条）</h2></div>
+  {% if not requirement.rules %}
+    <div class="empty-state slim">暂无业务规则。</div>
+  {% else %}
+    <table class="table compact">
+      <thead><tr><th>编号</th><th>条件/输入</th><th>预期行为/输出</th><th>优先级</th><th>关联接口</th><th>用例提示</th><th>边界/枚举说明</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for rule in requirement.rules %}
+        <tr>
+          <td><code>{{ rule.no }}</code></td>
+          <td>{{ rule.condition }}</td>
+          <td>{{ rule.expected }}</td>
+          <td>{{ rule.priority }}</td>
+          <td>{% if rule.linked_endpoints %}{% for ep in rule.linked_endpoints %}<code>{{ ep }}</code>{% if not loop.last %}<br>{% endif %}{% endfor %}{% else %}-{% endif %}</td>
+          <td>{{ rule.case_hint or '-' }}</td>
+          <td>{{ rule.boundary or '-' }}</td>
+          <td>
+            <form method="post" action="/requirements/{{ requirement.slug }}/rules/{{ rule.no }}/delete" class="inline-form" onsubmit="return confirm('确认删除规则 {{ rule.no }}？其余规则将重新编号。')">
+              <button type="submit" class="btn btn-danger">删除</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+  <h3>添加规则</h3>
+  <form method="post" action="/requirements/{{ requirement.slug }}/rules" class="form-grid">
+    <div class="field">
+      <label>条件/输入 <span class="required-mark">*</span></label>
+      <input type="text" name="condition" required maxlength="300">
+    </div>
+    <div class="field">
+      <label>预期行为/输出 <span class="required-mark">*</span></label>
+      <input type="text" name="expected" required maxlength="300">
+    </div>
+    <div class="field">
+      <label>优先级</label>
+      <select name="priority">
+        <option value="high">high</option>
+        <option value="medium" selected>medium</option>
+        <option value="low">low</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>关联接口</label>
+      <input type="text" name="linked_endpoints" maxlength="300" placeholder="如 GET /pet/findByTags，多个用逗号分隔">
+    </div>
+    <div class="field">
+      <label>用例提示</label>
+      <input type="text" name="case_hint" maxlength="200">
+    </div>
+    <div class="field">
+      <label>边界/枚举说明</label>
+      <input type="text" name="boundary" maxlength="200">
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">添加规则</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>关联用例</h2><span class="muted">第 2 步接入</span></div>
+  <div class="field field-action">
+    <a class="btn btn-primary" href="/requirements/{{ requirement.slug }}/cases">生成用例</a>
+    <span class="hint">由业务规则确定性生成可执行测试用例，可导出 Markdown / JSON / CSV，勾选后提交为草案。</span>
+  </div>
+  <form method="post" action="/requirements/{{ requirement.slug }}/apitest.zip">
+    <button type="submit" class="btn">导出接口测试工程 (.zip)</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>编辑需求</h2><span class="muted">保存后整组替换业务规则，version +1</span></div>
+  <form method="post" action="/requirements/{{ requirement.slug }}/edit" class="form-grid">
+    <div class="field">
+      <label>标题 <span class="required-mark">*</span></label>
+      <input type="text" name="title" required maxlength="120" value="{{ requirement.title }}">
+    </div>
+    <div class="field">
+      <label>状态</label>
+      <select name="status">
+        {% for value in ['draft', 'reviewing', 'approved', 'deprecated'] %}
+        <option value="{{ value }}" {% if value == requirement.status %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field field-wide">
+      <label>背景</label>
+      <textarea name="background" rows="3">{{ requirement.background }}</textarea>
+    </div>
+    <div class="field field-wide">
+      <label>业务目标</label>
+      <textarea name="goal" rows="2">{{ requirement.goal }}</textarea>
+    </div>
+    <div class="field field-wide">
+      <label>适用范围</label>
+      <textarea name="scope" rows="2">{{ requirement.scope }}</textarea>
+    </div>
+    <div class="field field-wide">
+      <label>业务规则</label>
+      <div id="rules-container">
+        {% for rule in requirement.rules %}
+        <div class="rule-row">
+          <input type="text" name="rules[{{ loop.index0 }}][condition]" value="{{ rule.condition }}" maxlength="300">
+          <input type="text" name="rules[{{ loop.index0 }}][expected]" value="{{ rule.expected }}" maxlength="300">
+          <select name="rules[{{ loop.index0 }}][priority]">
+            {% for value in ['high', 'medium', 'low'] %}
+            <option value="{{ value }}" {% if value == rule.priority %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+          <input type="text" name="rules[{{ loop.index0 }}][linked_endpoints]" value="{{ rule.linked_endpoints | join(', ') }}" maxlength="300">
+          <input type="text" name="rules[{{ loop.index0 }}][case_hint]" value="{{ rule.case_hint }}" maxlength="200">
+          <input type="text" name="rules[{{ loop.index0 }}][boundary]" value="{{ rule.boundary }}" maxlength="200">
+          <button type="button" class="btn btn-ghost rule-remove">删除</button>
+        </div>
+        {% else %}
+        <div class="rule-row">
+          <input type="text" name="rules[0][condition]" placeholder="条件/输入" maxlength="300">
+          <input type="text" name="rules[0][expected]" placeholder="预期行为/输出" maxlength="300">
+          <select name="rules[0][priority]">
+            <option value="high">high</option>
+            <option value="medium" selected>medium</option>
+            <option value="low">low</option>
+          </select>
+          <input type="text" name="rules[0][linked_endpoints]" placeholder="关联接口，如 GET /pet/findByTags（多个用逗号分隔）" maxlength="300">
+          <input type="text" name="rules[0][case_hint]" placeholder="用例提示" maxlength="200">
+          <input type="text" name="rules[0][boundary]" placeholder="边界/枚举说明" maxlength="200">
+          <button type="button" class="btn btn-ghost rule-remove">删除</button>
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" class="btn" id="rules-add">+ 添加规则</button>
+      <p class="hint">清空某行的条件与预期后保存，该行即被删除。</p>
+    </div>
+    <div class="field field-action">
+      <button type="submit" class="btn btn-primary">保存修改</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var container = document.getElementById('rules-container');
+  if (!container) return;
+  var addBtn = document.getElementById('rules-add');
+  function bindRemove(row) {
+    var btn = row.querySelector('.rule-remove');
+    if (btn) btn.addEventListener('click', function () { row.remove(); });
+  }
+  container.querySelectorAll('.rule-row').forEach(bindRemove);
+  addBtn.addEventListener('click', function () {
+    var index = container.querySelectorAll('.rule-row').length;
+    var row = document.createElement('div');
+    row.className = 'rule-row';
+    row.innerHTML =
+      '<input type="text" name="rules[' + index + '][condition]" placeholder="条件/输入" maxlength="300">' +
+      '<input type="text" name="rules[' + index + '][expected]" placeholder="预期行为/输出" maxlength="300">' +
+      '<select name="rules[' + index + '][priority]">' +
+      '<option value="high">high</option><option value="medium" selected>medium</option><option value="low">low</option></select>' +
+      '<input type="text" name="rules[' + index + '][linked_endpoints]" placeholder="关联接口，如 GET /pet/findByTags（多个用逗号分隔）" maxlength="300">' +
+      '<input type="text" name="rules[' + index + '][case_hint]" placeholder="用例提示" maxlength="200">' +
+      '<input type="text" name="rules[' + index + '][boundary]" placeholder="边界/枚举说明" maxlength="200">' +
+      '<button type="button" class="btn btn-ghost rule-remove">删除</button>';
+    container.appendChild(row);
+    bindRemove(row);
+  });
+})();
+</script>
+{% endblock %}

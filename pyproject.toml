@@ -8,7 +8,6 @@ version = "0.1.0"
 description = "Independent AI-ready QA workbench for API contracts, pytest catalogs, data seeding recipes, and gated code generation."
 requires-python = ">=3.11"
 dependencies = [
-  "cryptography>=44",
   "fastapi>=0.115,<1",
   "uvicorn>=0.30,<1",
   "jinja2>=3.1,<4",
@@ -35,7 +34,8 @@ include = ["qaw*"]
 qaw = [
   "db/*.sql",
   "templates_code/*.j2",
-  "playbooks/*.md",
+  "playbooks/*.yaml",
+  "skills/*/*.yaml",
   "interfaces/web/templates/**/*.html",
   "interfaces/web/static/*",
 ]

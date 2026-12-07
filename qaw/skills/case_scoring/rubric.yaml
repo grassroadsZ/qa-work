@@ -1,0 +1,74 @@
+# 用例打分 rubric（机器可读，唯一口径）。
+#
+# 一期工作台自身不提供 AI 打分：本文件只定义“怎么打分”，打分由外部 agent
+# 执行，打分结果经 API / MCP 提交后落盘为需求文件夹下的 scores/ 文档。
+# 服务层 `qaw/core/case_scoring_service.py:get_scoring_rubric()` 直接读本文件，
+# 不另写一份口径；改分值或扣分示例只改这里。
+version: 1
+total_max: 100
+dimensions:
+  - id: rule_coverage
+    name: 需求规则覆盖度
+    max_score: 20
+    description: 每条业务规则是否都有对应的生成用例；无用例的规则即为覆盖缺口。
+    criteria:
+      - 每条规则至少有 1 条正向用例
+      - 高优先级规则缺用例比低优先级扣得更多
+      - 用例数不等于覆盖：只看规则是否被用例覆盖
+    deduction_examples:
+      - points: 10
+        reason: 一条高优先级规则完全没有用例
+      - points: 5
+        reason: 一条中/低优先级规则完全没有用例
+  - id: assertion_sufficiency
+    name: 断言充分性
+    max_score: 20
+    description: 用例断言是否足以验证规则的预期行为，而不只是“调用成功”。
+    criteria:
+      - 每个用例至少有 1 条与预期行为相关的断言
+      - 断言应覆盖预期输出的关键字段或状态，而非只断言返回非空
+      - 断言表达式须合法且可执行
+    deduction_examples:
+      - points: 10
+        reason: 用例只有“返回非空”类断言，未验证预期输出
+      - points: 5
+        reason: 用例无断言或断言与预期行为无关
+  - id: boundary_coverage
+    name: 边界/异常覆盖
+    max_score: 20
+    description: 边界值与异常输入是否有用例覆盖，如空值、非法值、不存在的资源、超限值。
+    criteria:
+      - 规则 boundary 字段注明的边界/枚举情形应有边界用例
+      - 空值、非法值、不存在的资源等异常输入应有对应用例
+      - 边界用例的断言应与边界预期一致（如返回空结果或错误提示）
+    deduction_examples:
+      - points: 10
+        reason: 规则注明了边界情形，但没有任何边界用例
+      - points: 5
+        reason: 边界用例存在，但断言仍是正向断言，未验证边界预期
+  - id: rule_mapping_accuracy
+    name: 规则对应准确性
+    max_score: 20
+    description: 生成用例与需求规则的对应关系是否准确：用例是否真的在测它所声称的那条规则。
+    criteria:
+      - 用例标题、前置条件与调用步骤应与所标规则的条件/预期一致
+      - 用例关联接口应与规则的 linked_endpoints 一致
+      - 用例不应把 A 规则的预期写进 B 规则的用例里
+    deduction_examples:
+      - points: 10
+        reason: 用例标题与所标规则的条件/预期明显不符
+      - points: 5
+        reason: 用例关联接口与规则的 linked_endpoints 不一致
+  - id: duplication
+    name: 重复冗余度
+    max_score: 20
+    description: 用例之间是否存在重复或近乎重复的内容；重复越多分越低。
+    criteria:
+      - 同一规则的正向用例不应重复同一条件与断言
+      - 不同规则的用例不应只是换了标题的同一条用例
+      - 边界用例与正向用例的调用参数应有实质区别
+    deduction_examples:
+      - points: 5
+        reason: 两条用例条件、调用与断言完全相同，只是标题不同
+      - points: 3
+        reason: 边界用例与正向用例参数完全相同，未体现边界输入

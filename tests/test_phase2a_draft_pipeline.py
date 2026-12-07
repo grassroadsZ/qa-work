@@ -120,6 +120,34 @@ def test_render_is_deterministic(project_env) -> None:
     assert rendered_once.diff_text == rendered_twice.diff_text
 
 
+def test_render_appends_pytest_import_when_missing() -> None:
+    spec = _good_spec()
+    existing = '"""已有用例文件。"""\n\nimport json\n\n\nimport pytest\n'
+    # 上面 existing 自带 import pytest 时不重复；下面是不带的情况
+    existing_without = '"""已有用例文件。"""\n\nimport json\n\n\ndef test_old() -> None:\n    assert True\n'
+    rendered = _render_code("pytest_case", spec, existing_without)
+    assert rendered.count("import pytest") == 1
+    assert "import pytest" in rendered.split("def test_old")[0]
+    assert "def test_tmp_path_exists" in rendered
+    # 补的 import 应在模块 docstring 之后、原有 import 块末尾，不在文件第 1 行
+    assert rendered.startswith('"""已有用例文件。"""')
+    assert rendered.index("import json") < rendered.index("import pytest")
+    # isort 段顺序：pytest（第三方）应在标准库之后、项目内模块之前
+    existing_full = (
+        '"""Petstore Demo 用例。"""\n\nimport json\nimport subprocess\n\n'
+        "from services.petstore_api import find_pets_by_tag\n"
+    )
+    rendered_full = _render_code(
+        "pytest_case", spec, existing_full, frozenset({"services"})
+    )
+    assert rendered_full.count("import pytest") == 1
+    assert rendered_full.index("import subprocess") < rendered_full.index("import pytest")
+    assert rendered_full.index("import pytest") < rendered_full.index("from services.petstore_api")
+    rendered_with = _render_code("pytest_case", spec, existing)
+    assert rendered_with.count("import pytest") == 1
+    assert _render_code("pytest_case", spec, existing_without) == rendered
+
+
 def test_gate_report_format_matches_design_11_4(project_env) -> None:
     conn, project_id, _ = project_env
     draft = _submit_confirmed(conn, project_id)
