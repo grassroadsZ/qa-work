@@ -181,9 +181,23 @@ def _clean_str_list(raw: Any, *, field: str) -> list[str]:
     return [str(item).strip() for item in raw if str(item).strip()]
 
 
+_RULE_KEYS = {"condition", "expected", "priority", "linked_endpoints", "case_hint", "boundary"}
+_RULE_KEY_LABELS = "condition、expected、priority、linked_endpoints、case_hint、boundary"
+
+
 def _clean_rule(data: Any, no: str) -> RuleOut:
     if not isinstance(data, dict):
         raise QawError(VALIDATION_ERROR, "业务规则必须是对象", {"rule": data})
+    # 未知键直接报错，不静默丢弃：传 endpoint/hint 这类错键时，落盘后字段为空
+    # 却无任何提示，问题只在生成用例时才暴露。update_rule 的合并字典会带
+    # 内部字段 no，校验时放行（不计入用户可见的正确键名）。
+    unknown = sorted(set(data) - _RULE_KEYS - {"no"})
+    if unknown:
+        raise QawError(
+            VALIDATION_ERROR,
+            f"业务规则包含不支持的字段: {', '.join(unknown)}，正确字段为: {_RULE_KEY_LABELS}",
+            {"rule_no": no, "fields": unknown},
+        )
     condition = str(data.get("condition") or "").strip()
     expected = str(data.get("expected") or "").strip()
     if not condition:
@@ -469,6 +483,418 @@ def _renumber(rules: list[RuleOut]) -> list[RuleOut]:
     return [
         rule.model_copy(update={"no": f"R{index}"}) for index, rule in enumerate(rules, start=1)
     ]
+
+
+# ---------------------------------------------------------------------------
+# 严格格式校验（`qaw requirement validate` / 生成入口）
+#
+# 与 `_parse` 的宽容解析不同：解析缺字段时给默认值、手写格式漂移
+# 也能读；这里逐项按规范检查，任何一项不合规都记一条问题（含行号与
+# 字段名），生成入口在校验未通过时直接拒绝，避免生成一半才报错。
+# ---------------------------------------------------------------------------
+
+_FRONTMATTER_KEY_RE = re.compile(r"^\s*([A-Za-z0-9_-]+)\s*:")
+_REQUIRED_FRONTMATTER = ("id", "title", "status", "version")
+
+
+class ValidationIssue(BaseModel):
+    """一条格式问题：行号（1 起，定位不到时为 None）+ 字段 + 中文说明。"""
+
+    line: int | None = None
+    field: str = ""
+    message: str = ""
+
+
+class RequirementValidation(BaseModel):
+    """单份需求文档的校验结果：全部问题都列出，不只报第一条。"""
+
+    slug: str
+    passed: bool
+    issues: list[ValidationIssue] = Field(default_factory=list)
+
+
+def _frontmatter_key_lines(lines: list[str], start: int, end: int) -> dict[str, int]:
+    """返回 frontmatter 块内每个键首次出现的行号（1 起）。"""
+    found: dict[str, int] = {}
+    for index in range(start, end):
+        match = _FRONTMATTER_KEY_RE.match(lines[index])
+        if match and match.group(1) not in found:
+            found[match.group(1)] = index + 1
+    return found
+
+
+def _section_rows(lines: list[str], title: str) -> tuple[int | None, list[tuple[int, str]]]:
+    """返回 `## <title>` 小节的标题行号与小节内各行的 (行号, 内容)。
+
+    小节到下一个 `## ` 或 `# ` 标题为止；找不到标题时行号为 None。
+    """
+    heading: int | None = None
+    rows: list[tuple[int, str]] = []
+    for index, line in enumerate(lines):
+        if line.startswith("## "):
+            if line[3:].strip() == title:
+                heading = index + 1
+                continue
+            if heading is not None:
+                break
+        elif line.startswith("# "):
+            if heading is not None:
+                break
+        elif heading is not None:
+            rows.append((index + 1, line))
+    return heading, rows
+
+
+def _check_version(value: Any, line: int | None) -> ValidationIssue | None:
+    """version 必须是整数（YAML 里写成 "1" 字符串也接受），且 >= 1。"""
+    if isinstance(value, bool):
+        return ValidationIssue(
+            line=line, field="version", message="version 必须是整数（如 1、2），不要写 v2 或 true/false"
+        )
+    if isinstance(value, int):
+        parsed = value
+    elif isinstance(value, str) and value.strip().lstrip("+-").isdigit():
+        parsed = int(value.strip())
+    else:
+        return ValidationIssue(
+            line=line,
+            field="version",
+            message=f"version 必须是整数（如 1、2），实际为 {value!r}，不要写 v2 这类写法",
+        )
+    if parsed < 1:
+        return ValidationIssue(line=line, field="version", message="version 必须大于等于 1")
+    return None
+
+
+def validate_requirement_text(text: str, slug: str) -> RequirementValidation:
+    """严格校验一份需求 Markdown 文本，不读磁盘、不抛异常，只返回问题清单。"""
+    issues: list[ValidationIssue] = []
+    if not _SLUG_RE.match((slug or "").strip()):
+        issues.append(
+            ValidationIssue(
+                field="slug",
+                message=f"需求 slug 格式不正确（只允许小写字母、数字、中划线，且须以字母或数字开头）: {slug}",
+            )
+        )
+    lines = (text or "").lstrip("\ufeff").splitlines()
+    if not lines or lines[0].strip() != "---":
+        issues.append(
+            ValidationIssue(
+                line=1,
+                field="frontmatter",
+                message="需求文档缺少 frontmatter（文件须以 --- 开头）",
+            )
+        )
+        return RequirementValidation(slug=slug, passed=False, issues=issues)
+
+    end: int | None = None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            end = index
+            break
+    if end is None:
+        issues.append(
+            ValidationIssue(
+                line=1, field="frontmatter", message="需求文档 frontmatter 未闭合（缺少结尾 ---）"
+            )
+        )
+        return RequirementValidation(slug=slug, passed=False, issues=issues)
+
+    key_lines = _frontmatter_key_lines(lines, 1, end)
+    try:
+        frontmatter = yaml.safe_load("\n".join(lines[1:end]))
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        line_no = (mark.line + 2) if mark is not None else 2
+        issues.append(
+            ValidationIssue(
+                line=line_no, field="frontmatter", message=f"frontmatter 解析失败: {exc}"
+            )
+        )
+        return RequirementValidation(slug=slug, passed=False, issues=issues)
+    if frontmatter is None:
+        frontmatter = {}
+    if not isinstance(frontmatter, dict):
+        issues.append(
+            ValidationIssue(line=1, field="frontmatter", message="frontmatter 必须是键值对")
+        )
+        return RequirementValidation(slug=slug, passed=False, issues=issues)
+
+    for field in _REQUIRED_FRONTMATTER:
+        if field not in frontmatter or frontmatter.get(field) in (None, ""):
+            issues.append(
+                ValidationIssue(
+                    line=1,
+                    field=field,
+                    message=f"frontmatter 缺少必填字段 {field}",
+                )
+            )
+    doc_id = frontmatter.get("id")
+    if doc_id is not None and str(doc_id).strip():
+        id_value = str(doc_id).strip()
+        if not _SLUG_RE.match(id_value):
+            issues.append(
+                ValidationIssue(
+                    line=key_lines.get("id"),
+                    field="id",
+                    message=f"id 格式不正确（只允许小写字母、数字、中划线）: {id_value}",
+                )
+            )
+        elif id_value != slug:
+            issues.append(
+                ValidationIssue(
+                    line=key_lines.get("id"),
+                    field="id",
+                    message=f"id 与目录 slug 不一致: frontmatter id 为 {id_value}，目录为 {slug}",
+                )
+            )
+    title = frontmatter.get("title")
+    if title is not None and not str(title).strip():
+        issues.append(
+            ValidationIssue(line=key_lines.get("title"), field="title", message="title 不能为空")
+        )
+    status = frontmatter.get("status")
+    if status is not None and str(status).strip() not in _STATUSES:
+        issues.append(
+            ValidationIssue(
+                line=key_lines.get("status"),
+                field="status",
+                message=f"status 必须是以下值之一: {', '.join(_STATUSES)}，实际为 {status}",
+            )
+        )
+    if "version" in frontmatter and frontmatter.get("version") not in (None, ""):
+        version_issue = _check_version(frontmatter.get("version"), key_lines.get("version"))
+        if version_issue is not None:
+            issues.append(version_issue)
+    linked = frontmatter.get("linked_endpoints")
+    if linked is not None:
+        if isinstance(linked, str):
+            linked = [linked]
+        if not isinstance(linked, list) or any(not isinstance(item, str) for item in linked):
+            issues.append(
+                ValidationIssue(
+                    line=key_lines.get("linked_endpoints"),
+                    field="linked_endpoints",
+                    message="linked_endpoints 必须是字符串列表",
+                )
+            )
+        else:
+            for ref in linked:
+                if not _ENDPOINT_RE.match(ref.strip()):
+                    issues.append(
+                        ValidationIssue(
+                            line=key_lines.get("linked_endpoints"),
+                            field="linked_endpoints",
+                            message=f"关联接口格式不正确，应为 'METHOD /path'，如 'GET /pet/findByStatus': {ref}",
+                        )
+                    )
+    related = frontmatter.get("related_requirements")
+    if related is not None:
+        if isinstance(related, str):
+            related = [related]
+        if not isinstance(related, list) or any(not isinstance(item, str) for item in related):
+            issues.append(
+                ValidationIssue(
+                    line=key_lines.get("related_requirements"),
+                    field="related_requirements",
+                    message="related_requirements 必须是字符串列表",
+                )
+            )
+        else:
+            for ref in related:
+                if not _SLUG_RE.match(ref.strip()):
+                    issues.append(
+                        ValidationIssue(
+                            line=key_lines.get("related_requirements"),
+                            field="related_requirements",
+                            message=f"关联需求 slug 格式不正确: {ref}",
+                        )
+                    )
+
+    heading_line, section_rows = _section_rows(lines, "业务规则")
+    if heading_line is None:
+        issues.append(
+            ValidationIssue(field="业务规则", message="需求文档缺少“## 业务规则”小节")
+        )
+    else:
+        table_rows = [
+            (line_no, line) for line_no, line in section_rows if line.strip().startswith("|")
+        ]
+        if not table_rows:
+            issues.append(
+                ValidationIssue(
+                    line=heading_line,
+                    field="业务规则",
+                    message="业务规则表为空，至少需要一条规则",
+                )
+            )
+        else:
+            header_no, header_line = table_rows[0]
+            header_cells = _split_row(header_line)
+            if header_cells != list(_RULE_TABLE_HEADER):
+                issues.append(
+                    ValidationIssue(
+                        line=header_no,
+                        field="业务规则表头",
+                        message="业务规则表头列不齐全，应为："
+                        + " | ".join(_RULE_TABLE_HEADER)
+                        + f"，实际为：{' | '.join(header_cells) or '（空）'}",
+                    )
+                )
+            body_start = 1
+            if len(table_rows) > 1:
+                sep_no, sep_line = table_rows[1]
+                sep_cells = _split_row(sep_line)
+                if not sep_cells or not all(
+                    _SEPARATOR_CELL_RE.match(cell) for cell in sep_cells
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            line=sep_no,
+                            field="业务规则表头",
+                            message="业务规则表头下方缺少分隔行（如 | --- | --- | …… |）",
+                        )
+                    )
+                else:
+                    body_start = 2
+            rule_index = 0
+            for line_no, line in table_rows[body_start:]:
+                cells = _split_row(line)
+                if len(cells) == 1 and not cells[0]:
+                    continue
+                if all(_SEPARATOR_CELL_RE.match(cell) for cell in cells):
+                    continue
+                rule_index += 1
+                if len(cells) != len(_RULE_TABLE_HEADER):
+                    issues.append(
+                        ValidationIssue(
+                            line=line_no,
+                            field="业务规则",
+                            message=f"业务规则表第 {rule_index} 行需要 {len(_RULE_TABLE_HEADER)} 列，"
+                            f"实际为 {len(cells)} 列",
+                        )
+                    )
+                    continue
+                no, condition, expected, priority, endpoints_cell, _hint, _boundary = cells
+                expected_no = f"R{rule_index}"
+                if no != expected_no:
+                    issues.append(
+                        ValidationIssue(
+                            line=line_no,
+                            field="业务规则.编号",
+                            message=f"业务规则编号不连续：第 {rule_index} 行应为 {expected_no}，实际为 {no}",
+                        )
+                    )
+                if not condition:
+                    issues.append(
+                        ValidationIssue(
+                            line=line_no,
+                            field="业务规则.条件/输入",
+                            message=f"业务规则 {no or expected_no} 的“条件/输入”不能为空",
+                        )
+                    )
+                if not expected:
+                    issues.append(
+                        ValidationIssue(
+                            line=line_no,
+                            field="业务规则.预期行为/输出",
+                            message=f"业务规则 {no or expected_no} 的“预期行为/输出”不能为空",
+                        )
+                    )
+                if priority and priority not in _PRIORITIES:
+                    issues.append(
+                        ValidationIssue(
+                            line=line_no,
+                            field="业务规则.优先级",
+                            message=f"业务规则 {no or expected_no} 的优先级必须是以下值之一: "
+                            f"{', '.join(_PRIORITIES)}，实际为 {priority}",
+                        )
+                    )
+                for ref in endpoints_cell.split(","):
+                    ref = ref.strip()
+                    if ref and not _ENDPOINT_RE.match(ref):
+                        issues.append(
+                            ValidationIssue(
+                                line=line_no,
+                                field="业务规则.关联接口",
+                                message=f"业务规则 {no or expected_no} 的关联接口格式不正确，"
+                                f"应为 'METHOD /path': {ref}",
+                            )
+                        )
+            if rule_index == 0:
+                issues.append(
+                    ValidationIssue(
+                        line=heading_line,
+                        field="业务规则",
+                        message="业务规则表为空，至少需要一条规则",
+                    )
+                )
+
+    return RequirementValidation(slug=slug, passed=not issues, issues=issues)
+
+
+def validate_requirement(project_root: Path | str, slug: str) -> RequirementValidation:
+    """严格校验单份需求文档；文件不存在时抛 NOT_FOUND，格式问题只记入结果。"""
+    slug = _validate_slug(slug)
+    path = _doc_path(project_root, slug)
+    if not path.is_file():
+        raise QawError(NOT_FOUND, f"需求不存在: {slug}", {"slug": slug})
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise QawError(
+            VALIDATION_ERROR,
+            f"需求文档读取失败: {slug}（{exc}）",
+            {"slug": slug},
+        ) from exc
+    return validate_requirement_text(text, slug)
+
+
+def validate_requirements(project_root: Path | str) -> list[RequirementValidation]:
+    """严格校验项目下全部需求文档，按 slug 排序返回每份的结果。"""
+    base = requirements_dir(project_root)
+    if not base.is_dir():
+        return []
+    results: list[RequirementValidation] = []
+    for child in sorted(base.iterdir(), key=lambda item: item.name):
+        if not child.is_dir():
+            continue
+        index_path = child / "index.md"
+        if not index_path.is_file():
+            continue
+        try:
+            text = index_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            results.append(
+                RequirementValidation(
+                    slug=child.name,
+                    passed=False,
+                    issues=[
+                        ValidationIssue(
+                            field="index.md", message=f"需求文档读取失败: {child.name}（{exc}）"
+                        )
+                    ],
+                )
+            )
+            continue
+        results.append(validate_requirement_text(text, child.name))
+    return results
+
+
+def validate_requirement_or_raise(project_root: Path | str, slug: str) -> None:
+    """生成入口用：校验未通过时抛中文 VALIDATION_ERROR，拒绝继续生成。"""
+    result = validate_requirement(project_root, slug)
+    if result.passed:
+        return
+    detail = "；".join(
+        (f"第 {issue.line} 行 " if issue.line else "") + f"[{issue.field}] {issue.message}"
+        for issue in result.issues
+    )
+    raise QawError(
+        VALIDATION_ERROR,
+        f"需求文档格式校验未通过: {slug}，请先用 `qaw requirement validate` 或需求详情页的校验按钮修复：{detail}",
+        {"slug": slug, "issues": [issue.model_dump(mode="json") for issue in result.issues]},
+    )
 
 
 # ---------------------------------------------------------------------------

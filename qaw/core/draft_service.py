@@ -12,6 +12,11 @@ Phase 2A（DESIGN §7.1/§7.2、§10 2.2/2.3，另含并入 2A 的 2.4 脚手架
   smoke_run，可选），门禁报告严格按 §11.4 的 ``gate_report`` 结构；
 - 采纳写入仅在 ``gate_passed`` 且 ``approved=True`` 时发生，写入前页面
   / CLI 均可先看到 Unified Diff；不提供免审覆写入口。
+- 已批准修订冻结（通用工作台 §4.3-3.4）：已采纳（applied）的用例视为
+  已冻结修订；``pytest_case`` 草案的目标（目标文件 + 函数名）若已被
+  采纳过，提交/确认/采纳时一律以中文 VALIDATION_ERROR 拒绝原地修改，
+  调整必须走 ``refactor_case`` 新草案生成新版本；``refactor_case``
+  本身不受冻结限制（它是新版本路径）。
 
 本模块是 Service First 的唯一业务入口：Web / CLI / MCP 均为薄调用层，
 不直接跑子进程、不写 SQL、不复制业务规则。子进程只在本模块内以 argv
@@ -295,6 +300,63 @@ def _validate_spec(draft_type: str, spec: dict[str, Any]) -> BaseModel:
     return validated
 
 
+def _applied_case_targets(conn: sqlite3.Connection, project_id: str) -> set[tuple[str, str]]:
+    """已采纳用例的目标集合：(目标文件, 函数名)。
+
+    事实来源是 drafts 表中状态为 applied 的用例草案（pytest_case /
+    refactor_case 均计入：refactor 采纳后该用例同样进入冻结态）。
+    未采纳的草案（editing / gate_failed 等）不冻结，同一用例可反复
+    提交草案直到其中一条被采纳。
+    """
+    targets: set[tuple[str, str]] = set()
+    rows = conn.execute(
+        """
+        SELECT spec_json FROM drafts
+        WHERE project_id = ? AND status = 'applied'
+          AND draft_type IN ('pytest_case', 'refactor_case')
+        """,
+        (project_id,),
+    ).fetchall()
+    for row in rows:
+        try:
+            spec = json.loads(row["spec_json"] or "{}")
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(spec, dict):
+            continue
+        target_file = str(spec.get("target_file") or "").strip()
+        function_name = str(spec.get("function_name") or "").strip()
+        if target_file and function_name:
+            targets.add((target_file, function_name))
+    return targets
+
+
+def _check_revision_frozen(
+    conn: sqlite3.Connection,
+    project_id: str,
+    draft_type: str,
+    target_file: str,
+    function_name: str,
+) -> None:
+    """已批准修订冻结校验：已采纳用例不得用 pytest_case 原地修改。
+
+    仅拦截 ``pytest_case``；``refactor_case`` 是约定的新版本路径，
+    不受冻结限制。recipe / service_method 不是用例，不参与冻结。
+    """
+    if draft_type != "pytest_case":
+        return
+    target = (str(target_file or "").strip(), str(function_name or "").strip())
+    if not target[0] or not target[1]:
+        return
+    if target in _applied_case_targets(conn, project_id):
+        raise QawError(
+            VALIDATION_ERROR,
+            f"用例 {target[0]}::{target[1]} 已采纳并冻结修订：已落盘用例不得原地修改，"
+            "请走 refactor_case 新草案生成新版本",
+            {"target_file": target[0], "function_name": target[1]},
+        )
+
+
 def _draft_from_row(row: sqlite3.Row) -> DraftOut:
     try:
         gate_report = GateReport.model_validate(json.loads(row["gate_report"] or "{}"))
@@ -365,6 +427,8 @@ def submit_draft(
     """校验结构化草案 Schema 并创建 editing 状态记录。"""
     get_project(conn, project_id)
     validated = _validate_spec(draft_type, spec)
+    if isinstance(validated, CaseDraftSpec):
+        _check_revision_frozen(conn, project_id, draft_type, validated.target_file, validated.function_name)
     draft_id = f"draft-{uuid.uuid4().hex[:12]}"
     now = _now()
     with conn:
@@ -413,6 +477,8 @@ def confirm_draft(
             raise QawError(VALIDATION_ERROR, "草案修正内容必须是 JSON 对象")
         spec.update(spec_patch)
     validated = _validate_spec(draft.draft_type, spec)
+    if isinstance(validated, CaseDraftSpec):
+        _check_revision_frozen(conn, draft.project_id, draft.draft_type, validated.target_file, validated.function_name)
     with conn:
         conn.execute(
             "UPDATE drafts SET spec_json = ?, status = 'confirmed', updated_at = ? WHERE id = ?",
@@ -503,6 +569,10 @@ def _render_code(
     key 排序渲染；目标文件已存在时，pytest_case 追加新用例到原文件末尾，
     其余类型渲染为完整新文件（Diff 中可见全量替换，采纳前需人工确认）。
 
+    refactor_case 不走这里的追加分支：模板只会追加，重复定义同名函数
+    会触发 ruff F811；重构的替换逻辑在 ``_render_refactored_file`` 里，
+    先用本函数渲染新函数体，再用 AST 定位旧函数并整段替换。
+
     安全转义（落盘硬红线）：所有字符串/参数值统一经 repr() 序列化
     （``_py_literal`` / ``pyliteral`` 过滤器），模板禁止直接裸拼字符串；
     进入 docstring 的中文文本先剥离 ``\"\"\"``，防止闭合 docstring 注入代码。
@@ -521,6 +591,90 @@ def _render_code(
     if not rendered.endswith("\n"):
         rendered += "\n"
     return rendered
+
+
+def _top_level_function_span(content: str, function_name: str) -> tuple[int, int] | None:
+    """顶层同名函数的起止行（0-based 半开区间），含装饰器行。
+
+    找不到返回 None；内容无法解析时同样返回 None（调用方另行报中文错误）。
+    只认模块顶层的 ``def`` / ``async def``，不认嵌套函数与方法。
+    """
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return None
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name != function_name:
+            continue
+        start = node.lineno
+        for decorator in node.decorator_list:
+            start = min(start, decorator.lineno)
+        return start - 1, node.end_lineno or node.lineno
+    return None
+
+
+def _extract_function_block(rendered_new_file: str) -> str:
+    """从“新文件”渲染结果里截取函数块：首个 marker/``def`` 行到文件末尾。"""
+    lines = rendered_new_file.splitlines()
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith(("@pytest.mark", "def ")):
+            return "\n".join(lines[index:]).rstrip("\n")
+    return ""
+
+
+def _render_refactored_file(
+    existing_content: str,
+    spec: dict[str, Any],
+    target_file: str,
+    first_party_roots: frozenset[str] = frozenset(),
+) -> str:
+    """refactor_case 渲染：用新函数体替换目标文件中同名旧函数。
+
+    AST 定位旧函数起止行（含装饰器）并整段替换，文件其余内容原样保留；
+    找不到旧函数时报中文 VALIDATION_ERROR，绝不追加重复定义（重复定义
+    会触发 ruff F811，调整回路永远过不了门禁）。
+    """
+    function_name = str(spec.get("function_name") or "")
+    if not (existing_content or "").strip():
+        raise QawError(
+            VALIDATION_ERROR,
+            f"目标文件不存在或为空: {target_file}，无法重构用例 {function_name}："
+            "请先确认目标文件与函数名是否与原用例一致",
+            {"target_file": target_file, "function_name": function_name},
+        )
+    try:
+        ast.parse(existing_content)
+    except SyntaxError as exc:
+        raise QawError(
+            VALIDATION_ERROR,
+            f"目标文件 {target_file} 无法解析（{exc.msg}），无法重构用例 {function_name}",
+            {"target_file": target_file, "function_name": function_name},
+        ) from exc
+    span = _top_level_function_span(existing_content, function_name)
+    if span is None:
+        raise QawError(
+            VALIDATION_ERROR,
+            f"目标文件 {target_file} 中找不到用例函数 {function_name}，无法替换原函数体："
+            "请检查函数名是否与原用例一致",
+            {"target_file": target_file, "function_name": function_name},
+        )
+    rendered_new = _render_code("refactor_case", spec, "", first_party_roots)
+    block = _extract_function_block(rendered_new)
+    if not block:
+        raise QawError(
+            VALIDATION_ERROR,
+            f"重构渲染失败：未能生成用例函数 {function_name} 的新函数体",
+            {"target_file": target_file, "function_name": function_name},
+        )
+    lines = existing_content.splitlines()
+    start, end = span
+    merged = "\n".join([*lines[:start], *block.splitlines(), *lines[end:]])
+    if not merged.endswith("\n"):
+        merged += "\n"
+    return _ensure_pytest_import(merged, first_party_roots)
 
 
 def _ensure_pytest_import(content: str, first_party_roots: frozenset[str] = frozenset()) -> str:
@@ -695,9 +849,14 @@ def _project_module_roots(root: Path) -> set[str]:
     roots: set[str] = set()
     try:
         for child in root.iterdir():
+            if child.name.startswith("."):
+                continue
             if child.suffix == ".py":
                 roots.add(child.stem)
-            elif child.is_dir() and (child / "__init__.py").is_file():
+            elif child.is_dir():
+                # 顶层目录都算项目内模块：ruff/isort 按 src 判定 first-party，
+                # 无 __init__.py 的命名空间包（如 services/）同样是项目内模块；
+                # 只认带 __init__.py 的包时，补 import pytest 会漏掉分段空行而报 I001。
                 roots.add(child.name)
     except OSError:
         pass
@@ -989,9 +1148,16 @@ def render_and_check_draft(
     target_file = _check_target_file(str(spec.get("target_file", "")))
     target_path = root / target_file
     existing_content = target_path.read_text(encoding="utf-8") if target_path.is_file() else ""
-    # 仅 pytest_case 支持追加到已有文件；其余类型渲染完整新文件。
-    render_existing = existing_content if draft.draft_type in {"pytest_case", "refactor_case"} else ""
-    rendered = _render_code(draft.draft_type, spec, render_existing, _project_module_roots(root))
+    if draft.draft_type == "refactor_case":
+        # 重构是替换而非追加：AST 定位旧函数并整段替换，找不到旧函数时
+        # 直接报中文错误（见 _render_refactored_file），不产生重复定义。
+        rendered = _render_refactored_file(
+            existing_content, spec, target_file, _project_module_roots(root)
+        )
+    else:
+        # 仅 pytest_case 支持追加到已有文件；其余类型渲染完整新文件。
+        render_existing = existing_content if draft.draft_type == "pytest_case" else ""
+        rendered = _render_code(draft.draft_type, spec, render_existing, _project_module_roots(root))
     rendered_files = {target_file: rendered}
     diff_text = _unified_diff(target_file, existing_content, rendered)
     # 子进程门禁在事务外执行，拿到结果后再开短事务写库（§12 红线 3）。
@@ -1050,6 +1216,15 @@ def apply_draft(
             VALIDATION_ERROR,
             "草案没有已渲染的代码，请先渲染并通过门禁",
             {"draft_id": draft_id},
+        )
+    if draft.draft_type == "pytest_case":
+        # 纵深校验：草案在冻结前已确认/渲染、冻结后才走到采纳时，同样拦截。
+        _check_revision_frozen(
+            conn,
+            draft.project_id,
+            draft.draft_type,
+            str(draft.spec.get("target_file") or ""),
+            str(draft.spec.get("function_name") or ""),
         )
     project = get_project(conn, draft.project_id)
     root = Path(project.root_path).expanduser().resolve()

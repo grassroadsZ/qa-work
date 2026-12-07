@@ -125,7 +125,12 @@ def register_scoring_tools(mcp: Any) -> None:
     def submit_case_scores(
         project_id: str, slug: str, payload: dict[str, Any]
     ) -> dict[str, Any]:
-        """提交打分结果：校验后落盘到需求文件夹下的 scores/（json + md），返回路径与摘要。"""
+        """提交打分结果：校验后落盘到需求文件夹下的 scores/（json + md），返回路径与摘要。
+
+        payload 可带 ``skill_version``（如 ``case_scoring@1.0.0`` 或
+        ``1.0.0``）：缺省按当前版本处理并记录在落盘记录里；不支持的
+        版本返回中文错误，不静默按新版执行。
+        """
 
         def _run(conn: sqlite3.Connection) -> dict[str, Any]:
             project = get_project(conn, project_id)

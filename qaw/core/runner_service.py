@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import shlex
 import sqlite3
 import uuid
@@ -264,6 +266,200 @@ def _load_json_list(raw: str | None) -> list[Any]:
     except json.JSONDecodeError:
         return []
     return data if isinstance(data, list) else []
+
+
+_SOURCE_MARKER_RE = re.compile(r"来源：需求\s*(\S+)\s*/\s*用例")
+
+
+def _snake_slug(slug: str) -> str:
+    """需求 slug 转生成目标文件名用的 snake 片段（与生成器 _snake 一致）。"""
+    return re.sub(r"[^a-z0-9]+", "_", (slug or "").lower()).strip("_")
+
+
+def _relative_to_root(root: Path, path: Path) -> str:
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _snapshot_target_files(
+    root: Path,
+    targets: list[str],
+    *,
+    run_type: str,
+    target_ref: str,
+    conn: sqlite3.Connection,
+    project_id: str,
+) -> list[str]:
+    """执行涉及的用例文件（项目内相对路径，保序去重）。
+
+    pytest 目标取 ``::`` 前的文件部分；目标是目录时展开其下全部
+    ``*.py``（排序后）；recipe 目标取其入口脚本。文件不存在时不列入。
+    """
+    files: list[str] = []
+
+    def _add_file(path: Path) -> None:
+        if path.is_file():
+            rel = _relative_to_root(root, path.resolve())
+            if rel not in files:
+                files.append(rel)
+
+    def _add_target_file(file_part: str) -> None:
+        if not file_part:
+            return
+        raw = Path(file_part)
+        path = raw if raw.is_absolute() else root / raw
+        if path.is_dir():
+            for py_file in sorted(path.rglob("*.py")):
+                _add_file(py_file)
+        else:
+            _add_file(path)
+
+    if run_type == "recipe":
+        try:
+            recipe_row = _get_recipe_row(conn, project_id, target_ref)
+        except QawError:
+            recipe_row = None
+        if recipe_row is not None:
+            entrypoint = str(recipe_row["entrypoint"] or "")
+            raw = Path(entrypoint)
+            _add_file(raw if raw.is_absolute() else root / raw)
+        return files
+    for target in targets:
+        _add_target_file(str(target).split("::")[0].strip())
+    return files
+
+
+def _snapshot_requirement_slugs(
+    conn: sqlite3.Connection,
+    project_id: str,
+    root: Path,
+    targets: list[str],
+    files: list[str],
+) -> list[str]:
+    """从执行目标反查关联需求 slug（保序去重）。
+
+    优先用已采纳草案 spec.notes 里的“来源：需求 <slug> / 用例”标记
+    （生成用例采纳时写下，精确）；无标记时，对
+    ``tests/requirements/test_<slug>.py`` 形态的目标文件，按需求文档
+    列表逐一比对 snake 后的 slug。人工编写、无来源标记的用例查不到
+    需求时返回空列表，调用方记 requirement=None，不编造关联。
+    """
+    slugs: list[str] = []
+
+    def _add(slug: str) -> None:
+        slug = (slug or "").strip()
+        if slug and slug not in slugs:
+            slugs.append(slug)
+
+    # 1. 已采纳草案的来源标记：(目标文件, 函数名) -> slug。
+    marker_by_case: dict[tuple[str, str], str] = {}
+    try:
+        rows = conn.execute(
+            """
+            SELECT spec_json FROM drafts
+            WHERE project_id = ? AND status = 'applied'
+              AND draft_type IN ('pytest_case', 'refactor_case')
+            """,
+            (project_id,),
+        ).fetchall()
+    except sqlite3.Error:
+        rows = []
+    for row in rows:
+        try:
+            spec = json.loads(row["spec_json"] or "{}")
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(spec, dict):
+            continue
+        match = _SOURCE_MARKER_RE.search(str(spec.get("notes") or ""))
+        if not match:
+            continue
+        target_file = str(spec.get("target_file") or "").strip()
+        function_name = str(spec.get("function_name") or "").strip()
+        if target_file and function_name:
+            marker_by_case[(target_file, function_name)] = match.group(1)
+    for target in targets:
+        parts = str(target).split("::")
+        if len(parts) < 2:
+            continue
+        slug = marker_by_case.get((parts[0].strip(), parts[-1].strip()))
+        if slug:
+            _add(slug)
+    if slugs:
+        return slugs
+
+    # 2. 回退：需求文档目录下的生成文件按 snake(slug) 比对。
+    try:
+        from qaw.core import requirement_service
+
+        docs = requirement_service.list_requirements(root)
+    except Exception:  # noqa: BLE001 - 需求文档读不到时快照只记文件哈希
+        docs = []
+    by_snake = {_snake_slug(str(doc.slug)): str(doc.slug) for doc in docs}
+    for file in files:
+        stem = Path(file).stem
+        if file.startswith("tests/requirements/") and stem.startswith("test_"):
+            slug = by_snake.get(stem[len("test_"):])
+            if slug:
+                _add(slug)
+    return slugs
+
+
+def build_execution_snapshot(
+    conn: sqlite3.Connection,
+    project_id: str,
+    *,
+    run_type: str = "pytest",
+    targets: list[str] | None = None,
+    target_ref: str = "",
+) -> dict[str, Any]:
+    """在执行时刻采集一次执行快照（只写、不改旧记录）。
+
+    快照内容：关联需求（slug + 执行时读到的 version；无关联时为 None）、
+    执行时各用例文件的内容哈希（sha256，取执行开始时的文件字节）、
+    采集时间。调用方把它写进 runs.params_json 的 ``snapshot`` 键，
+    不动 ``schema.sql``、不改 ``qaw/models/`` 契约；读回走现有
+    ``get_run`` / ``GET /api/agent/runs/{run_id}`` 的 ``params.snapshot``。
+    后续改版只产生新快照，历史记录的快照永不回溯修改。
+    """
+    project_row = _get_project_row(conn, project_id)
+    root = Path(str(project_row["root_path"])).expanduser().resolve()
+    clean_targets = [str(item).strip() for item in (targets or []) if str(item).strip()]
+    files = _snapshot_target_files(
+        root,
+        clean_targets,
+        run_type=run_type,
+        target_ref=target_ref,
+        conn=conn,
+        project_id=project_id,
+    )
+    case_files: list[dict[str, Any]] = []
+    for rel in files:
+        path = root / rel
+        try:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError:
+            continue
+        case_files.append({"file": rel, "sha256": digest})
+    slugs = _snapshot_requirement_slugs(conn, project_id, root, clean_targets, files)
+    requirements: list[dict[str, Any]] = []
+    for slug in slugs:
+        version: int | None = None
+        try:
+            from qaw.core import requirement_service
+
+            version = requirement_service.get_requirement(str(root), slug).version
+        except Exception:  # noqa: BLE001 - 文档缺失/解析失败时只记 slug
+            version = None
+        requirements.append({"slug": slug, "version": version})
+    return {
+        "requirement": requirements[0] if requirements else None,
+        "requirements": requirements,
+        "case_files": case_files,
+        "captured_at": utc_now(),
+    }
 
 
 def _run_out_from_row(row: Any) -> RunOut:

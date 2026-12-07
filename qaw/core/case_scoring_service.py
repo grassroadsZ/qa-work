@@ -35,6 +35,7 @@ from qaw.core import (
     draft_service,
     requirement_case_service,
     requirement_service,
+    skill_versions,
 )
 
 _RUBRIC_PATH = Path(__file__).resolve().parent.parent / "skills" / "case_scoring" / "rubric.yaml"
@@ -469,6 +470,7 @@ def _render_markdown_report(
         "",
         f"- 需求：{slug}",
         f"- 打分时间（UTC）：{timestamp}",
+        f"- Skill 版本：{cleaned['skill_version']}",
         f"- 总体分：{cleaned['total_score']} / 100",
     ]
     if cleaned["scorer"]:
@@ -531,24 +533,39 @@ def _render_markdown_report(
 
 
 def submit_case_scores(
-    project_root: str | Path, slug: str, payload: dict[str, Any]
+    project_root: str | Path,
+    slug: str,
+    payload: dict[str, Any],
+    skill_version: str | None = None,
 ) -> dict[str, Any]:
     """校验打分 payload 并落盘到 ``.qaw/requirements/<slug>/scores/``。
 
     只写需求文件夹：``<时间戳>.json``（机器可读全量）+ 同名 ``.md``
     （人类可读摘要）；不写数据库、不写仓库其他位置。
+
+    ``skill_version`` 是 agent 声明的打分 skill 版本（可缺省，缺省按
+    当前版本处理并记录在落盘记录与返回摘要里；明确传入不支持的版本
+    时直接抛中文错误，不静默按新版执行）。skill 升级不改已落盘的
+    打分结果：历史记录沿用提交时绑定的版本。
     """
     doc = requirement_service.get_requirement(project_root, slug)
     rubric = get_scoring_rubric()
     cases = requirement_case_service.generate_cases(project_root, slug)
     generated = [_generated_case_dict(case) for case in cases]
     generated_by_id = {item["id"]: item for item in generated}
+    declared = skill_version
+    if declared is None and isinstance(payload, dict):
+        declared = payload.get("skill_version")
+    resolved_skill_version = skill_versions.resolve_skill_version(
+        skill_versions.CASE_SCORING, declared
+    )
     cleaned = _validate_scores_payload(
         payload,
         generated_ids=[item["id"] for item in generated],
         rule_nos=[rule.no for rule in doc.rules],
         rubric=rubric,
     )
+    cleaned["skill_version"] = resolved_skill_version
     timestamp = datetime.now(UTC).strftime(_TIMESTAMP_FMT)
     scores_dir = _scores_dir(project_root, slug)
     scores_dir.mkdir(parents=True, exist_ok=True)
@@ -566,6 +583,7 @@ def submit_case_scores(
         "requirement_version": doc.version,
         "timestamp": stem,
         "scored_at_utc": datetime.now(UTC).isoformat(),
+        "skill_version": resolved_skill_version,
         "rubric_version": rubric.get("version"),
         "total_score": cleaned["total_score"],
         "dimension_scores": cleaned["dimension_scores"],
@@ -596,6 +614,7 @@ def submit_case_scores(
         "summary": {
             "slug": slug,
             "timestamp": stem,
+            "skill_version": resolved_skill_version,
             "total_score": cleaned["total_score"],
             "dimension_scores": cleaned["dimension_scores"],
             "case_count": len(cleaned["case_scores"]),
@@ -624,6 +643,7 @@ def list_score_reports(project_root: str | Path, slug: str) -> list[dict[str, An
         reports.append(
             {
                 "timestamp": str(record.get("timestamp") or json_path.stem),
+                "skill_version": str(record.get("skill_version") or ""),
                 "total_score": record["total_score"],
                 "dimension_scores": record.get("dimension_scores") or {},
                 "case_count": len(record.get("case_scores") or []),

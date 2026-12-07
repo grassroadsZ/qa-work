@@ -19,7 +19,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from qaw.config import WorkbenchConfig
-from qaw.core import QawError, requirement_case_service
+from qaw.core import QawError, requirement_case_service, skill_versions
 from qaw.core.project_service import get_project
 from qaw.db import connect, init_db
 
@@ -94,9 +94,23 @@ def register_requirement_case_tools(mcp: Any) -> None:
     """在给定的 FastMCP 实例上注册需求用例工具。"""
 
     @mcp.tool()
-    def generate_requirement_cases(project_id: str, slug: str) -> dict[str, Any]:
-        """按需求文档确定性生成可执行测试用例（每规则至少 1 条正向）。"""
-        return _execute(lambda conn: _generate(conn, project_id, slug))
+    def generate_requirement_cases(
+        project_id: str, slug: str, skill_version: str = ""
+    ) -> dict[str, Any]:
+        """按需求文档确定性生成可执行测试用例（每规则至少 1 条正向）。
+
+        任务开始时声明所用 skill 版本（skill_version，如
+        api_case_authoring@1.0.0 或 1.0.0）：缺省按当前版本处理，
+        返回里带本次任务绑定的版本；不支持的版本返回中文错误。"""
+
+        def _run(conn: sqlite3.Connection) -> dict[str, Any]:
+            resolved = skill_versions.resolve_skill_version(
+                skill_versions.API_CASE_AUTHORING, skill_version
+            )
+            cases = _generate(conn, project_id, slug)
+            return {"cases": _jsonable(cases), "skill_version": resolved}
+
+        return _execute(_run)
 
     @mcp.tool()
     def list_requirement_cases(project_id: str, slug: str) -> dict[str, Any]:

@@ -350,10 +350,16 @@ def test_capability_token_match_uses_bare_symbol_and_named_args(tag_env) -> None
     assert r3_edge.spec["action_call"]["capability"] == "get_pet_by_id"
     assert r3_edge.spec["action_call"]["args"] == {"pet_id": "nonexistent"}
 
-    # R2：findByStatus 不匹配 find_pets_by_tag，仍走占位调用 + 默认目标文件。
+    # R2：findByStatus 不匹配 find_pets_by_tag，不产生不可运行的占位调用：
+    # 改生成 pytest.skip（门禁可过），跳过原因与 notes 写明缺失的能力，
+    # 目标文件仍为默认文件。用例总数不变（仍为 6 条）。
     r2 = by_id[f"{TAG_SLUG}-r2-1"]
-    assert r2.spec["action_call"]["capability"] == "services.v2.V2Service.find_by_status"
+    assert r2.spec["action_call"]["capability"] == "pytest.skip"
+    assert (
+        "services.v2.V2Service.find_by_status" in r2.spec["action_call"]["args"]["reason"]
+    )
     assert "占位调用" in r2.spec["notes"]
+    assert "services.v2.V2Service.find_by_status" in r2.spec["notes"]
     assert r2.spec["target_file"] == requirement_case_service._target_file(TAG_SLUG)
 
 
@@ -382,9 +388,13 @@ def test_boundary_signals_trigger_boundary_cases(req_env) -> None:
     assert boundaries["R2"].id == f"{SLUG}-r2-2"
     assert boundaries["R2"].spec["assertions"][0]["expr"] == "data is None or data == [] or data == {}"
     assert boundaries["R3"].spec["assertions"][0]["expr"] == "data is None or data == [] or data == {}"
-    # 边界用例的哨兵参数：规则 R2 的 status 被置为空字符串。
-    assert boundaries["R2"].spec["action_call"]["args"] == {"status": ""}
-    assert boundaries["R3"].spec["action_call"]["args"] == {"status": "invalid"}
+    # 无能力登记时边界用例不再打哨兵参数：调用改为 pytest.skip，跳过原因
+    # 写明缺失的能力（哨兵参数只对已匹配能力的用例有意义，见
+    # test_capability_token_match_uses_bare_symbol_and_named_args）。
+    for rule_no in ("R2", "R3"):
+        action = boundaries[rule_no].spec["action_call"]
+        assert action["capability"] == "pytest.skip"
+        assert "需人工确认调用方式" in action["args"]["reason"]
 
 
 def test_generated_specs_always_pass_draft_validation(req_env) -> None:
@@ -454,9 +464,12 @@ def test_export_markdown_json_csv(req_env) -> None:
     csv_name, csv_text = requirement_case_service.export_cases(root, SLUG, "csv")
     assert csv_name == f"requirement_{SLUG}_cases.csv"
     rows = list(csv.reader(io.StringIO(csv_text)))
-    assert rows[0] == ["用例标题", "规则", "前置条件", "调用", "断言", "关联接口"]
+    assert rows[0] == ["用例 id", "标题", "规则", "关联接口", "断言", "状态"]
     assert len(rows) == 9
     assert all(len(row) == 6 for row in rows)
+    assert rows[1][0].endswith("-r1-1")
+    assert rows[1][5] == "正向"
+    assert rows[2][5] == "边界"
     assert "GET /pet/findByStatus?status=available" in csv_text
 
     with pytest.raises(QawError) as excinfo:
@@ -471,6 +484,22 @@ def test_missing_requirement_service_reports_not_implemented(
     with pytest.raises(QawError) as excinfo:
         requirement_case_service.generate_cases(tmp_path, SLUG)
     assert excinfo.value.code == "NOT_IMPLEMENTED"
+
+
+def test_generate_cases_rejects_drifted_requirement(tmp_path: Path) -> None:
+    """生成入口先严格校验需求文档格式：格式漂移时直接拒绝并返回中文错误。"""
+    root = tmp_path / "pet-shop"
+    doc_dir = root / ".qaw" / "requirements" / SLUG
+    doc_dir.mkdir(parents=True)
+    # 漂移：丢了 frontmatter（解析仍能读标题，但严格校验不通过）。
+    (doc_dir / "index.md").write_text(
+        "# 按状态查询宠物\n\n## 业务规则\n\n| 编号 | 条件/输入 | 预期行为/输出 |\n| --- | --- | --- |\n| R1 | 状态为 available 时查询 | 返回宠物列表 |\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(QawError) as excinfo:
+        requirement_case_service.generate_cases(root, SLUG)
+    assert excinfo.value.code == VALIDATION_ERROR
+    assert "需求文档格式校验未通过" in excinfo.value.message
 
 
 def test_cli_generate_list_export_submit(req_env, tmp_path: Path) -> None:
@@ -547,7 +576,7 @@ def test_web_cases_page_generate_submit_export(req_env, tmp_path: Path) -> None:
 
         csv_resp = client.get(f"/requirements/{SLUG}/cases/export/csv")
         assert csv_resp.status_code == 200
-        assert csv_resp.text.startswith("用例标题,规则,前置条件,调用,断言,关联接口")
+        assert csv_resp.text.startswith("用例 id,标题,规则,关联接口,断言,状态")
 
 
 def test_mcp_tools_register_and_call(req_env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -640,29 +669,20 @@ def test_boundary_args_uses_first_param_when_no_args() -> None:
     assert _boundary_args({}, "invalid") == {}
 
 
-def test_boundary_args_fills_empty_args_from_endpoint_schema(tag_env) -> None:
-    """R2 占位调用 args 为空：边界用例按接口快照的 query 参数打非法哨兵。"""
-    import json as _json
+def test_placeholder_boundary_case_skips_instead_of_sentinel_args(tag_env) -> None:
+    """无能力登记的规则，边界用例同样跳过：不打哨兵参数，不产占位调用。
 
-    conn = tag_env["conn"]
-    conn.execute(
-        "INSERT INTO api_snapshots (id, project_id, source_type, version_label, raw_sha256, created_at) "
-        "VALUES ('snap-1', ?, 'openapi', 'v1', 'x', '2026-12-07T00:00:00Z')",
-        (PROJECT_ID,),
-    )
-    schema = {
-        "query": {"properties": {"status": {"type": "array", "items": {"type": "string"}}}, "required": ["status"]},
-        "path": {"properties": {}, "required": []},
-        "body": {"properties": {}, "required": []},
-    }
-    conn.execute(
-        "INSERT INTO endpoints (id, project_id, snapshot_id, method, path, request_schema, required_fields) "
-        "VALUES ('ep-1', ?, 'snap-1', 'GET', '/v2/pet/findByStatus', ?, '[]')",
-        (PROJECT_ID, _json.dumps(schema, ensure_ascii=False)),
-    )
-    conn.commit()
+    旧行为是边界哨兵打到接口快照的 query 参数上，但调用本身是派生的
+    占位调用，渲染后无 import、ruff F821，草案永远过不了门禁；现改为
+    pytest.skip，跳过原因写明缺失的能力。
+    """
     cases = requirement_case_service.generate_cases(
-        tag_env["root"], TAG_SLUG, conn=conn, project_id=PROJECT_ID
+        tag_env["root"], TAG_SLUG, conn=tag_env["conn"], project_id=PROJECT_ID
     )
     by_id = {case.id: case for case in cases}
-    assert by_id[f"{TAG_SLUG}-r2-2"].spec["action_call"]["args"] == {"status": "invalid"}
+    r2_edge = by_id[f"{TAG_SLUG}-r2-2"]
+    assert r2_edge.spec["action_call"]["capability"] == "pytest.skip"
+    assert (
+        "services.v2.V2Service.find_by_status" in r2_edge.spec["action_call"]["args"]["reason"]
+    )
+    assert "缺失能力" in r2_edge.spec["notes"]

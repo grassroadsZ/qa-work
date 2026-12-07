@@ -52,14 +52,15 @@ export QAW_DATA_DIR=instance
 .venv/bin/qaw-mcp
 ```
 
-当前边界：Phase 2 已全部交付——Phase 2A（草案流水线与脚手架，见 `docs/deliveries/phase2a-draft-pipeline.md`）与 Phase 2B（无代码编排套件 `/suites`、缺陷归因 `/defects`、知识库 `/knowledge`、Web AI 助手 `/chat`、Apifox 在线同步，见 `docs/deliveries/phase2b.md`）。通用工作台在分支 `feat/general-workbench`（未合并，见 `docs/deliveries/general-workbench.md`）：需求以 Markdown 文档存于挂载项目的 `.qaw/requirements/` 下，需求 → 可执行用例 → 接口自动化测试工程打通，另有打分入口与 AI 编写/调整闭环（REST `/api/agent` + MCP，工作台自身不提供 AI 能力，落盘须显式 `approved: true`）。MCP 工具共 39 个（17 个核心工具 + 套件 2 个 + Apifox 2 个 + 需求 5 个 + 需求用例 4 个 + 打分 6 个 + 草案确认/采纳 3 个）。`testframework` 适配器已实现，但 Phase 1 的 Recipe `regex` 输出格式尚未支持，详见 Phase 1 交付文档的已知限制。
+当前边界：Phase 2 已全部交付——Phase 2A（草案流水线与脚手架，见 `docs/deliveries/phase2a-draft-pipeline.md`）与 Phase 2B（无代码编排套件 `/suites`、缺陷归因 `/defects`、知识库 `/knowledge`、Web AI 助手 `/chat`、Apifox 在线同步，见 `docs/deliveries/phase2b.md`）。通用工作台在分支 `feat/general-workbench`（未合并，见 `docs/deliveries/general-workbench.md`）：需求以 Markdown 文档存于挂载项目的 `.qaw/requirements/` 下，需求 → 可执行用例 → 接口自动化测试工程打通，另有打分入口与 AI 编写/调整闭环（REST `/api/agent` + MCP，工作台自身不提供 AI 能力，落盘须显式 `approved: true`）。MCP 工具共 40 个（17 个核心工具 + 套件 3 个 + Apifox 2 个 + 需求 5 个 + 需求用例 4 个 + 打分 6 个 + 草案确认/采纳 3 个）。`testframework` 适配器已实现，但 Phase 1 的 Recipe `regex` 输出格式尚未支持，详见 Phase 1 交付文档的已知限制。
 
 ## 通用工作台（分支 `feat/general-workbench`，未合并）
 
 - **需求即文档**：需求存于挂载项目 `.qaw/requirements/<slug>/index.md`（YAML frontmatter + 固定小节 + 业务规则表），跟随仓库走 Git；`qaw requirement import` 可把文档导入数据库做快照（幂等，不改 `schema.sql`）。
 - **需求 → 用例**：`qaw requirement-case generate` 按规则逐条生成可执行用例（正向 + 边界），以草案形式进 `/drafts` 走 4 道门禁与人工确认落盘；导出 Markdown / JSON / CSV。
 - **用例 → 接口自动化测试工程**：`qaw apitest export` 生成可独立运行的 pytest 工程（真实 httpx 调用 + conftest + README），门禁通过后打包 zip 下载。
-- **打分与 AI 闭环**：打分入口见 `/api/scoring` 与 `qaw/skills/case_scoring/`；AI 编写/调整闭环见 `/api/agent` 与 `qaw/skills/api_case_authoring/`（读需求 → 生成 → 提交 → 门禁 → 采纳 → 执行 → 读归因 → 调整 → 重跑 → 导出，全程可无人工点击；需求文档只读不写，落盘须显式批准）。
+- **打分与 AI 闭环**：打分入口见 `/api/scoring` 与 `qaw/skills/case_scoring/`；AI 编写/调整闭环见 `/api/agent` 与 `qaw/skills/api_case_authoring/`（读需求 → 生成 → 提交 → 门禁 → 采纳 → 执行 → 读归因 → 调整 → 重跑 → 导出，全程可无人工点击；需求文档只读不写，落盘须显式批准）。两份 skill 均为 `1.0.0`，服务端校验声明的 `skill_version`（见 `docs/deliveries/general-workbench.md` §十一）。
+- **追溯矩阵与升版影响**：`/requirements/traceability` 展示需求 × 用例/代码/缺陷/最近结果/覆盖状态/套件；需求升版后关联用例标 `needs_review`、已生成代码标 `stale`，影响清单落 `impact/v<版本>.md`（见指南 §14）。
 
 ## 多人并行开发说明
 

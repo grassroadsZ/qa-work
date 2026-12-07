@@ -17,7 +17,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from qaw.core import VALIDATION_ERROR, QawError, requirement_service
+from qaw.core import VALIDATION_ERROR, QawError, requirement_service, traceability_service
 from qaw.interfaces.web.common import (
     DbConn,
     current_operator,
@@ -131,6 +131,95 @@ async def import_requirements_route(request: Request, conn: DbConn) -> RedirectR
     return RedirectResponse("/requirements", status_code=303)
 
 
+@router.get("/traceability", response_class=HTMLResponse)
+def traceability_page(request: Request, conn: DbConn) -> HTMLResponse:
+    """追溯矩阵：行 = 需求，列 = 用例数 / 已生成代码数 / 缺陷数 /
+    最近执行结果 / 覆盖状态 / 套件；无用例需求标“未覆盖”，
+    无需求关联的缺陷列为“孤儿缺陷”并提示补链（只读展示）。
+
+    注意：本路由必须定义在 `/{slug}` 之前，否则 /traceability 会被
+    当作需求 slug 匹配进详情页。
+    """
+    project = resolve_project(conn, request)
+    matrix = (
+        traceability_service.build_matrix(conn, project.id, Path(project.root_path))
+        if project
+        else traceability_service.TraceabilityMatrix()
+    )
+    return render_page(
+        request,
+        conn,
+        "traceability.html",
+        current_project=project,
+        matrix=matrix,
+        errors=matrix.errors,
+    )
+
+
+@router.post("/{slug}/impact")
+def analyze_impact_route(request: Request, slug: str, conn: DbConn) -> RedirectResponse:
+    """需求升版影响分析：沿追溯链扩散，关联用例标 needs_review、
+    已生成代码标 stale，影响清单落到需求文件夹下 impact/v<版本>.md。"""
+    project = _require_project(conn, request)
+    traceability_service.analyze_impact(
+        conn,
+        project.id,
+        Path(project.root_path),
+        slug,
+        operator=current_operator(request),
+    )
+    return RedirectResponse("/requirements/traceability", status_code=303)
+
+
+@router.post("/{slug}/impact/{version}/resolve")
+def resolve_impact_route(
+    request: Request, slug: str, version: int, conn: DbConn
+) -> RedirectResponse:
+    """复核通过，清掉 needs_review 标记（清单 JSON 置为 resolved）。"""
+    project = _require_project(conn, request)
+    traceability_service.resolve_impact(
+        Path(project.root_path), slug, version, operator=current_operator(request)
+    )
+    return RedirectResponse("/requirements/traceability", status_code=303)
+
+
+@router.post("/{slug}/validate", response_class=HTMLResponse)
+def validate_requirement_route(
+    request: Request, slug: str, conn: DbConn
+) -> HTMLResponse:
+    """详情页的“校验格式”按钮：严格校验文档格式，结果直接展示在详情页。"""
+    project = _require_project(conn, request)
+    doc = requirement_service.get_requirement(Path(project.root_path), slug)
+    validation = requirement_service.validate_requirement(Path(project.root_path), slug)
+    endpoints = requirement_service.requirement_endpoints(
+        conn, project.id, doc.linked_endpoints
+    )
+    imported = doc.id in requirement_service.imported_ids(conn, project.id)
+    related_docs = []
+    for related_slug in doc.related_requirements:
+        try:
+            related_docs.append(
+                requirement_service.get_requirement(Path(project.root_path), related_slug)
+            )
+        except QawError:
+            continue
+    impact_state = traceability_service.get_impact_state(Path(project.root_path), slug)
+    impacts = traceability_service.list_impacts(Path(project.root_path), slug)
+    return render_page(
+        request,
+        conn,
+        "requirement_detail.html",
+        current_project=project,
+        requirement=doc,
+        endpoints=endpoints,
+        imported=imported,
+        related_docs=related_docs,
+        impact_state=impact_state,
+        impacts=impacts,
+        validation=validation,
+    )
+
+
 @router.get("/{slug}", response_class=HTMLResponse)
 def requirement_detail_page(
     request: Request, slug: str, conn: DbConn
@@ -149,6 +238,8 @@ def requirement_detail_page(
             )
         except QawError:
             continue
+    impact_state = traceability_service.get_impact_state(Path(project.root_path), slug)
+    impacts = traceability_service.list_impacts(Path(project.root_path), slug)
     return render_page(
         request,
         conn,
@@ -158,6 +249,9 @@ def requirement_detail_page(
         endpoints=endpoints,
         imported=imported,
         related_docs=related_docs,
+        impact_state=impact_state,
+        impacts=impacts,
+        validation=None,
     )
 
 

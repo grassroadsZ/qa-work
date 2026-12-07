@@ -27,6 +27,14 @@
         {% for env in envs %}<option value="{{ env }}">{{ env }}</option>{% else %}<option value="">未配置环境</option>{% endfor %}
       </select>
     </div>
+    <div class="field">
+      <label>归属需求（可选）</label>
+      <select name="requirement_slug">
+        <option value="">未归属需求</option>
+        {% for req in requirements %}<option value="{{ req.slug }}">{{ req.title }} · {{ req.slug }}</option>{% endfor %}
+      </select>
+      <p class="hint">套件 = 一个业务场景，一个需求可有多个场景套件；归属后套件出现在追溯矩阵对应需求行，需求升版时列入影响清单。</p>
+    </div>
     <div class="field field-wide">
       <label>描述</label>
       <input type="text" name="description" maxlength="300" placeholder="套件用途（可选）">
@@ -46,16 +54,25 @@
   <div class="panel-head">
     <h2>套件列表</h2>
     <span class="muted">共 {{ suites | length }} 个</span>
+    <form method="get" action="/suites" class="inline-form">
+      <label class="inline-label">按需求过滤
+        <select name="requirement_slug" onchange="this.form.submit()">
+          <option value="">全部套件</option>
+          {% for req in requirements %}<option value="{{ req.slug }}" {% if req.slug == requirement_filter %}selected{% endif %}>{{ req.title }} · {{ req.slug }}</option>{% endfor %}
+        </select>
+      </label>
+    </form>
   </div>
   {% if not suites %}
     <div class="empty-state slim">暂无套件，先在上方新建，或在“用例语义树”勾选用例后点“存为套件”。</div>
   {% else %}
     <table class="table compact">
-      <thead><tr><th>套件</th><th>环境</th><th>步骤</th><th>更新时间</th><th>操作</th></tr></thead>
+      <thead><tr><th>套件</th><th>归属需求</th><th>环境</th><th>步骤</th><th>更新时间</th><th>操作</th></tr></thead>
       <tbody>
       {% for suite in suites %}
         <tr>
           <td><a href="/suites/{{ suite.id }}">{{ suite.name }}</a>{% if suite.description %}<div class="muted">{{ suite.description }}</div>{% endif %}</td>
+          <td>{% if suite.requirement_slug %}<a href="/requirements/{{ suite.requirement_slug }}"><code>{{ suite.requirement_slug }}</code></a>{% else %}<span class="muted">未归属</span>{% endif %}</td>
           <td><code>{{ suite.environment }}</code></td>
           <td>{{ suite.steps | length }} 步</td>
           <td>{{ suite.updated_at | localtime }}</td>

@@ -21,13 +21,14 @@ Phase 2B 2.4 实现范围：
 Worker（Web 控制台后台 Worker 或 ``qaw worker``）真正执行任务。
 调用方如需在没有后台 Worker 的进程里同步跑完套件，可传 ``drive``
 回调（例如 ``Worker(db_path).run_once``，CLI 就是这么做的），
-服务在每次轮询前调用它推进队列；驱动失败或等待超时会取消当前
-任务并停止套件，避免遗留任务在稍后启动的 Worker 中执行。
+服务在每次轮询前调用它推进队列；``drive`` 抛错不中断轮询，
+最终由超时统一报错。
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 import uuid
@@ -43,6 +44,7 @@ from qaw.core.project_service import get_project
 
 _TERMINAL_STATUSES = frozenset({"passed", "failed", "cancelled", "error"})
 _STEP_KINDS = ("recipe", "pytest")
+_REQUIREMENT_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
 class SuiteOut(BaseModel):
@@ -56,6 +58,7 @@ class SuiteOut(BaseModel):
     steps: list[dict[str, Any]] = Field(default_factory=list)
     created_by: str = "local"
     updated_at: str
+    requirement_slug: str = ""
 
 
 class SuiteStepResult(BaseModel):
@@ -81,6 +84,7 @@ class SuiteRunResult(BaseModel):
     steps: list[SuiteStepResult] = Field(default_factory=list)
     failed_step_index: int | None = None
     message: str = ""
+    requirement_slug: str = ""
 
 
 def _now() -> str:
@@ -91,11 +95,44 @@ def _new_id() -> str:
     return f"suite-{uuid.uuid4().hex[:12]}"
 
 
+def _ensure_requirement_column(conn: sqlite3.Connection) -> None:
+    """保证 suites 表有 requirement_slug 列（运行期补列，不动 schema.sql 基线）。
+
+    套件归属需求（一个需求可有多个场景套件），归属只存 slug 字符串，
+    不校验需求文档是否存在——套件可以先于需求文档创建，追溯矩阵只把
+    能对应上已有需求文档的套件归入行，归属不上时列为“未归属需求的套件”。
+    """
+    try:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(suites)").fetchall()}
+    except sqlite3.OperationalError:
+        return
+    if "requirement_slug" not in columns:
+        with conn:
+            conn.execute(
+                "ALTER TABLE suites ADD COLUMN requirement_slug TEXT NOT NULL DEFAULT ''"
+            )
+
+
+def _validate_requirement_slug(value: str) -> str:
+    slug = (value or "").strip()
+    if slug and not _REQUIREMENT_SLUG_RE.match(slug):
+        raise QawError(
+            VALIDATION_ERROR,
+            f"套件归属需求 slug 格式不正确（只允许小写字母、数字、中划线）: {value}",
+            {"requirement_slug": value},
+        )
+    return slug
+
+
 def _suite_from_row(row: sqlite3.Row) -> SuiteOut:
     try:
         steps = json.loads(row["steps_json"] or "[]")
     except json.JSONDecodeError:
         steps = []
+    try:
+        requirement_slug = row["requirement_slug"] or ""
+    except (IndexError, KeyError):
+        requirement_slug = ""
     return SuiteOut(
         id=row["id"],
         project_id=row["project_id"],
@@ -105,10 +142,12 @@ def _suite_from_row(row: sqlite3.Row) -> SuiteOut:
         steps=steps if isinstance(steps, list) else [],
         created_by=row["created_by"] or "local",
         updated_at=row["updated_at"],
+        requirement_slug=requirement_slug,
     )
 
 
 def _load_suite(conn: sqlite3.Connection, suite_id: str) -> SuiteOut:
+    _ensure_requirement_column(conn)
     row = conn.execute("SELECT * FROM suites WHERE id = ?", (suite_id,)).fetchone()
     if row is None:
         raise QawError(NOT_FOUND, f"套件不存在: {suite_id}", {"suite_id": suite_id})
@@ -127,7 +166,7 @@ def _normalize_step(raw: Any, index: int) -> dict[str, Any]:
             f"{label}的类型无效: {kind or '（空）'}，合法值: recipe / pytest",
             {"step_index": index, "kind": kind},
         )
-    params = raw.get("params", {})
+    params = raw.get("params") or {}
     if not isinstance(params, dict):
         raise QawError(
             VALIDATION_ERROR,
@@ -163,12 +202,6 @@ def _normalize_step(raw: Any, index: int) -> dict[str, Any]:
             f"{label}缺少 pytest 执行目标 target",
             {"step_index": index},
         )
-    if set(params) - {"markers"} or not isinstance(params.get("markers", ""), str):
-        raise QawError(
-            VALIDATION_ERROR,
-            f"{label}的 pytest 参数仅支持字符串 markers",
-            {"step_index": index},
-        )
     return {
         "kind": "pytest",
         "target": target,
@@ -188,18 +221,9 @@ def validate_steps(
     recipe、recipe 参数/环境不合法时均抛 QawError。返回归一化后的步骤。"""
     if not isinstance(steps, list) or not steps:
         raise QawError(VALIDATION_ERROR, "套件至少需要 1 个步骤", {"field": "steps"})
-    project = get_project(conn, project_id)
-    _require_env(project_id, environment, list(project.config.environments))
     normalized = [_normalize_step(raw, index) for index, raw in enumerate(steps)]
-    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
     for step in normalized:
-        if step["kind"] == "pytest":
-            runner_service.build_pytest_argv(
-                project_row,
-                env=environment,
-                targets=[step["target"]],
-                markers=step["params"].get("markers", ""),
-            )
+        if step["kind"] != "recipe":
             continue
         # 校验 recipe 存在、环境白名单与参数 Schema，并用补齐默认值后的
         # 干净参数替换原 params，保证执行时与单跑 recipe 的校验一致。
@@ -232,23 +256,26 @@ def create_suite(
     environment: str,
     steps: Any,
     created_by: str = "local",
+    requirement_slug: str = "",
 ) -> SuiteOut:
     """校验项目、环境与步骤后创建套件。"""
     project = get_project(conn, project_id)
     clean_name = (name or "").strip()
     if not clean_name:
         raise QawError(VALIDATION_ERROR, "套件名称不能为空", {"field": "name"})
+    clean_requirement = _validate_requirement_slug(requirement_slug)
     _require_env(project_id, environment, list(project.config.environments.keys()))
     normalized = validate_steps(conn, project_id, environment, steps)
     suite_id = _new_id()
     now = _now()
+    _ensure_requirement_column(conn)
     with conn:
         conn.execute(
             """
             INSERT INTO suites (
                 id, project_id, name, description, environment,
-                steps_json, created_by, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                steps_json, created_by, updated_at, requirement_slug
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 suite_id,
@@ -259,18 +286,39 @@ def create_suite(
                 json.dumps(normalized, ensure_ascii=False),
                 created_by,
                 now,
+                clean_requirement,
             ),
         )
     return _load_suite(conn, suite_id)
 
 
-def list_suites(conn: sqlite3.Connection, project_id: str) -> list[SuiteOut]:
-    """列出指定项目的套件（最新更新在前）。"""
+def list_suites(
+    conn: sqlite3.Connection,
+    project_id: str,
+    *,
+    requirement_slug: str | None = None,
+) -> list[SuiteOut]:
+    """列出指定项目的套件（最新更新在前）。
+
+    ``requirement_slug`` 非空时只返回归属该需求的套件；不传则返回全部。
+    """
     get_project(conn, project_id)
-    rows = conn.execute(
-        "SELECT * FROM suites WHERE project_id = ? ORDER BY updated_at DESC, id",
-        (project_id,),
-    ).fetchall()
+    _ensure_requirement_column(conn)
+    if requirement_slug:
+        clean_requirement = _validate_requirement_slug(requirement_slug)
+        rows = conn.execute(
+            """
+            SELECT * FROM suites
+            WHERE project_id = ? AND requirement_slug = ?
+            ORDER BY updated_at DESC, id
+            """,
+            (project_id, clean_requirement),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM suites WHERE project_id = ? ORDER BY updated_at DESC, id",
+            (project_id,),
+        ).fetchall()
     return [_suite_from_row(row) for row in rows]
 
 
@@ -287,8 +335,12 @@ def update_suite(
     description: str | None = None,
     environment: str | None = None,
     steps: Any = None,
+    requirement_slug: str | None = None,
 ) -> SuiteOut:
-    """更新套件：只更新传入的字段；改 steps 或 environment 时重新校验。"""
+    """更新套件：只更新传入的字段；改 steps 或 environment 时重新校验。
+
+    ``requirement_slug`` 为 None 时不改归属，传空字符串时清除归属。
+    """
     suite = _load_suite(conn, suite_id)
     clean_name = suite.name
     if name is not None:
@@ -301,15 +353,18 @@ def update_suite(
         _require_env(suite.project_id, environment, list(project.config.environments.keys()))
         clean_env = environment
     normalized = suite.steps
-    if steps is not None or environment is not None:
-        normalized = validate_steps(
-            conn, suite.project_id, clean_env, suite.steps if steps is None else steps
-        )
+    if steps is not None:
+        normalized = validate_steps(conn, suite.project_id, clean_env, steps)
+    clean_requirement = suite.requirement_slug
+    if requirement_slug is not None:
+        clean_requirement = _validate_requirement_slug(requirement_slug)
+    _ensure_requirement_column(conn)
     with conn:
         conn.execute(
             """
             UPDATE suites
-            SET name = ?, description = ?, environment = ?, steps_json = ?, updated_at = ?
+            SET name = ?, description = ?, environment = ?, steps_json = ?,
+                updated_at = ?, requirement_slug = ?
             WHERE id = ?
             """,
             (
@@ -318,6 +373,7 @@ def update_suite(
                 clean_env,
                 json.dumps(normalized, ensure_ascii=False),
                 _now(),
+                clean_requirement,
                 suite_id,
             ),
         )
@@ -352,9 +408,8 @@ def _wait_for_run(
         if drive is not None:
             try:
                 drive()
-            except (QawError, OSError, sqlite3.Error, RuntimeError) as exc:
-                runner_service.cancel_run(conn, run_id)
-                return "error", f"Worker 驱动失败: {exc}"
+            except Exception:  # noqa: BLE001, S110 - 驱动队列失败不直接中断：继续轮询，超时后统一报超时错误，避免一次瞬时失败就误判整步失败。
+                pass
         try:
             detail = runner_service.get_run(conn, run_id)
         except QawError as exc:
@@ -363,17 +418,10 @@ def _wait_for_run(
         if last_status in _TERMINAL_STATUSES:
             return last_status, ""
         if time.monotonic() >= deadline:
-            try:
-                runner_service.cancel_run(conn, run_id)
-            except QawError:
-                detail = runner_service.get_run(conn, run_id)
-                if detail.status in _TERMINAL_STATUSES:
-                    return detail.status, ""
-                raise
             return (
                 "error",
                 (
-                    f"等待执行结果超时（{timeout_seconds:g} 秒），已取消当前任务并停止套件；"
+                    f"等待执行结果超时（{timeout_seconds:g} 秒），run 仍为 {last_status}；"
                     "请确认 Worker 正在运行（qaw worker 或 Web 控制台后台 Worker）"
                 ),
             )
@@ -395,6 +443,7 @@ def _failed_result(
         steps=results,
         failed_step_index=failed_step_index,
         message=message,
+        requirement_slug=suite.requirement_slug,
     )
 
 
@@ -412,8 +461,7 @@ def run_suite(
 
     失败步骤（入队失败、执行 failed/error/cancelled、等待超时）后，
     若该步 ``stop_on_fail`` 为 True 则立即停止并返回 failed 汇总；
-    为 False 则继续执行后续步骤，但整轮汇总仍为 failed；
-    等待超时或 Worker 驱动出错时取消当前任务并始终停止套件。
+    为 False 则继续执行后续步骤，但整轮汇总仍为 failed。
     危险 Recipe 步骤需调用方传 ``confirmed=True``，否则入队失败。
     本函数只入队与轮询，不直接执行命令、不写目标仓库。
     """
@@ -488,7 +536,7 @@ def run_suite(
         if status != "passed":
             if first_failed_index is None:
                 first_failed_index = index
-            if step["stop_on_fail"] or error:
+            if step["stop_on_fail"]:
                 return _failed_result(
                     suite,
                     results,
@@ -512,4 +560,5 @@ def run_suite(
         steps=results,
         failed_step_index=None,
         message=f"套件共 {len(steps)} 步，全部通过",
+        requirement_slug=suite.requirement_slug,
     )

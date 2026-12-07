@@ -43,11 +43,14 @@ def _load_steps_json(raw: str | None, steps_file: str | None) -> list[dict[str, 
 @_handle_errors
 def suite_list(
     project_id: Annotated[str, typer.Argument(help="项目 ID")],
+    requirement_slug: Annotated[str, typer.Option("--requirement-slug", help="只列出归属该需求的套件")] = "",
     json_output: JsonFlag = False,
 ) -> None:
     """列出指定项目的套件。"""
     with _db() as (_, conn):
-        suites = suite_service.list_suites(conn, project_id)
+        suites = suite_service.list_suites(
+            conn, project_id, requirement_slug=requirement_slug or None
+        )
 
     def human() -> None:
         if not suites:
@@ -57,6 +60,7 @@ def suite_list(
             typer.echo(
                 f"{suite.id}\t{suite.environment}\t{len(suite.steps)} 步\t"
                 f"{suite.name}\t{suite.updated_at}"
+                f"\t归属需求: {suite.requirement_slug or '未归属'}"
             )
 
     _emit(suites, json_output, human)
@@ -71,10 +75,11 @@ def suite_create(
     steps: Annotated[str | None, typer.Option("--steps", help="步骤 JSON 数组字符串")] = None,
     steps_file: Annotated[str | None, typer.Option("--steps-file", help="步骤 JSON 文件路径")] = None,
     description: Annotated[str, typer.Option("--description", "-d", help="套件描述")] = "",
+    requirement_slug: Annotated[str, typer.Option("--requirement-slug", help="归属需求 slug（一个需求可有多个场景套件）")] = "",
     operator: Annotated[str, typer.Option("--operator", help="创建人")] = "local",
     json_output: JsonFlag = False,
 ) -> None:
-    """创建套件（校验步骤目标、参数、环境及适配器限制）。"""
+    """创建套件（步骤经服务校验：recipe 须存在、target 非空）。"""
     payload = _load_steps_json(steps, steps_file)
     with _db() as (_, conn):
         suite = suite_service.create_suite(
@@ -85,6 +90,7 @@ def suite_create(
             environment=environment,
             steps=payload,
             created_by=operator,
+            requirement_slug=requirement_slug,
         )
 
     def human() -> None:
@@ -105,6 +111,7 @@ def suite_show(
 
     def human() -> None:
         typer.echo(f"套件 {suite.id}: {suite.name}（环境 {suite.environment}）")
+        typer.echo(f"归属需求: {suite.requirement_slug or '未归属'}")
         if suite.description:
             typer.echo(f"描述: {suite.description}")
         for index, step in enumerate(suite.steps, start=1):

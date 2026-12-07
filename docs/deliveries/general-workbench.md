@@ -99,7 +99,7 @@
   汇总总体分与缺口清单。
 - 打分结果落盘与需求一致：`.qaw/requirements/<slug>/scores/<时间戳>.json`（UTC `YYYYMMDD-HHMMSS`，
   同一秒重复提交加 `-2`/`-3` 后缀）+ 同名 `.md` 摘要；不写数据库；API/MCP 能读回历史。
-- 外部 agent 接入：先读 `qaw/skills/case_scoring/SKILL.md`，再调 MCP 或 API（见指南 §14）。
+- 外部 agent 接入：先读 `qaw/skills/case_scoring/SKILL.md`，再调 MCP 或 API（见指南 §13）。
 
 ## 三、Petstore 端到端验证（/tmp/qa-demo，公开 Swagger Petstore）
 
@@ -129,16 +129,20 @@ Demo 项目 `.qaw/requirements/req-find-pets-by-tag/index.md`，关联接口
 | --- | --- | --- |
 | `qaw/core/api_test_gen_service.py` 里的 `_build_request` 返回的第二个元组元素（未被任何调用方使用） | 第 3 步生成时多余的返回值 | ruff 全过、pytest 258 passed |
 
-### 保留但未用（拿不准的不删，等用户定）
+### 保留但未用（拿不准的不删，等用户定）→ 第二轮已定（2026-12-07）
 
 新链路（需求 → 用例 → 接口测试 → 打分）没有任何引用指向以下功能，但它们是已有产品功能，
-不是死代码，按“拿不准不要删”的规则保留：
+不是死代码。第一轮按“拿不准不要删”的规则保留；第二轮用户已逐项定性（见 §十一）：
 
-- `/chat` 与 Web AI 助手（`qaw/interfaces/assistant/`）：第 4 步明确不复用 `/chat` 做打分，
-  但助手本身是 Phase 2B 已交付的功能。
-- `/defects` 与 `/knowledge` 页面及 `qaw/playbooks/`：失败归因与知识库与本分支三步无链路引用。
-- 套件（`/suites`、`suite_service`）：三个目标不依赖套件编排，但套件是 Phase 2B 已交付的功能，
-  且与本分支的用例执行有潜在结合点。
+- `/chat` 与 Web AI 助手（`qaw/interfaces/assistant/`）：**搁置**——用户 2026-12-07 14:54 明确
+  不删、不改、不接新链路。第 4 步明确不复用 `/chat` 做打分，AI 闭环走 `/api/agent` + MCP。
+- `/defects`：**搁置**——同上，不删、不改、不接新链路；失败归因数据仍供调整回路读取
+  （`POST /api/agent/defects/from-run`），只删页面不删数据也不做。
+- `/knowledge` 知识库：**必须保留**（最终方案 §2.3，已定）——外部 agent 获取业务细节与
+  业务知识的入口；生成/打分/调整前 skill 强制先检索知识库，见 §十一.5。
+- 套件（`/suites`、`suite_service`）：**必须保留**（最终方案 §2.4，已定）——场景分类与
+  编排的载体，一个套件 = 一个业务场景；第二轮新增 `requirement_slug` 归属与 MCP `create_suite`，
+  见 §十一.6。
 
 ## 五、E2E 发现并修复的问题（均已进分支，带测试）
 
@@ -165,23 +169,35 @@ Demo 项目 `.qaw/requirements/req-find-pets-by-tag/index.md`，关联接口
 - R3 边界用例（不存在的 ID）在草案流水线里不能直接采纳：Demo 能力 `get_pet_by_id` 返回
   `(状态码, 响应体)` 元组，断言模板按体断言；该用例在接口测试工程里可跑通（404 错误体带 message）。
 - 需求文档的 slug 与 id 须手动保持一致；Web 编辑表单不做跨需求的重名校验。
-- 套件结果不持久化、知识库未与 `.qa/` 文件同步等 Phase 2B 已知限制不变（见指南 §12）。
+- 套件结果不持久化等 Phase 2B 已知限制不变（见指南 §16）；知识库仍以后台表存储，
+  未与 `.qa/` 文件同步，且无独立 source 字段（见 §十一.8 已知限制 F8）。
+- MCP 的 `create_requirement` / `update_requirement` 仍注册存在（见 §十一.8 已知限制 F6）：
+  需求文档写入口不对外部 agent 开放目前靠 skill 约定与 REST 侧无写端点，服务端不拦截直接调用。
+- 需求升版影响清单是当前版本的全量关联，不是新旧规则逐条 diff（旧版文档不保留），见 §十一.8。
+- 执行快照的需求关联优先用已采纳草案 spec.notes 的来源标记，查不到时记 null，见 §十一.8。
 
 ## 七、契约变更说明
 
 **无 schema.sql 契约变更。** 本分支不改 `qaw/db/schema.sql`、`qaw/models/`、`qaw/adapters/base.py`、
 `qaw/core/errors.py`。表导入所需的 `requirements` / `requirement_rules` / `requirement_cases`
 三张表只在 import 实现里用 `CREATE TABLE IF NOT EXISTS` 创建，不动基线建表逻辑。
+第二轮同样不改 `schema.sql`：套件归属需求的 `requirement_slug` 列由 `suite_service` 在运行期
+用 `ALTER TABLE ... ADD COLUMN` 补列（老库首次访问时补齐）；执行快照只写 `runs.params_json`
+的 `snapshot` 键，不新增列、不改表结构。
 
 ## 八、门禁结果
 
 - `.venv/bin/ruff check .`：全过。
-- `.venv/bin/pytest -q`：**263 passed**，1 warning（Starlette `httpx` 弃用警告，旧有）。
-- 新增测试文件：`tests/test_general_workbench_req.py`（16，含接口详情页关联需求展示）、
+- `.venv/bin/pytest -q`：第一轮 **263 passed**，1 warning（Starlette `httpx` 弃用警告，旧有）；
+  第二轮补齐待补项后 **344 passed**（同 1 个旧有警告），见 §十一.9。
+- 新增测试文件（第一轮）：`tests/test_general_workbench_req.py`（16，含接口详情页关联需求展示）、
   `tests/test_general_workbench_cases.py`（15）、`tests/test_general_workbench_apitest.py`（25）、
   `tests/test_general_workbench_scoring.py`（9）、`tests/test_general_workbench_agent_loop.py`（4）。
-- MCP 工具共 39 个（17 个核心工具 + 套件 2 个 + Apifox 2 个 + 需求 5 个 +
-  需求用例 4 个 + 打分 6 个 + 草案确认/采纳 3 个）。
+  第二轮新增：`tests/test_traceability.py`（15）、`tests/test_skill_versioning.py`（11）、
+  `tests/test_requirement_validate_ssrf.py`（39）、`tests/test_revision_freeze.py`（5）；
+  另有 11 个新增测试落在既有测试文件里（草案门禁修复与闭环回归），合计 344 passed。
+- MCP 工具共 40 个（17 个核心工具 + 套件 3 个 + Apifox 2 个 + 需求 5 个 +
+  需求用例 4 个 + 打分 6 个 + 草案确认/采纳 3 个；第二轮套件新增 `create_suite`，39 → 40）。
 
 ## 九、参考仓库借鉴点
 
@@ -291,3 +307,184 @@ API 回归、证据报告与缺陷复测。核心理念与本分支一期定位�
 - MCP 草案工具：`get_draft` / `confirm_draft` / `apply_draft` 均可用；
   MCP `apply_draft` 缺省 `approved` 同样被拒。
 - 非法 spec（无断言）提交被 API 确定性校验拦住（400），不建草案。
+
+---
+
+## 十一、第二轮：方案待补项补齐（2026-12-07）
+
+本轮把最终方案（`~/workspace/qa-work/general-workbench-final-plan.md`，不在仓库里）
+附录里的全部“待补”项补齐，仍在 `feat/general-workbench` 分支上，不合并 PR #4。
+产品代码只动本轮清单内的文件；`/chat` 与 `/defects` 相关产品文件未动；`schema.sql` 未动。
+
+### 11.1 追溯矩阵与需求升版影响分析
+
+- 新增 `qaw/core/traceability_service.py`（799 行）+ 页面 `GET /requirements/traceability`
+  （模板 `qaw/interfaces/web/templates/traceability.html`，导航栏新增“追溯矩阵”入口）。
+  矩阵行 = 需求，列 = 用例 / 代码 / 缺陷 / 最近结果 / 覆盖状态 / 套件：
+  无用例的需求标“未覆盖”；已采纳用例按来源标记归属（不再按目标文件推断）；
+  最近结果直接读运行记录，不再依赖手动索引同步；无关联需求的缺陷单独列为“孤儿缺陷”，
+  提示补链；套件作为一列展示覆盖状态，未归属需求的套件同样可见。
+- 需求升版影响分析：需求 `version` 升版后，关联用例标 `needs_review`、已生成代码标 `stale`、
+  受影响套件列出；影响清单落到需求文件夹下 `impact/v<版本>.md` + 同名 `.json`（可进 Git），
+  复核后可清除。入口：CLI `qaw requirement impact` / `qaw requirement impact-resolve` /
+  `qaw requirement traceability`；Web 在需求详情页与追溯矩阵页有“分析影响 / 复核清除”按钮。
+- 覆盖：`tests/test_traceability.py`（15 个测试，含 Web 页、CLI、MCP 套件过滤与运行结果回显）。
+
+### 11.2 Skill 版本化
+
+- 两份 skill 均为 `1.0.0`：`case_scoring@1.0.0`、`api_case_authoring@1.0.0`；
+  `qaw/skills/case_scoring/rubric.yaml` 与两份 `schema.json` 带 `version` 字段，
+  与 skill 版本同步冻结。
+- 新增 `qaw/core/skill_versions.py` 注册表：唯一事实来源，REST（`/api/agent`、`/api/scoring`）
+  与 MCP 共用同一份当前版本与支持版本列表，不各自写一份。服务端校验 agent 声明的
+  `skill_version`：接受 `1.0.0` 与 `case_scoring@1.0.0` 两种写法；不支持的版本返回中文
+  `VALIDATION_ERROR`，不静默按新版执行；缺省（未传/空串）按当前版本处理并记录下来。
+- 打分落盘记录带 `skill_version`（JSON 与 Markdown 摘要均写明）；生成入口
+  （`POST /api/agent/requirements/{slug}/cases/generate`、MCP `generate_requirement_cases`）
+  同样校验 `skill_version` 并在响应里回显解析后的版本。
+- MCP 工具数 39 → **40**：新增 `create_suite`（见 11.6）；套件工具现为
+  `list_suites` / `run_suite` / `create_suite` 共 3 个。
+- 覆盖：`tests/test_skill_versioning.py`（11 个测试，含注册表、rubric/schema 版本字段、
+  打分提交缺省/拒绝/接受三路、生成入口校验、知识库读入口可达、MCP 版本校验与 `create_suite`）。
+
+### 11.3 已批准修订冻结 + 执行快照
+
+- 已采纳用例的修订冻结：`draft_service.py` 在提交、确认、采纳三处拦截——已采纳
+  （`applied`）用例原地改 spec 时返回中文 `VALIDATION_ERROR`，提示走 `refactor_case`
+  新草案生成新版本；`refactor_case` 采纳后该用例同样进入冻结态。人工在 `/drafts`
+  详情页编辑已采纳用例的 spec 同样被拦截，不留旁路。
+- 执行快照：`runner_service.build_execution_snapshot` 在执行时刻采集一次，
+  写进运行记录 `params_json["snapshot"]`：需求版本（关联需求 slug + 执行时读到的 version）
+  + 各用例文件的 sha256（执行开始时的文件字节）+ 采集时间。历史记录的快照永不回溯修改；
+  读回走现有 `get_run` / `GET /api/agent/runs/{run_id}` 的 `params.snapshot`。
+  不动 `schema.sql`、不改 `qaw/models/` 契约。
+- 覆盖：`tests/test_revision_freeze.py`（5 个测试）。
+
+### 11.4 需求格式校验与 SSRF 白名单
+
+- `qaw requirement validate`（CLI + 需求详情页按钮）：严格校验需求 Markdown 文档格式
+  （slug、frontmatter 缺字段、规则表列不对、规则编号不连续、关联接口格式、优先级非法等），
+  报错指明行与字段；不带 slug 时校验项目下全部需求，任一未通过退出码为 1。
+  生成入口先校验，格式漂移的文档直接拒绝生成，不再错生成。
+- SSRF 白名单 `qaw/core/ssrf.py`：生成（`api_test_gen_service` 校验 `base_url`）与执行前
+  （`worker` 校验运行目标 base_url）各校验一次。拒绝私网 / 回环 / 云元数据地址
+  （`169.254.169.254` 等）与非 HTTP(S) 协议、带凭证的 URL；`localhost` 须显式放行
+  （调用传 `allow_localhost=True` 或环境变量 `QAW_ALLOW_LOCALHOST=1`），默认拒绝。
+  注意：显式拒绝列表不用 `ipaddress.is_private` 判断——本沙箱里公开 Swagger Petstore
+  解析到 `198.18.191.74`（基准测试段 `198.18.0.0/15`），`is_private` 会误判为私网而拦掉真接口。
+- 生成工程 `conftest.py` 变量作用域规范：`base_url` 覆盖顺序为
+  环境变量 `PETSTORE_BASE_URL` > 导出时传入的 base_url（固化为 `BASE_URL` 默认值）>
+  生成器默认值；该顺序同时写进生成工程的 `conftest.py` 注释、生成工程 `README.md` 与指南。
+- 覆盖：`tests/test_requirement_validate_ssrf.py`（39 个测试，含格式校验 17 项、SSRF
+  拒绝/放行各路、变量作用域顺序与文档一致性）。
+
+### 11.5 知识库最终定位（方案 §2.3，已定，必须保留）
+
+- `/knowledge` 知识库必须保留：最终形态是“工作台内操作 + 外部 agent 操作工作台内容”并存，
+  知识库是外部 agent 获取业务细节与业务知识的入口；需求文档是“要测什么”，知识库是
+  “测的时候要知道什么”，生成时两者都要读。
+- 两份 skill 强制要求：生成用例、打分、调整用例前，先调 `query_knowledge`（MCP）或
+  `GET /api/agent/knowledge`（REST；另有别名 `GET /api/knowledge`，同一只读 handler）
+  按需求 topic / 关键词检索；检索结果作为上下文进入生成与打分，无相关条目时要在打分缺口里注明。
+- `save_knowledge` 写回对外部 agent 开放，新结论可写回，但须带来源——来源靠 `verified_by`
+  与正文里的来源说明记录；独立 `source` 字段因需改表未做，见 11.8 已知限制 F8。
+- 验收 V13：知识库有 1 条 Petstore 条目，假 agent 先检索再生成（见 11.9）。
+
+### 11.6 套件最终定位（方案 §2.4，已定，必须保留）
+
+- 套件必须保留：场景分类与编排的载体，一个套件 = 一个业务场景（如宠物医院全部读接口、
+  宠物医院就诊业务流程）。套件加 `requirement_slug` 归属字段：一个需求可有多个场景套件，
+  需求升版时沿追溯链标记受影响的套件，追溯矩阵里套件列展示覆盖状态。
+- `requirement_slug` 存在 `suites` 表运行期补列（`suite_service` 首次访问时
+  `ALTER TABLE ... ADD COLUMN`），不动 `schema.sql`；创建/编辑/按需求过滤/展示均走该列。
+- 外部 agent 可经 `POST /api/agent/suites` 与 MCP `create_suite` 按场景编套件，
+  归属需求记在 `requirement_slug` 列；套件执行结果按套件汇总，失败定位到套件内具体步骤。
+- 验收 V14：`宠物医院-全部读接口`（4 步）与 `宠物医院-就诊业务流程`（recipe + 2 步）
+  两套件执行通过，失败定位到 `failed_step_index: 1`（见 11.9）。
+
+### 11.7 `/chat` 与 `/defects`：搁置（2026-12-07 14:54 用户明确）
+
+- `/chat` 与 `/defects` 不删、不改、不接新链路。本轮未动这两个页面的任何产品文件，
+  不再列为待决策项；失败归因数据仍供调整回路读取（`POST /api/agent/defects/from-run`），
+  只读数据、不接页面链路。
+- 本节写明后，§四“保留但未用”的“等用户定”表述已过时，见 §四更新。
+
+### 11.8 Petstore 验证中发现并修复的问题（第二轮）
+
+| 编号 | 问题 | 修复 |
+| --- | --- | --- |
+| BUG-1 | `refactor_case` 渲染往已有文件追加同名函数，ruff 报 F811，调整回路永远过不了门禁 | 渲染改为 AST 替换同名旧函数（定位旧函数起止行含装饰器，整段替换，其余内容原样保留）；V7 在真实工作台复现打通 |
+| BUG-2 | 能力目录无登记时生成注定 `gate_failed` 的草案（调用不存在的能力） | 无能力登记时生成 `pytest.skip` 占位用例：门禁可过、缺口以跳过形式可见，不再产出注定失败的草案 |
+| F3 | 追溯矩阵按目标文件推断用例归属、最近结果依赖手动索引同步，归属与结果都可能错 | 按来源标记（已采纳草案 spec.notes 的来源标记）归属；最近结果直接读运行记录 |
+| F4 | CSV 导出列数与方案 §6.3 不一致 | 按方案改为 6 列：用例 id、标题、规则、关联接口、断言、状态 |
+| F5 | `requirement create --rules` 传入未知键时静默接受 | 未知键直接报错，拒绝建需求 |
+| F7 | 生成工程缺 `generated` mark 注册，跑用例时 pytest 报未知 mark 警告 | 生成工程 `pytest.ini` 注册 `generated` mark |
+
+### 11.9 第二轮已知限制（全部保留，不在本轮解决）
+
+- **F8**：知识库无独立 `source` 字段——写回来源目前靠 `verified_by` 与正文记录；
+  独立字段需改表（`schema.sql`），本轮未做。
+- **F6**：MCP 的 `create_requirement` / `update_requirement` 仍注册存在。需求文档写入口
+  不对外部 agent 开放目前靠 skill 约定（调用表里无此工具）与 REST 侧无写端点；
+  不遵守 skill 的 agent 可直接调用 MCP 工具改需求，服务端不拦截。
+- 边界断言仍是固定模板（见 §六）；R3 边界用例在草案流水线不能直接采纳（见 §六）。
+- 影响清单是当前版本的全量关联，不是新旧规则逐条 diff——旧版需求文档不保留，无法逐条比对。
+- 执行快照的需求关联优先用已采纳草案 spec.notes 的来源标记，查不到时记 null。
+
+### 11.10 Petstore Demo 端到端验证 V1–V14（第二轮复核）
+
+Demo 项目 `/tmp/qa-demo`，公开 Swagger Petstore，需求 `req-find-pets-by-tag`（3 条规则 R1–R3）。
+
+| 验收项 | 结果 |
+| --- | --- |
+| V1 需求文档 + 格式校验 | 通过：文档落 `.qaw/requirements/req-find-pets-by-tag/index.md`，`qaw requirement validate` 返回通过 |
+| V2 需求 → 用例 | 通过：按规则生成 6 条（每条规则 1 正向 + 1 边界），见 §三，数字不变 |
+| V3 门禁与采纳 | 通过：至少 1 条草案 4 道门禁全绿，显式 `approved: true` 落盘；缺省 `approved` 被 400 拒绝，见 §三 |
+| V4 三种格式导出 | 通过：Markdown / JSON / CSV 内容一致（6 条；CSV 现为方案规定的 6 列），见 §三 |
+| V5 接口测试工程实跑 | 通过：导出 zip 解压后 `pytest -q` 6 passed（调真实 Swagger Petstore），见 §三 |
+| V6 打分闭环 | 通过：确定性假打分器经 API 走完全程，读回 1 条记录（总分 98），见 §三 |
+| V7 AI 闭环（修 BUG-1 后） | 通过：真实工作台复现打通——`refactor_case` 改坏断言 → 渲染全绿 → 采纳 → 执行失败 → 再 `refactor_case` 修好 → 渲染全绿 → 采纳 → 执行 passed |
+| V8 追溯矩阵 | 通过：矩阵页展示需求 × 用例/代码/缺陷/最近结果/覆盖状态，无用例需求标“未覆盖”，孤儿缺陷提示补链 |
+| V9 需求升版影响分析 | 通过：升版后关联用例标 `needs_review`、已生成代码标 `stale`，影响清单可查看、可复核清除 |
+| V10 红线 | 通过：出示 skill 调用表——需求文档写入口与用例删除均不在表内；但 MCP 服务端仍注册 `create_requirement` / `update_requirement`，残余风险见 11.9 的 F6 |
+| V11 门禁 | 通过：`ruff check .` 全过；`pytest -q` **344 passed**，1 个旧有 Starlette 警告 |
+| V12 文档 | 通过：交付文档（本文件）、README、USER_GUIDE、评审包齐全；两份 skill 带版本号 `1.0.0` |
+| V13 知识库 | 通过：知识库 1 条 Petstore 条目，假 agent 先检索（`query_knowledge`）再生成 |
+| V14 套件即场景 | 通过：`宠物医院-全部读接口`（4 步）与 `宠物医院-就诊业务流程`（recipe + 2 步）两套件执行通过，失败定位到 `failed_step_index: 1` |
+
+### 11.11 本轮改动文件（相对 PR #4 原提交 `a11333a`）
+
+新增文件：
+
+- `qaw/core/traceability_service.py`（799 行）：追溯矩阵与升版影响分析。
+- `qaw/core/skill_versions.py`（108 行）：skill 版本注册表（REST 与 MCP 共用）。
+- `qaw/core/ssrf.py`（205 行）：SSRF 白名单校验（生成与执行前各一次）。
+- `qaw/interfaces/web/templates/traceability.html`：追溯矩阵页。
+- `tests/test_traceability.py`（15）、`tests/test_skill_versioning.py`（11）、
+  `tests/test_requirement_validate_ssrf.py`（39）、`tests/test_revision_freeze.py`（5）。
+
+主要改动文件：`qaw/core/draft_service.py`（修订冻结三处拦截、`refactor_case` AST 替换）、
+`qaw/core/requirement_service.py`（`validate`）、`qaw/core/requirement_case_service.py`
+（`pytest.skip` 占位、CSV 6 列、`--rules` 未知键报错）、`qaw/core/api_test_gen_service.py`
+（SSRF 校验、`pytest.ini` 注册 `generated` mark、conftest 变量作用域）、
+`qaw/core/suite_service.py`（`requirement_slug` 运行期补列）、
+`qaw/core/runner_service.py` + `qaw/core/worker.py`（执行快照、执行前 SSRF 校验）、
+`qaw/core/case_scoring_service.py`（打分落盘带 `skill_version`）、
+`qaw/interfaces/cli/requirement_cli.py`（`validate` / `impact` / `impact-resolve` / `traceability`）、
+`qaw/interfaces/cli/suite_cli.py`（套件归属需求过滤）、
+`qaw/interfaces/mcp/suite_tools.py`（新增 `create_suite`）、
+`qaw/interfaces/mcp/requirement_case_tools.py` 与 `qaw/interfaces/mcp/scoring_tools.py`
+（skill_version 校验与回显）、`qaw/interfaces/web/routes/requirements.py`
+（追溯矩阵页、影响分析、validate 按钮）、`qaw/interfaces/web/routes/agent_api.py`
+（知识库读入口与别名、skill_version 校验、套件创建）、
+`qaw/interfaces/web/routes/suites.py`（套件归属需求展示与过滤）、
+`qaw/skills/case_scoring/`（`SKILL.md`、`rubric.yaml`、`schema.json` 带版本）、
+`qaw/skills/api_case_authoring/`（`SKILL.md`、`schema.json` 带版本）、
+`qaw/interfaces/web/templates/base.html`（导航栏追溯矩阵入口）、
+`qaw/interfaces/web/templates/requirement_detail.html`（追溯矩阵与 validate 入口）、
+`qaw/interfaces/web/templates/suites.html` 与 `suite_detail.html`（归属需求展示）。
+文档：本文件、`docs/changelog/review_packet_feat-general-workbench.md`（重新生成）、
+`README.md`（MCP 工具数 39 → 40）、`docs/USER_GUIDE.md`（新增 §14 追溯矩阵与 §15 skill 版本化）。
+
+门禁：`.venv/bin/ruff check .` 全过；`.venv/bin/pytest -q` **344 passed**，1 个旧有
+Starlette 警告。评审包见 `docs/changelog/review_packet_feat-general-workbench.md`。

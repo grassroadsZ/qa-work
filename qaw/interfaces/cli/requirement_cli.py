@@ -18,7 +18,7 @@ from typing import Annotated, Any
 
 import typer
 
-from qaw.core import VALIDATION_ERROR, QawError, requirement_service
+from qaw.core import VALIDATION_ERROR, QawError, requirement_service, traceability_service
 from qaw.core.project_service import get_project
 from qaw.interfaces.cli.main import JsonFlag, _db, _emit, _handle_errors
 
@@ -189,6 +189,87 @@ def requirement_status(
     _emit(doc, json_output, human)
 
 
+@requirement_app.command("impact")
+@_handle_errors
+def requirement_impact(
+    project_id: Annotated[str, typer.Argument(help="项目 ID")],
+    slug: Annotated[str, typer.Argument(help="需求 slug")],
+    from_version: Annotated[int | None, typer.Option("--from-version", help="起始版本（须小于当前版本），不传则按当前版本全量关联列出")] = None,
+    json_output: JsonFlag = False,
+) -> None:
+    """需求升版影响分析：关联用例标 needs_review、已生成代码标 stale，
+    影响清单落到需求文件夹下 impact/v<版本>.md（可进 Git）。"""
+    with _db() as (_, conn):
+        report = traceability_service.analyze_impact(
+            conn,
+            project_id,
+            _project_root(conn, project_id),
+            slug,
+            from_version=from_version,
+        )
+
+    def human() -> None:
+        typer.echo(
+            f"影响分析完成：{report.slug} v{report.version}，"
+            f"{report.case_count} 条用例标 needs_review，"
+            f"{len(report.stale_files)} 个已生成代码文件标 stale，"
+            f"{len(report.suite_ids)} 个套件受影响，关联缺陷 {report.defect_count} 个。"
+        )
+        typer.echo(f"影响清单: {report.md_path}")
+
+    _emit(report, json_output, human)
+
+
+@requirement_app.command("impact-resolve")
+@_handle_errors
+def requirement_impact_resolve(
+    project_id: Annotated[str, typer.Argument(help="项目 ID")],
+    slug: Annotated[str, typer.Argument(help="需求 slug")],
+    version: Annotated[int | None, typer.Option("--version", help="清单版本（如 2），不传则清最新一份")] = None,
+    json_output: JsonFlag = False,
+) -> None:
+    """复核通过，清掉 needs_review 标记（清单 JSON 置为 resolved）。"""
+    with _db() as (_, conn):
+        record = traceability_service.resolve_impact(
+            _project_root(conn, project_id), slug, version
+        )
+
+    def human() -> None:
+        typer.echo(f"需求 {slug} v{record['version']} 的影响清单已复核通过，needs_review 标记已清除。")
+
+    _emit(record, json_output, human)
+
+
+@requirement_app.command("traceability")
+@_handle_errors
+def requirement_traceability(
+    project_id: Annotated[str, typer.Argument(help="项目 ID")],
+    json_output: JsonFlag = False,
+) -> None:
+    """追溯矩阵：每行一个需求，列出用例数 / 已生成代码数 / 缺陷数 /
+    最近执行结果 / 覆盖状态 / 套件；孤儿缺陷另列。"""
+    with _db() as (_, conn):
+        matrix = traceability_service.build_matrix(
+            conn, project_id, _project_root(conn, project_id)
+        )
+
+    def human() -> None:
+        if not matrix.rows:
+            typer.echo("暂无需求文档。")
+            return
+        for row in matrix.rows:
+            typer.echo(
+                f"{row.slug}\tv{row.version}\t{row.coverage_status}\t"
+                f"用例 {row.case_count}\t代码 {row.adopted_code_count}\t"
+                f"缺陷 {row.defect_count}\t最近结果 {row.latest_result_label}\t"
+                f"套件 {len(row.suites)} 个"
+            )
+        for defect in matrix.orphan_defects:
+            typer.echo(f"孤儿缺陷: {defect.id}\t{defect.title}\t{defect.hint}")
+
+    _emit(matrix, json_output, human)
+
+
 @requirement_app.command("import")
 @_handle_errors
 def requirement_import(
@@ -207,3 +288,55 @@ def requirement_import(
         )
 
     _emit(counts, json_output, human)
+
+
+@requirement_app.command("validate")
+@_handle_errors
+def requirement_validate(
+    project_id: Annotated[str, typer.Argument(help="项目 ID")],
+    slug: Annotated[str | None, typer.Argument(help="需求 slug，不传时校验全部需求")] = None,
+    json_output: JsonFlag = False,
+) -> None:
+    """严格校验需求 Markdown 文档格式（slug、frontmatter、规则表）。
+
+    不带 slug 时校验项目下全部需求；任一文档未通过时退出码为 1。
+    """
+    with _db() as (_, conn):
+        root = _project_root(conn, project_id)
+        results = (
+            [requirement_service.validate_requirement(root, slug)]
+            if slug
+            else requirement_service.validate_requirements(root)
+        )
+
+    def human() -> None:
+        if not results:
+            typer.echo("暂无需求文档。")
+            return
+        for result in results:
+            if result.passed:
+                typer.echo(f"✓ {result.slug}：校验通过")
+            else:
+                typer.echo(f"✗ {result.slug}：校验未通过（{len(result.issues)} 个问题）")
+                for issue in result.issues:
+                    location = f"第 {issue.line} 行 " if issue.line else ""
+                    typer.echo(f"  {location}[{issue.field}] {issue.message}")
+
+    failed = [result.slug for result in results if not result.passed]
+    if failed:
+        if json_output:
+            raise QawError(
+                VALIDATION_ERROR,
+                f"需求文档格式校验未通过: {', '.join(failed)}，请按问题修复后再生成",
+                {
+                    "failed": failed,
+                    "results": [result.model_dump(mode="json") for result in results],
+                },
+            )
+        human()
+        raise QawError(
+            VALIDATION_ERROR,
+            f"需求文档格式校验未通过: {', '.join(failed)}，请按上述问题修复后再生成",
+            {"failed": failed},
+        )
+    _emit(results, json_output, human)

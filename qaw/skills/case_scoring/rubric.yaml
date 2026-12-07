@@ -1,10 +1,17 @@
 # 用例打分 rubric（机器可读，唯一口径）。
 #
+# 版本：case_scoring@1.0.0（适用平台版本 0.1.0）。
+# 修订记录：
+# - 1.0.0（2026-12-07）：首个版本化版本；version 字段随 skill 版本一起冻结，
+#   API（GET /api/scoring/rubric）返回时一并返回版本；打分结果 JSON 的
+#   skill_version / rubric_version 字段沿用此版本。
+#
 # 一期工作台自身不提供 AI 打分：本文件只定义“怎么打分”，打分由外部 agent
 # 执行，打分结果经 API / MCP 提交后落盘为需求文件夹下的 scores/ 文档。
 # 服务层 `qaw/core/case_scoring_service.py:get_scoring_rubric()` 直接读本文件，
 # 不另写一份口径；改分值或扣分示例只改这里。
-version: 1
+version: "1.0.0"
+skill: case_scoring@1.0.0
 total_max: 100
 dimensions:
   - id: rule_coverage

@@ -700,7 +700,13 @@ def _render_test_file(
 
 
 def _render_conftest(base_url: str) -> str:
-    return f'''"""接口自动化测试工程配置：base_url 可配，httpx client fixture。"""
+    return f'''"""接口自动化测试工程配置：base_url 可配，httpx client fixture。
+
+变量作用域与覆盖顺序（高 → 低）：
+  1. 环境变量 {ENV_BASE_URL_VAR}（运行测试时传入，优先级最高）；
+  2. 导出时传入的 base_url（已固化为下面 BASE_URL 的默认值）；
+  3. 生成器默认值 {DEFAULT_BASE_URL}（导出时未传 base_url 时用）。
+"""
 
 from __future__ import annotations
 
@@ -722,12 +728,14 @@ for _key in ("NO_PROXY", "no_proxy"):
         ]
         os.environ[_key] = ",".join(_kept)
 
+# base_url 覆盖顺序：环境变量 {ENV_BASE_URL_VAR} > 导出时传入的 base_url（默认值）
+# > 生成器默认值 {DEFAULT_BASE_URL}。
 BASE_URL = os.environ.get({ENV_BASE_URL_VAR!r}, {_py_literal(base_url)})
 
 
 @pytest.fixture(scope="session")
 def base_url() -> str:
-    """接口服务根地址：可用 {ENV_BASE_URL_VAR} 环境变量覆盖。"""
+    """接口服务根地址：覆盖顺序为环境变量 {ENV_BASE_URL_VAR} > 导出时传入 > 默认值。"""
     return BASE_URL
 
 
@@ -744,7 +752,12 @@ def _render_requirements() -> str:
 
 
 def _render_pytest_ini() -> str:
-    return "[pytest]\ntestpaths = tests\n"
+    return (
+        "[pytest]\n"
+        "testpaths = tests\n"
+        "markers =\n"
+        "    generated: 工作台确定性生成的用例\n"
+    )
 
 
 def _render_readme(base_url: str, endpoints: list[_EndpointInfo], case_count: int) -> str:
@@ -781,6 +794,23 @@ def _render_readme(base_url: str, endpoints: list[_EndpointInfo], case_count: in
             "```",
             "",
             "或直接改 `conftest.py` 里的 `BASE_URL` 默认值。",
+            "",
+            "## 变量作用域与覆盖顺序",
+            "",
+            "`base_url`（接口服务根地址）的取值按以下顺序覆盖，高优先级胜出：",
+            "",
+            f"1. 环境变量 `{ENV_BASE_URL_VAR}`（运行 `pytest` 时传入，优先级最高）；",
+            "2. 导出时传入的 `base_url`（已固化为 `conftest.py` 里 `BASE_URL` 的默认值）；",
+            f"3. 生成器默认值 `{DEFAULT_BASE_URL}`（导出时未传 `base_url` 时用）。",
+            "",
+            "示例：导出时传入 `https://staging.example.com`，运行时刻这样覆盖：",
+            "",
+            "```bash",
+            f"export {ENV_BASE_URL_VAR}=https://dev.example.com",
+            "pytest -q   # 实际请求 https://dev.example.com",
+            "```",
+            "",
+            "不设环境变量时，实际请求导出时传入的地址；导出时也未传，则请求默认值。",
             "",
             "## 注意事项",
             "",
@@ -825,13 +855,13 @@ def generate_api_test_project(
     if not specs:
         raise QawError(VALIDATION_ERROR, "没有可生成的用例 spec，请先传入至少一条用例")
     base_url = (base_url or "").strip()
-    if not base_url.startswith(("http://", "https://")):
-        raise QawError(
-            VALIDATION_ERROR,
-            f"base_url 无效: {base_url}，须以 http:// 或 https:// 开头",
-            {"base_url": base_url},
-        )
-    base_url = base_url.rstrip("/")
+    if not base_url:
+        raise QawError(VALIDATION_ERROR, "base_url 不能为空", {"base_url": base_url})
+    # SSRF 白名单：生成用例的请求目标只允许公网 http/https，拒绝私网/
+    # 回环/云元数据地址；本地调试放行 localhost 须显式设置 QAW_ALLOW_LOCALHOST=1。
+    from qaw.core.ssrf import check_request_url
+
+    base_url = check_request_url(base_url).rstrip("/")
 
     grouped: dict[tuple[str, str], list[tuple[CaseDraftSpec, _EndpointInfo]]] = {}
     endpoints: list[_EndpointInfo] = []
@@ -961,6 +991,11 @@ def specs_from_requirement(
     slug = (slug or "").strip()
     if not slug:
         raise QawError(VALIDATION_ERROR, "需求 slug 不能为空")
+    # 生成入口先严格校验需求文档格式：手写文档格式漂移时直接拒绝，
+    # 避免生成一半才报错。
+    from qaw.core.requirement_service import validate_requirement_or_raise
+
+    validate_requirement_or_raise(project_root, slug)
     try:
         from qaw.core.requirement_case_service import generate_cases
     except ImportError as exc:

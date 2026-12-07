@@ -242,6 +242,9 @@ def test_generate_single_case_files_complete() -> None:
     assert "pytest" in files["requirements.txt"]
     assert "httpx" in files["requirements.txt"]
     assert "testpaths = tests" in files["pytest.ini"]
+    # F7：注册 generated mark，解压后跑 pytest 不再报 PytestUnknownMarkWarning。
+    assert "generated" in files["pytest.ini"]
+    assert "markers" in files["pytest.ini"]
     assert "pip install -r requirements.txt" in files["README.md"]
     assert "pytest -q" in files["README.md"]
 

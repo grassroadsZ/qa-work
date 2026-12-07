@@ -137,6 +137,31 @@ def test_create_writes_markdown_and_round_trips(tmp_path: Path) -> None:
     assert index_path.read_text(encoding="utf-8") == text
 
 
+def test_create_rejects_unknown_rule_keys_with_chinese_error(tmp_path: Path) -> None:
+    """F5 回归：--rules 里的未知键（endpoint/hint）直接报错，不静默丢弃。
+
+    正确键是 linked_endpoints（列表）/ case_hint，报错须列出正确键名。
+    """
+    bad_rules = [
+        {
+            "condition": "传入有效标签",
+            "expected": "返回 200 与宠物列表",
+            "endpoint": "GET /pet/findByTags",
+            "hint": "标签存在时返回多条",
+        }
+    ]
+    with pytest.raises(QawError) as excinfo:
+        create_requirement(tmp_path, "未知键需求", rules=bad_rules)
+    assert excinfo.value.code == VALIDATION_ERROR
+    assert "不支持的字段" in excinfo.value.message
+    assert "endpoint" in excinfo.value.message
+    assert "hint" in excinfo.value.message
+    assert "linked_endpoints" in excinfo.value.message
+    assert "case_hint" in excinfo.value.message
+    # 未落盘：报错后需求目录不应创建。
+    assert not list(tmp_path.glob(".qaw/requirements/*"))
+
+
 def test_create_slug_from_chinese_title_and_duplicates(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     doc = create_requirement(repo, "宠物查询")

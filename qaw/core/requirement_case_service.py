@@ -751,6 +751,7 @@ def _build_case(
             notes_lines.append("目标文件尚未引入该能力，需人工确认调用方式")
     elif is_placeholder:
         notes_lines.append("需人工确认调用方式（占位调用，未在能力目录中登记）")
+        notes_lines.append(f"缺失能力：{capability}")
     notes = "\n".join(notes_lines)
 
     spec: dict[str, Any] = {
@@ -770,6 +771,25 @@ def _build_case(
         },
         "assertions": [{"expr": assertion[0], "message": assertion[1]}],
     }
+    if is_placeholder:
+        # 无能力登记时不产生不可运行的占位调用：旧实现把派生的点分式调用
+        # 原样写进用例体，渲染后文件里无对应 import，ruff 报 F821，草案
+        # 永远过不了门禁。改生成 pytest.skip 调用：门禁可过，缺口以跳过
+        # 原因 + notes 里的“缺失能力”可见，执行结果为 skipped 而非失败。
+        # 跳过原因写在调用里而不用 @pytest.mark.skip 修饰符：CaseDraftSpec
+        # 没有 skip 原因字段，且 marker 会原样进导出的自动化测试工程，
+        # 那里的调用是真实 HTTP 调用，不应被跳过。
+        spec["action_call"] = {
+            "assign_to": "data",
+            "capability": "pytest.skip",
+            "args": {"reason": f"需人工确认调用方式：{capability}（未在能力目录中登记）"},
+            "expect_mode": "ok",
+        }
+        spec["notes"] = (
+            notes
+            + f"\n未生成可运行调用：缺失能力 {capability}，用例执行时跳过（pytest.skip），"
+            "待人工确认调用方式后改写"
+        )
     # 生成期安全网：任何非法 spec（非法 expr、非法函数名等）都不落地，
     # 直接报错而不是生成一条过不了校验的用例。
     draft_service._validate_spec("pytest_case", spec)
@@ -799,8 +819,16 @@ def generate_cases(
     “为空/不存在/非法/超过/小于/等于/枚举值”等，或关联接口含查询参数）
     额外生成 1 条边界用例。同一文档每次生成同一批用例（id 与 spec 稳定）。
     ``conn`` / ``project_id`` 传入时优先匹配能力目录已登记的能力，
-    否则用关联接口派生占位调用并在 notes 注明需人工确认。
+    否则不产生不可运行的占位调用：该用例的 action 为
+    ``pytest.skip(reason="需人工确认调用方式：<缺失能力>")``，门禁可过，
+    缺口以跳过原因与 notes 里的“缺失能力”可见。
+
+    生成入口先严格校验需求文档格式（与 ``specs_from_requirement``
+    的接口测试工程导出路径同一调用）：格式漂移时直接拒绝并返回中文
+    错误，不生成一半才报错。
     """
+    service = _load_requirement_service()
+    service.validate_requirement_or_raise(project_root, slug)
     doc = load_requirement(project_root, slug)
     rules = list(getattr(doc, "rules", None) or [])
     cases: list[RequirementCase] = []
@@ -1003,26 +1031,25 @@ def _render_markdown(
 
 
 def _render_csv(cases: list[RequirementCase]) -> str:
+    """CSV 导出：方案 §6.3 的 6 列（用例 id、标题、规则、关联接口、断言、状态）。
+
+    “状态”取用例类型：正向 / 边界。
+    """
     buffer = StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(["用例标题", "规则", "前置条件", "调用", "断言", "关联接口"])
+    writer.writerow(["用例 id", "标题", "规则", "关联接口", "断言", "状态"])
     for case in cases:
-        action = case.spec.get("action_call", {})
-        args = action.get("args") or {}
-        call_text = action.get("capability", "")
-        if args:
-            call_text += "(" + ", ".join(f"{key}={args[key]!r}" for key in sorted(args)) + ")"
         assertions = "; ".join(
             f"{item.get('expr', '')}（{item.get('message', '')}）" for item in case.spec.get("assertions", [])
         )
         writer.writerow(
             [
+                case.id,
                 case.title,
                 f"{case.rule_no}",
-                case.preconditions,
-                call_text,
-                assertions,
                 "; ".join(case.linked_endpoints),
+                assertions,
+                "正向" if case.kind == "positive" else "边界",
             ]
         )
     return buffer.getvalue()

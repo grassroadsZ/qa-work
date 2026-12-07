@@ -10,12 +10,18 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from pathlib import Path
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from starlette.concurrency import run_in_threadpool
 
-from qaw.core import VALIDATION_ERROR, QawError, project_service, runner_service, suite_service
+from qaw.core import (
+    VALIDATION_ERROR,
+    QawError,
+    requirement_service,
+    runner_service,
+    suite_service,
+)
 from qaw.interfaces.web.common import (
     DbConn,
     current_operator,
@@ -49,8 +55,19 @@ def _parse_steps_json(raw: str) -> list:
 @router.get("", response_class=HTMLResponse)
 def suites_page(request: Request, conn: DbConn) -> HTMLResponse:
     project = resolve_project(conn, request)
-    suites = suite_service.list_suites(conn, project.id) if project else []
+    requirement_slug = (request.query_params.get("requirement_slug") or "").strip()
+    suites = (
+        suite_service.list_suites(conn, project.id, requirement_slug=requirement_slug or None)
+        if project
+        else []
+    )
     envs = list(project.config.environments.keys()) if project else []
+    requirements = []
+    if project:
+        try:
+            requirements = requirement_service.list_requirements(Path(project.root_path))
+        except QawError:
+            requirements = []
     return render_page(
         request,
         conn,
@@ -58,6 +75,8 @@ def suites_page(request: Request, conn: DbConn) -> HTMLResponse:
         current_project=project,
         suites=suites,
         envs=envs,
+        requirements=requirements,
+        requirement_filter=requirement_slug,
     )
 
 
@@ -73,6 +92,7 @@ async def create_suite_route(request: Request, conn: DbConn) -> RedirectResponse
         environment=str(form.get("environment") or "").strip(),
         steps=_parse_steps_json(str(form.get("steps_json") or "")),
         created_by=current_operator(request),
+        requirement_slug=str(form.get("requirement_slug") or "").strip(),
     )
     return RedirectResponse(f"/suites/{suite.id}", status_code=303)
 
@@ -97,6 +117,7 @@ async def create_suite_from_cases(request: Request, conn: DbConn) -> RedirectRes
         environment=environment,
         steps=steps,
         created_by=current_operator(request),
+        requirement_slug=str(form.get("requirement_slug") or "").strip(),
     )
     return RedirectResponse(f"/suites/{suite.id}", status_code=303)
 
@@ -109,8 +130,8 @@ def suite_detail_page(
     run_ids: str = "",
 ) -> HTMLResponse:
     suite = suite_service.get_suite(conn, suite_id)
-    project = project_service.get_project(conn, suite.project_id)
-    envs = list(project.config.environments.keys())
+    project = resolve_project(conn, request)
+    envs = list(project.config.environments.keys()) if project else []
     run_results = []
     for run_id in [part.strip() for part in run_ids.split(",") if part.strip()]:
         try:
@@ -143,6 +164,11 @@ async def edit_suite_route(
         description=str(form.get("description") or ""),
         environment=str(form.get("environment") or "").strip(),
         steps=_parse_steps_json(str(form.get("steps_json") or "")),
+        requirement_slug=(
+            str(form.get("requirement_slug") or "").strip()
+            if "requirement_slug" in form
+            else None
+        ),
     )
     return RedirectResponse(f"/suites/{suite_id}", status_code=303)
 
@@ -157,8 +183,7 @@ async def run_suite_route(
     confirmed = str(form.get("confirmed", "")).lower() in {"1", "true", "on"}
     # 同步按序执行：每步等上一步到终态再入队下一步，由 Web 后台 Worker
     # 执行任务；执行完重定向到详情页并带回各步 run_id 展示结果。
-    result = await run_in_threadpool(
-        suite_service.run_suite,
+    result = suite_service.run_suite(
         conn,
         suite_id,
         operator=current_operator(request),

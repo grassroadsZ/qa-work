@@ -120,6 +120,58 @@ def test_render_is_deterministic(project_env) -> None:
     assert rendered_once.diff_text == rendered_twice.diff_text
 
 
+def test_refactor_case_replaces_old_function_instead_of_appending(project_env) -> None:
+    """BUG-1 回归：refactor_case 渲染必须替换同名旧函数，不能追加重复定义。
+
+    旧实现把 refactor_case 当 pytest_case 追加，渲染后同一函数定义两次，
+    ruff 报 F811，调整回路永远过不了门禁。替换后文件里同名函数只能出现
+    一次，旧断言消失、其余函数原样保留。
+    """
+    conn, project_id, root = project_env
+    target = root / "tests" / "api" / "test_draft_pipeline.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        '"""已有用例文件。"""\n\nimport pytest\n\n\n'
+        "@pytest.mark.rest\n"
+        "def test_tmp_path_exists(tmp_path) -> None:\n"
+        '    """临时目录应存在。"""\n'
+        "    data = tmp_path.exists()\n"
+        "    assert data is True, '旧断言'\n"
+        "\n\n"
+        "def test_other_kept() -> None:\n"
+        "    assert True\n",
+        encoding="utf-8",
+    )
+    spec = _good_spec("tests/api/test_draft_pipeline.py")
+    draft = draft_service.submit_draft(conn, project_id, draft_type="refactor_case", spec=spec)
+    draft = draft_service.confirm_draft(conn, draft.id)
+    rendered = draft_service.render_and_check_draft(conn, draft.id)
+    content = rendered.rendered_files["tests/api/test_draft_pipeline.py"]
+    assert content.count("def test_tmp_path_exists") == 1
+    assert "旧断言" not in content
+    assert "data = tmp_path.exists()" in content
+    assert "def test_other_kept" in content
+    assert "assert True" in content
+
+
+def test_refactor_case_missing_function_reports_chinese_error(project_env) -> None:
+    """BUG-1：目标文件里找不到同名旧函数时报中文错误，不追加重复定义。"""
+    conn, project_id, root = project_env
+    target = root / "tests" / "api" / "test_draft_pipeline.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        '"""已有用例文件。"""\n\n\ndef test_other() -> None:\n    assert True\n',
+        encoding="utf-8",
+    )
+    spec = _good_spec("tests/api/test_draft_pipeline.py")
+    draft = draft_service.submit_draft(conn, project_id, draft_type="refactor_case", spec=spec)
+    draft = draft_service.confirm_draft(conn, draft.id)
+    with pytest.raises(QawError) as excinfo:
+        draft_service.render_and_check_draft(conn, draft.id)
+    assert excinfo.value.code == "VALIDATION_ERROR"
+    assert "找不到用例函数 test_tmp_path_exists" in excinfo.value.message
+
+
 def test_render_appends_pytest_import_when_missing() -> None:
     spec = _good_spec()
     existing = '"""已有用例文件。"""\n\nimport json\n\n\nimport pytest\n'

@@ -89,7 +89,7 @@ def get_item(item_id: int) -> dict:
 
 TEST_FILE = '''"""Demo 商品用例。"""
 
-from services.demo_api import get_item, list_items
+from services.demo_api import list_items
 '''
 
 
@@ -120,7 +120,9 @@ def _project_config(project_id: str) -> dict[str, Any]:
             }
         },
         "gates": {
-            "ruff_enabled": False,
+            # ruff 门禁必须打开：refactor_case 曾因重复定义（F811）导致调整回路
+            # 永远过不了门禁，ruff 关着时该失败被掩盖（见 BUG-1 回归）。
+            "ruff_enabled": True,
             "collect_only": False,
             "forbid_raw_sleep": False,
             "require_docstring_title": False,

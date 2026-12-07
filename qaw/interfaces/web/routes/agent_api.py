@@ -26,7 +26,10 @@ cookie / 首个项目解析；POST 从 JSON 体里取 project_id。
 
 from __future__ import annotations
 
+import json
+import re
 import sqlite3
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -37,15 +40,36 @@ from qaw.core import (
     catalog_service,
     defect_service,
     draft_service,
+    knowledge_service,
     requirement_case_service,
     requirement_service,
     runner_service,
+    skill_versions,
+    suite_service,
 )
 from qaw.core.project_service import get_project
 from qaw.interfaces.web.common import DbConn, current_operator, resolve_project
 from qaw.models import ProjectOut
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
+
+# 兼容别名：方案 §2.3 的 GET /api/knowledge，与 /api/agent/knowledge
+# 同一只读 handler；skill 里的路径仍以 /api/agent/knowledge 为准，
+# 别名只作兼容。app.py 与测试用的 _make_api_app 须同时 include 本路由。
+knowledge_alias_router = APIRouter(prefix="/api", tags=["agent"])
+
+_SCHEMA_PATH = (
+    Path(__file__).resolve().parent.parent.parent.parent
+    / "skills"
+    / "api_case_authoring"
+    / "schema.json"
+)
+
+# 套件与需求的关联只存 suites.requirement_slug 列（运行期补列，不改
+# schema.sql 基线），创建/编辑/过滤/展示走 qaw/core/suite_service.py；
+# 不再往 description 里写标记。读回时优先读列，description 首行
+# “关联需求：<slug>” 只作旧数据兼容回退（本分支尚无旧数据，不迁移）。
+_REQUIREMENT_MARKER_RE = re.compile(r"^关联需求：([a-z0-9][a-z0-9\-]*)\s*$", re.MULTILINE)
 
 
 def _resolve(conn: sqlite3.Connection, request: Request, project_id: str = "") -> ProjectOut:
@@ -70,6 +94,68 @@ async def _json_body(request: Request) -> dict[str, Any]:
 
 def _ok(data: Any) -> dict[str, Any]:
     return {"ok": True, "data": data}
+
+
+def _requirement_slug_from_description(description: str) -> str:
+    """旧数据兼容回退：从套件 description 首行解析关联的需求 slug。
+
+    列式落列后新建套件不再写标记；仅当列为空且 description 带旧标记
+    时返回该 slug，否则为空。"""
+    match = _REQUIREMENT_MARKER_RE.search(description or "")
+    return match.group(1) if match else ""
+
+
+# ---------------------------------------------------------------------------
+# Skill 版本与 Schema（任务开始时声明版本，服务端统一校验）
+# ---------------------------------------------------------------------------
+
+
+@router.get("/skill-versions")
+def list_skill_versions_api() -> dict[str, Any]:
+    """两份 skill 的版本总览：当前版本、支持版本、修订记录与适用平台版本。"""
+    return _ok(skill_versions.list_skill_versions())
+
+
+@router.get("/schema")
+def get_authoring_schema_api() -> dict[str, Any]:
+    """返回编写/调整 skill 的 JSON Schema（含 version）。"""
+    try:
+        schema = json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise QawError(VALIDATION_ERROR, f"编写 skill schema 文件读取失败: {_SCHEMA_PATH}（{exc}）") from exc
+    except json.JSONDecodeError as exc:
+        raise QawError(VALIDATION_ERROR, f"编写 skill schema 文件解析失败: {exc}") from exc
+    if not isinstance(schema, dict):
+        raise QawError(VALIDATION_ERROR, "编写 skill schema 必须是 JSON 对象")
+    return {"ok": True, "data": schema}
+
+
+# ---------------------------------------------------------------------------
+# 知识库（只读，供外部 agent 在生成/打分/调整前检索业务知识）
+# ---------------------------------------------------------------------------
+
+
+@router.get("/knowledge")
+@knowledge_alias_router.get("/knowledge")
+def query_knowledge_api(
+    conn: DbConn,
+    request: Request,
+    project_id: str = "",
+    q: str = "",
+    topic: str = "",
+) -> dict[str, Any]:
+    """按关键词 / 主题检索知识库条目（只读；写回走 MCP save_knowledge）。
+
+    skill 要求 agent 在生成用例、打分、调整用例前先调本接口（或 MCP
+    ``query_knowledge``），把检索结果作为上下文；无相关条目时要在
+    打分缺口里注明。知识库写入口对外部 agent 开放，但需求文档写入口
+    永久不开放，两者不要混淆。
+    """
+    project = _resolve(conn, request, project_id)
+    entries = knowledge_service.query_knowledge(
+        conn, project.id, q=q.strip(), topic=topic.strip()
+    )
+    return _ok([entry.model_dump(mode="json") for entry in entries])
 
 
 # ---------------------------------------------------------------------------
@@ -133,14 +219,27 @@ def list_generated_cases_api(
 async def generate_cases_api(
     slug: str, conn: DbConn, request: Request
 ) -> dict[str, Any]:
-    """按需求文档生成用例（POST 版，与 GET 列表同一份结果，便于 agent 显式触发）。"""
+    """按需求文档生成用例（POST 版，与 GET 列表同一份结果，便于 agent 显式触发）。
+
+    任务开始时 agent 在请求体里声明所用 skill 版本（``skill_version``，
+    如 ``api_case_authoring@1.0.0`` 或 ``1.0.0``）：缺省按当前版本处理，
+    响应里返回本次任务绑定的版本；明确传入不支持的版本时直接返回
+    中文错误，不静默按新版执行。
+    """
     payload = await _json_body(request)
     project_id = str(payload.get("project_id") or "").strip()
     project = _resolve(conn, request, project_id)
+    resolved = skill_versions.resolve_skill_version(
+        skill_versions.API_CASE_AUTHORING, payload.get("skill_version")
+    )
     cases = requirement_case_service.generate_cases(
         project.root_path, slug, conn=conn, project_id=project.id
     )
-    return _ok([case.model_dump(mode="json") for case in cases])
+    return {
+        "ok": True,
+        "data": [case.model_dump(mode="json") for case in cases],
+        "skill_version": resolved,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -279,3 +378,79 @@ async def defect_from_run_api(conn: DbConn, request: Request) -> dict[str, Any]:
         operator=current_operator(request),
     )
     return _ok(defect.model_dump(mode="json"))
+
+
+# ---------------------------------------------------------------------------
+# 套件即场景：agent 创建套件并关联需求、列出套件
+# ---------------------------------------------------------------------------
+
+
+@router.get("/suites")
+def list_suites_api(
+    conn: DbConn, request: Request, project_id: str = "", requirement_slug: str = ""
+) -> dict[str, Any]:
+    """列出项目下的套件（每项附带 requirement_slug，优先读列；
+
+    列为空时回退到 description 首行的旧标记。传 requirement_slug 时
+    只返回归属该需求的套件。"""
+    project = _resolve(conn, request, project_id)
+    suites = suite_service.list_suites(
+        conn, project.id, requirement_slug=requirement_slug.strip() or None
+    )
+    return _ok(
+        [
+            {
+                **suite.model_dump(mode="json"),
+                "requirement_slug": (
+                    suite.requirement_slug
+                    or _requirement_slug_from_description(suite.description)
+                ),
+            }
+            for suite in suites
+        ]
+    )
+
+
+@router.post("/suites")
+async def create_suite_api(conn: DbConn, request: Request) -> dict[str, Any]:
+    """创建套件并关联需求（一个套件 = 一个业务场景）。
+
+    请求体：``{project_id, name, environment, steps, description?,
+    requirement_slug?, skill_version?}``；``steps`` 每步为
+    ``{"kind": "pytest", "target": "<nodeid 或目录>", "name": "..."}``
+    或 ``{"kind": "recipe", "recipe_id": "...", "params": {...}}``。
+    ``requirement_slug`` 给出时先校验需求文档存在，再以列式落到
+    suites.requirement_slug（不写 description 标记）；不存在的需求直接
+    拒绝。执行走 MCP ``run_suite`` 或 Web ``POST /suites/{id}/run``，
+    执行结果按套件汇总，失败定位到套件内具体步骤。
+    """
+    payload = await _json_body(request)
+    project_id = str(payload.get("project_id") or "").strip()
+    if not project_id:
+        raise QawError(VALIDATION_ERROR, "请在请求体里给出 project_id")
+    project = _resolve(conn, request, project_id)
+    resolved = skill_versions.resolve_skill_version(
+        skill_versions.API_CASE_AUTHORING, payload.get("skill_version")
+    )
+    requirement_slug = str(payload.get("requirement_slug") or "").strip()
+    if requirement_slug:
+        requirement_service.get_requirement(project.root_path, requirement_slug)
+    steps = payload.get("steps")
+    suite = suite_service.create_suite(
+        conn,
+        project.id,
+        name=str(payload.get("name") or ""),
+        description=str(payload.get("description") or ""),
+        environment=str(payload.get("environment") or "").strip(),
+        steps=steps,
+        created_by=str(payload.get("created_by") or "agent"),
+        requirement_slug=requirement_slug,
+    )
+    return {
+        "ok": True,
+        "data": {
+            **suite.model_dump(mode="json"),
+            "requirement_slug": suite.requirement_slug,
+        },
+        "skill_version": resolved,
+    }

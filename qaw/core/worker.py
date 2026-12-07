@@ -15,8 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from qaw.core import runner_service
+from qaw.core.errors import QawError
 from qaw.core.proc_env import sanitized_child_env
 from qaw.core.redact import redact_dict, redact_text
+from qaw.core.ssrf import allow_localhost_enabled, check_request_url
 from qaw.db import connect
 from qaw.models import RunCaseResultOut, RunOutputPayload, RunSummary
 
@@ -81,6 +83,50 @@ def _failure_kind(text: str) -> str:
     if any(keyword in lowered for keyword in _SCRIPT_ERROR_KEYWORDS):
         return "script_error"
     return "unknown"
+
+
+# 生成的接口测试工程的 conftest.py 标识（api_test_gen_service
+# _render_conftest 的文档字符串首行）：执行前 SSRF 校验只对这类工程
+# 的请求目标做检查，普通 pytest 用例不受影响。
+_GENERATED_CONFTEST_MARKER = "接口自动化测试工程配置"
+
+
+def _effective_apitest_base_url(project_root: Path, targets: list[str]) -> str | None:
+    """执行目标属于生成的接口测试工程时，返回其生效的 base_url，否则 None。
+
+    沿执行目标向上找带生成标识的 conftest.py；生效地址取子进程环境
+    变量 ``PETSTORE_BASE_URL``，未设时取生成器默认值。
+    """
+    from qaw.core.api_test_gen_service import DEFAULT_BASE_URL, ENV_BASE_URL_VAR
+
+    root = project_root
+    for target in targets or []:
+        node = str(target).split("::")[0].strip()
+        if not node:
+            continue
+        path = Path(node)
+        if not path.is_absolute():
+            path = root / path
+        start = path if path.is_dir() else path.parent
+        try:
+            start.relative_to(root)
+        except ValueError:
+            continue
+        current = start
+        while True:
+            conftest = current / "conftest.py"
+            if conftest.is_file():
+                try:
+                    text = conftest.read_text(encoding="utf-8")
+                except OSError:
+                    text = ""
+                if _GENERATED_CONFTEST_MARKER in text:
+                    env = sanitized_child_env()
+                    return (env.get(ENV_BASE_URL_VAR) or "").strip() or DEFAULT_BASE_URL
+            if current == root:
+                break
+            current = current.parent
+    return None
 
 
 class Worker:
@@ -184,6 +230,50 @@ class Worker:
         row = self._conn.execute("SELECT status FROM runs WHERE id = ?", (run_id,)).fetchone()
         return row is None or row["status"] == "cancelled"
 
+    def _record_execution_snapshot(self, run_row: Any, log: Any) -> None:
+        """执行开始时采集并落库一次执行快照（只写、不改旧记录）。
+
+        快照写进 runs.params_json 的 ``snapshot`` 键，随 ``get_run`` /
+        ``GET /api/agent/runs/{run_id}`` 的 ``params.snapshot`` 读回。
+        采集失败（项目缺失、需求文档读不到等）只记日志、不阻断执行：
+        没有快照的运行仍正常跑，只是读回时无 snapshot。
+        """
+        try:
+            params = _load_json_object(run_row["params_json"])
+            targets = [str(item) for item in params.get("targets") or []]
+            snapshot = runner_service.build_execution_snapshot(
+                self._conn,
+                run_row["project_id"],
+                run_type=run_row["run_type"],
+                targets=targets,
+                target_ref=str(run_row["target_ref"] or ""),
+            )
+        except Exception as exc:  # 快照失败不阻断执行
+            logger.exception("记录执行快照失败: %s", run_row["id"])
+            try:
+                log.write(redact_text(f"[worker] 执行快照记录失败: {exc}\n"))
+                log.flush()
+            except OSError:
+                pass
+            return
+        params["snapshot"] = snapshot
+        self._conn.execute(
+            "UPDATE runs SET params_json = ? WHERE id = ?",
+            (json.dumps(params, ensure_ascii=False), run_row["id"]),
+        )
+        self._conn.commit()
+        try:
+            log.write(
+                redact_text(
+                    "[worker] 执行快照已记录: "
+                    f"需求={snapshot.get('requirement')}, "
+                    f"用例文件={len(snapshot.get('case_files') or [])} 个\n"
+                )
+            )
+            log.flush()
+        except OSError:
+            pass
+
     def _execute_run(self, run_row: Any) -> None:
         run_id = run_row["id"]
         log_path = self.runs_dir / f"{run_id}.log"
@@ -202,6 +292,9 @@ class Worker:
                 if run_row["command_text"]:
                     log.write(redact_text(f"[worker] 命令: {run_row['command_text']}\n"))
                 log.flush()
+                # 执行快照取执行开始时的文件内容与需求版本：必须在 pytest /
+                # Recipe 真正跑起来之前采，跑完再采就可能采到执行中被改的文件。
+                self._record_execution_snapshot(run_row, log)
                 if run_row["run_type"] == "pytest":
                     status, summary, case_results = self._execute_pytest(run_row, log)
                 elif run_row["run_type"] == "recipe":
@@ -242,6 +335,26 @@ class Worker:
 
         params = _load_json_object(run_row["params_json"])
         targets = [str(item) for item in params.get("targets") or []]
+        started = time.monotonic()
+        # 执行前 SSRF 校验：目标属于生成的接口测试工程时，校验其生效的
+        # base_url（环境变量覆盖后的地址）；拒绝时不执行、不静默放过。
+        base_url = _effective_apitest_base_url(Path(project_row["root_path"]), targets)
+        if base_url is not None:
+            try:
+                check_request_url(base_url, allow_localhost=allow_localhost_enabled())
+            except QawError as exc:
+                message = f"执行前 SSRF 校验拒绝了请求目标，任务未执行: {exc.message}"
+                log.write(redact_text(f"[worker] {message}\n"))
+                log.flush()
+                return (
+                    "error",
+                    RunSummary(
+                        total=0,
+                        error=1,
+                        duration_ms=int((time.monotonic() - started) * 1000),
+                    ),
+                    [],
+                )
         argv = runner_service.build_pytest_argv(
             project_row,
             env=run_row["environment"],
@@ -259,7 +372,6 @@ class Worker:
         log.write(redact_text(f"[worker] 实际执行: {shlex.join(argv)}\n"))
         log.flush()
 
-        started = time.monotonic()
         try:
             returncode, _lines, cancelled = self._run_process(
                 argv,

@@ -23,7 +23,9 @@ project_id 用查询参数传（如 ``?project_id=xxx``），与现有路由“�
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -34,6 +36,13 @@ from qaw.interfaces.web.common import DbConn, resolve_project
 from qaw.models import ProjectOut
 
 router = APIRouter(prefix="/api/scoring", tags=["scoring"])
+
+_SCHEMA_PATH = (
+    Path(__file__).resolve().parent.parent.parent.parent
+    / "skills"
+    / "case_scoring"
+    / "schema.json"
+)
 
 
 def _resolve(conn: sqlite3.Connection, request: Request, project_id: str = "") -> ProjectOut:
@@ -86,15 +95,34 @@ def list_existing_cases_api(
 
 @router.get("/rubric")
 def get_scoring_rubric_api() -> dict[str, Any]:
-    """返回 rubric.yaml 的内容（与服务层同一份口径）。"""
+    """返回 rubric.yaml 的内容（含 version 字段，与服务层同一份口径）。"""
     return {"ok": True, "data": case_scoring_service.get_scoring_rubric()}
+
+
+@router.get("/schema")
+def get_scoring_schema_api() -> dict[str, Any]:
+    """返回打分提交的 JSON Schema（qaw/skills/case_scoring/schema.json，含 version）。"""
+    try:
+        schema = json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise QawError(VALIDATION_ERROR, f"打分 schema 文件读取失败: {_SCHEMA_PATH}（{exc}）") from exc
+    except json.JSONDecodeError as exc:
+        raise QawError(VALIDATION_ERROR, f"打分 schema 文件解析失败: {exc}") from exc
+    if not isinstance(schema, dict):
+        raise QawError(VALIDATION_ERROR, "打分 schema 必须是 JSON 对象")
+    return {"ok": True, "data": schema}
 
 
 @router.post("/requirements/{slug}/scores")
 async def submit_case_scores_api(
     slug: str, conn: DbConn, request: Request, project_id: str = ""
 ) -> dict[str, Any]:
-    """提交打分结果：校验后落盘到需求文件夹下的 scores/（json + md）。"""
+    """提交打分结果：校验后落盘到需求文件夹下的 scores/（json + md）。
+
+    请求体可带 ``skill_version``（如 ``case_scoring@1.0.0`` 或 ``1.0.0``）：
+    缺省按当前版本处理并记录在落盘记录里；明确传入不支持的版本时
+    服务层返回中文错误，不静默按新版执行。
+    """
     try:
         payload = await request.json()
     except ValueError as exc:

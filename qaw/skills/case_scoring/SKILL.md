@@ -1,5 +1,17 @@
 # Skill：用例打分（case_scoring）
 
+> **版本：`case_scoring@1.0.0`（适用平台版本 0.1.0）**
+>
+> 修订记录：
+>
+> - `1.0.0`（2026-12-07）：首个版本化版本；`rubric.yaml` 与 `schema.json`
+>   同步带版本；服务端校验 skill 版本；新增“知识库优先”强制步骤。
+>
+> 任务开始时在打分提交里声明所用版本（`skill_version`，如
+> `case_scoring@1.0.0` 或 `1.0.0`）：缺省按当前版本处理并记录在落盘
+> 结果里；明确传入不支持的版本时服务端返回中文错误，不静默按新版执行。
+> 历史打分任务沿用提交时绑定的版本，skill 升级不改已落盘的打分结果。
+
 > **一期工作台不提供内置 AI 打分，打分由外部 agent 执行。**
 > 本 skill 是给外部 agent 的操作手册：工作台只提供“取打分上下文 +
 > 提交打分结果”的入口（REST API 与 MCP 工具），不内置任何模型调用，
@@ -55,20 +67,31 @@
 
 `project_id` 用查询参数传（如 `?project_id=xxx`）。
 
+0. **先查知识库（强制，第 1 步之前做）**：
+   `GET /api/agent/knowledge?project_id=xxx&q=<需求 topic 或关键词>`（或
+   MCP `query_knowledge`），按需求 topic/关键词检索知识库；把检索到的
+   业务规则、环境怪癖、术语条目作为上下文的一部分进入打分。
+   **无相关知识条目时，要在打分缺口（`gaps`）里注明**（如“知识库中无
+   R2 边界情形的相关条目，边界判定仅依据需求文档”）。
+   知识库读入口对外部 agent 开放；执行中发现的新结论可经 MCP
+   `save_knowledge` 写回，但须带来源。**需求文档写入口永久不对外部
+   agent 开放**，与知识库写入口不要混淆：需求文档是测试 oracle，
+   只能读不能改。
 1. `GET /api/scoring/requirements/{slug}/doc?project_id=xxx` — 需求文档
 2. `GET /api/scoring/requirements/{slug}/cases/generated?project_id=xxx` — 生成用例
 3. `GET /api/scoring/requirements/{slug}/cases/existing?project_id=xxx` — 已有用例与覆盖关系
-4. `GET /api/scoring/rubric` — 评分维度
+4. `GET /api/scoring/rubric` — 评分维度（含 `version`）
 5. 按 rubric 打分，调 `POST /api/scoring/requirements/{slug}/scores?project_id=xxx`
-   提交结果（请求体见下）
+   提交结果（请求体见下；可带 `skill_version` 声明所用版本，缺省为当前版本）
 6. `GET /api/scoring/requirements/{slug}/scores?project_id=xxx` — 核对历史打分记录
 
 ## 调用步骤（MCP 工具）
 
-工具名：`get_requirement_doc`、`list_generated_cases`、
-`list_existing_cases`、`get_scoring_rubric`、`submit_case_scores`、
-`list_score_reports`。参数均为 `project_id` + `slug`（`get_scoring_rubric`
-除外，无参数；`submit_case_scores` 另加 `payload`）。返回包为
+工具名：`query_knowledge`（第 0 步先查知识库，强制）、`get_requirement_doc`、
+`list_generated_cases`、`list_existing_cases`、`get_scoring_rubric`、
+`submit_case_scores`、`list_score_reports`。参数均为 `project_id` + `slug`（`get_scoring_rubric`
+除外，无参数；`submit_case_scores` 另加 `payload`，`payload` 内可带
+`skill_version`）。返回包为
 `{"ok": true, "data": ...}`，与 API 的 `data` 部分是同一份数据结构。
 
 ## 输出：提交打分结果的 JSON Schema
@@ -77,6 +100,7 @@
 
 ```json
 {
+  "skill_version": "case_scoring@1.0.0",
   "total_score": 98,
   "dimension_scores": {
     "rule_coverage": 20,
@@ -106,6 +130,7 @@
 
 | 字段 | 类型 | 必填 | 校验规则 |
 | --- | --- | --- | --- |
+| `skill_version` | string | 否 | 所用 skill 版本，如 `case_scoring@1.0.0` 或 `1.0.0`；缺省按当前版本处理并记录；不支持的版本会被服务端拒绝 |
 | `total_score` | int | 是 | 0–100，且必须等于五项 `dimension_scores` 之和 |
 | `dimension_scores` | object | 是 | 五个维度 id 全有，每项 0–20 的整数 |
 | `case_scores` | array | 是 | **每条生成用例都要有一项**（`case_id` 必须是本次生成的用例 id，不可重复；`score` 0–100 的整数；`deductions[]` 每项含 `dimension`（须为 rubric 维度 id）、`points`（0–该维度满分）、`reason`（非空）） |
@@ -126,6 +151,10 @@
 
 ## 注意事项
 
+- 打分前必须先查知识库（见“调用步骤”第 0 步）；无相关知识条目时在
+  `gaps` 里注明，不要假装查过。
+- 提交的打分结果落盘时带 `skill_version`（本次任务绑定的版本）与
+  `rubric_version`；历史记录沿用提交时的版本，skill 升级不改旧记录。
 - 一期工作台不提供内置 AI 打分，打分由外部 agent 执行；不要在工作台里
   接模型调用，也不要复用 /chat 助手做打分。
 - 不要凭印象编用例 id 或规则编号：`case_id` 只能取 `generated_cases`

@@ -1,5 +1,18 @@
 # AI 编写与调整接口测试用例（api_case_authoring）
 
+> **版本：`api_case_authoring@1.0.0`（适用平台版本 0.1.0）**
+>
+> 修订记录：
+>
+> - `1.0.0`（2026-12-07）：首个版本化版本；`schema.json` 带版本；
+>   服务端校验 skill 版本；新增“知识库优先”强制步骤与套件场景化步骤。
+>
+> 任务开始时声明所用版本（生成入口的 `skill_version` 字段，如
+> `api_case_authoring@1.0.0` 或 `1.0.0`）：缺省按当前版本处理，
+> 响应里返回本次任务绑定的版本；明确传入不支持的版本时服务端返回
+> 中文错误，不静默按新版执行。历史任务沿用开始时绑定的版本，
+> skill 升级不改已采纳的用例。
+
 > 适用对象：外部 agent（通过 API 或 MCP 接入 QAWorkbench，不在工作台内跑模型）。
 > 一期工作台自身不提供 AI 能力；本 skill 定义“外部 agent 如何走完闭环”，
 > 工作台只提供入口与确定性校验。
@@ -23,6 +36,22 @@
 - 已知 `project_id`（先调 `list_projects`；CLI 是 `qaw project list`）。
 - 已知需求 `slug`（先调 `list_requirements` 或读 `/requirements` 列表）。
 - 目标项目已挂载且 `index sync` 完成（能力目录与用例索引就绪）。
+- 任务开始时声明 skill 版本：生成入口（第 2 步）请求体带 `skill_version`
+  （如 `api_case_authoring@1.0.0`）；缺省按当前版本处理，响应返回绑定版本。
+
+## 第 0 步：先查知识库（强制，生成/打分/调整之前都做）
+
+生成用例、打分、调整用例之前，先按需求 topic/关键词检索知识库：
+
+- REST：`GET /api/agent/knowledge?project_id=xxx&q=<topic 或关键词>&topic=<主题，可空>`
+- MCP：`query_knowledge(project_id, q=<关键词>, topic=<主题，可空>)`
+
+把检索到的业务规则、环境怪癖、Flaky 结论、接口约定、术语条目作为上下文
+的一部分进入生成与打分；无相关知识条目时，在打分缺口里注明。
+**知识库读入口与写入口都对外部 agent 开放**：执行中发现的新结论可经
+MCP `save_knowledge` 写回，但须带来源（`verified_by` / 来源说明）。
+**需求文档写入口永久不对外部 agent 开放**，与知识库写入口不要混淆：
+需求文档是测试 oracle（判定对错的依据），AI 改需求等于自己改考卷。
 
 ## 步骤与入口
 
@@ -31,8 +60,9 @@
 
 | 步骤 | API | MCP 工具 |
 | --- | --- | --- |
+| 0. 查知识库（强制） | `GET /api/agent/knowledge?project_id=xxx&q=...` | `query_knowledge` |
 | 1. 读需求文档 | `GET /api/scoring/requirements/{slug}/doc`（或 `GET /api/agent/requirements/{slug}/doc`，同一份结构） | `get_requirement_doc` / `get_requirement` |
-| 2. 生成用例 | `POST /api/agent/requirements/{slug}/cases/generate`（体 `{project_id}`）或 `GET .../cases` | `generate_requirement_cases` |
+| 2. 生成用例 | `POST /api/agent/requirements/{slug}/cases/generate`（体 `{project_id, skill_version?}`）或 `GET .../cases` | `generate_requirement_cases`（可带 `skill_version`） |
 | 3. 读已有用例与覆盖关系 | `GET /api/scoring/requirements/{slug}/cases/existing`；单条 `GET /api/agent/cases/{case_id}`；检索 `GET /api/agent/cases?q=...` | `list_existing_cases` / `get_case_detail` / `search_cases` |
 | 4. 提交草案 | `POST /api/agent/drafts`（体 `{project_id, draft_type, spec}`） | `submit_draft` |
 | 5. 确认（可带 spec_patch 微调） | `POST /api/agent/drafts/{id}/confirm`（体 `{spec_patch}`，可空） | `confirm_draft` |
@@ -44,6 +74,7 @@
 | 11. 读失败归因 | `POST /api/agent/defects/from-run`（体 `{project_id, run_id, nodeid}`） | `create_defect_draft` |
 | 12. 导出自动化测试工程 | `POST /requirements/{slug}/apitest.zip`（表单 `base_url`）或 `POST /drafts/{id}/apitest.zip`；CLI `qaw apitest export` | （导出走 API/CLI，暂无 MCP 工具） |
 | 13. （可选）打分 | `POST /api/scoring/requirements/{slug}/scores` | `submit_case_scores` |
+| 14. （可选）按场景编套件并执行 | `POST /api/agent/suites`（见“套件即场景”一节） | `create_suite` + `run_suite` |
 
 ## 关键规则
 
@@ -111,6 +142,29 @@
 - MCP 上现有的 `create_requirement` / `update_requirement` /
   `import_requirements` 是给人用的管理入口，不在本 skill 的调用表里；
   遵循本 skill 的 agent 不得调用它们。
+
+### 套件即场景（第 14 步，可选）
+
+套件不是“凑一堆用例跑一遍”的杂物筐，它的定位是**场景**：一个套件 =
+一个业务场景下要验证的一组步骤（Recipe 造数 + 若干 pytest 用例，
+按序执行，默认某步失败即停）。用例生成并采纳后，可按场景把用例编进套件：
+
+- **场景分类示例**（以宠物医院为例）：`宠物医院-全部读接口`（该业务下
+  所有 GET 接口的用例编成一个套件，一键验证读侧全量）；
+  `宠物医院-就诊业务流程`（挂号 → 就诊 → 开药 → 结算，Recipe 造数 +
+  各环节用例按序执行）。
+- **创建**：`POST /api/agent/suites`（体 `{project_id, name, environment,
+  steps, description?, requirement_slug?, skill_version?}`）或 MCP
+  `create_suite`。`steps` 每步为 `{"kind": "pytest", "target": "<nodeid
+  或目录>", "name": "..."}` 或 `{"kind": "recipe", "recipe_id": "...",
+  "params": {...}}`；`requirement_slug` 给出时套件归属该需求（关联关系
+  记在套件的 `requirement_slug` 字段，追溯矩阵按此列展示），需求不存在时直接拒绝。
+- **执行**：MCP `run_suite(suite_id)` 或 Web `POST /suites/{id}/run`
+  （需 Worker 在运行）；执行结果按套件汇总（`total_steps` /
+  `passed_steps` / `failed_step_index`），失败定位到套件内具体步骤
+  （`steps[i].name` / `ref` / `run_id`），再按“失败调整回路”处理该步。
+- **与需求的关系**：一个需求可有多个场景套件；需求升版时沿追溯链标记
+  受影响的套件（见追溯矩阵）。
 
 ### 用例删除：不开放
 

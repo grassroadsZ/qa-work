@@ -25,7 +25,8 @@
       <a href="/runs" class="nav-item {% if request.url.path.startswith('/runs') %}active{% endif %}"><span class="nav-icon">▶</span>执行台</a>
       <a href="/drafts" class="nav-item {% if request.url.path.startswith('/drafts') %}active{% endif %}"><span class="nav-icon">✎</span>草案工作台</a>
       <a href="/suites" class="nav-item {% if request.url.path.startswith('/suites') %}active{% endif %}"><span class="nav-icon">▤</span>编排套件</a>
-      <a href="/requirements" class="nav-item {% if request.url.path.startswith('/requirements') %}active{% endif %}"><span class="nav-icon">❏</span>业务需求</a>
+      <a href="/requirements" class="nav-item {% if request.url.path.startswith('/requirements') and not request.url.path.startswith('/requirements/traceability') %}active{% endif %}"><span class="nav-icon">❏</span>业务需求</a>
+      <a href="/requirements/traceability" class="nav-item {% if request.url.path.startswith('/requirements/traceability') %}active{% endif %}"><span class="nav-icon">▦</span>追溯矩阵</a>
       <a href="/defects" class="nav-item {% if request.url.path.startswith('/defects') %}active{% endif %}"><span class="nav-icon">⚠</span>缺陷归因</a>
       <a href="/knowledge" class="nav-item {% if request.url.path.startswith('/knowledge') %}active{% endif %}"><span class="nav-icon">✦</span>知识库</a>
       <a href="/chat" class="nav-item {% if request.url.path.startswith('/chat') %}active{% endif %}"><span class="nav-icon">✆</span>AI 助手</a>

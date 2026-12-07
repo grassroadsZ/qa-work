@@ -143,7 +143,7 @@ Recipe 是注册好的造数 / 清理 / 探测脚本（如“造一个已开户�
 
 - `env_block`：环境阻塞（如连不上服务），先修环境，不算产品缺陷；
 - `bug`：真实缺陷；
-- （`flaky` 与 `spec_gap` 分类目前暂不产出，见第 12 节已知限制）
+- （`flaky` 与 `spec_gap` 分类目前暂不产出，见第 16 节已知限制）
 
 每条缺陷带 HTTP / 断言证据预览，可一键生成 Bug 草稿、
 从回归清单一键触发重跑。跑完后在 `/runs` 导出 Markdown 测试报告。
@@ -152,7 +152,7 @@ Recipe 是注册好的造数 / 清理 / 探测脚本（如“造一个已开户�
 
 知识库条目（如环境怪癖、Flaky 结论、业务规则）可以在 `/knowledge` 用 Markdown 卡片维护，
 AI 助手与 MCP 都能读到。MCP 工具：`query_knowledge`、`save_knowledge`。
-（目前知识库以后台表存储，未与 `.qa/` 文件双向同步，见第 12 节。）
+（目前知识库以后台表存储，未与 `.qa/` 文件双向同步，见第 16 节。）
 
 另外 `qaw/playbooks/` 里有精简任务卡（固定输入输出 Schema），如失败归因、按接口补用例、
 Apifox 同步后补缺口，供助手按步骤执行。
@@ -231,6 +231,10 @@ qaw apifox sync <project_id>
 qaw apifox config-save <project_id> --project-id <id>
 qaw apifox config-show <project_id>
 qaw requirement list / create / get / update / import <project_id>
+qaw requirement validate <project_id> [slug]   # 严格校验需求文档格式；不带 slug 时校验全部
+qaw requirement impact <project_id> <slug>     # 需求升版影响分析，清单落 impact/v<版本>.md
+qaw requirement impact-resolve <project_id> <slug> <版本>  # 复核清除影响清单
+qaw requirement traceability <project_id>       # 打印追溯矩阵（需求 × 用例/代码/缺陷/最近结果/覆盖状态/套件）
 qaw requirement-case generate <project_id> <slug>
 qaw requirement-case export <project_id> <slug> --fmt markdown|json|csv -o <文件>
 qaw apitest export <project_id> --requirement <slug> --out-dir <目录> [--base-url <地址>]
@@ -242,9 +246,11 @@ MCP 接入（供 Codex / Claude Code 等客户端以 stdio 启动）：
 .venv/bin/qaw-mcp
 ```
 
-共 39 个工具：17 个核心工具（查项目、用例、接口、覆盖缺口、能力目录、Recipe、
-跑用例、读运行结果、提交与检查草案、生成缺陷草稿、读写知识库）+ 套件 2 个 + Apifox 2 个
+共 40 个工具：17 个核心工具（查项目、用例、接口、覆盖缺口、能力目录、Recipe、
+跑用例、读运行结果、提交与检查草案、生成缺陷草稿、读写知识库）+ 套件 3 个 + Apifox 2 个
 + 需求 5 个 + 需求用例 4 个 + 打分 6 个 + 草案确认/采纳 3 个。
+套件工具现为 `list_suites` / `run_suite` / `create_suite`（新增 `create_suite`，
+agent 可按业务场景编套件，归属需求见第 14 节）。
 MCP 故意不提供“直接覆写仓库文件”的免审工具：采纳落盘必须由调用方显式传
 `approved: true`，且门禁全绿，否则服务层直接拒绝。
 
@@ -272,7 +278,17 @@ qaw apitest export <project_id> --requirement <slug> --out-dir ./apitest-out --b
 
 # 可选：把文档导入数据库做快照（幂等；文档仍是事实来源，不改 schema.sql）
 qaw requirement import <project_id>
+
+# 写完需求文档先校验格式（frontmatter 缺字段、规则表列不对、规则编号不连续等都会报错并指明行与字段）
+qaw requirement validate <project_id> <slug>   # 不带 slug 时校验全部需求；需求详情页也有“校验格式”按钮
+# 生成用例前会先校验，格式漂移的文档直接拒绝生成，不会错生成
 ```
+
+生成工程的 `base_url`（接口服务根地址）按以下顺序覆盖，高优先级胜出：
+环境变量 `PETSTORE_BASE_URL` > 导出时传入的 `base_url`（固化为生成工程 `conftest.py`
+里 `BASE_URL` 的默认值）> 生成器默认值。导出或执行时传入的服务地址会过 SSRF 白名单
+校验：私网 / 回环 / 云元数据地址默认拒绝，`localhost` 须显式放行
+（环境变量 `QAW_ALLOW_LOCALHOST=1`），否则生成与执行都会中文报错拒绝。
 
 ## 13. AI 闭环：让外部 agent 编写与调整用例
 
@@ -286,7 +302,7 @@ qaw requirement import <project_id>
 渲染过 4 道门禁 → 采纳落盘 → 执行 → 读失败归因 → 按归因调整用例
 （改 spec、重提交、重确认、重过门禁、重执行）→ 导出自动化测试工程 →
 （可选）提交打分。入口分两类，同一份数据结构：REST API（`/api/agent/...`，
-另有 `/api/scoring/...`）与 MCP 工具（`qaw-mcp`，39 个）。
+另有 `/api/scoring/...`）与 MCP 工具（`qaw-mcp`，40 个）。
 
 三条红线（写进 skill，服务层强制执行）：
 
@@ -300,7 +316,66 @@ qaw requirement import <project_id>
 `bug` 先判用例错还是接口错，用例错按需求改 spec，接口疑似真缺陷时不要改断言迁就错误返回。
 同一用例连续调整 3 轮仍未通过时停下来问人。
 
-## 14. 已知限制
+生成、打分、调整前要先查知识库（skill 版本化见第 15 节）：
+skill 强制要求先调 `query_knowledge`（MCP）或 `GET /api/agent/knowledge`
+（另有别名 `GET /api/knowledge`）检索业务知识，再动手；新结论用 `save_knowledge`
+写回时须带来源。已采纳的用例会被冻结——原地改 spec 会被中文错误拒绝，
+调整必须走 `refactor_case` 新草案；每次执行都会在运行记录里留一份快照
+（需求版本 + 用例文件 sha256），可在运行详情里查看。
+
+## 14. 追溯矩阵与需求升版影响分析
+
+导航栏“追溯矩阵”打开 `/requirements/traceability`：一行一个需求，
+列出每个需求的用例、代码、缺陷、最近结果、覆盖状态与套件。
+
+- **覆盖状态**：没有关联用例的需求标“未覆盖”；关联用例已采纳但最近一次执行失败的标失败；
+  已采纳用例被需求升版标记为待复核的，矩阵里同样可见。
+- **孤儿缺陷**：没有关联需求的缺陷单独列在矩阵下方，提示去补链（先确认缺陷属于哪个需求，
+  再到缺陷记录里关联）。
+- **套件列**：每个需求归属的套件（一个套件 = 一个业务场景，见第 9 节）列在同一行；
+  未归属任何需求的套件也列出，不会漏掉。
+
+需求改了怎么办（升版影响分析）：
+
+```bash
+# 1. 在需求文档里把 version 升版（如 version: 1 → 2），保存
+# 2. 分析影响：关联用例标 needs_review、已生成代码标 stale、受影响套件列出，
+#    清单写到 <项目>/.qaw/requirements/<slug>/impact/v<版本>.md + 同名 .json（可进 Git）
+qaw requirement impact <project_id> <slug>
+# 也可在需求详情页或追溯矩阵页点“分析影响”
+
+# 3. 逐条复核受影响的用例（按需重生成 / 调整 / 确认仍有效），复核完清除清单
+qaw requirement impact-resolve <project_id> <slug> <版本>
+# 只看矩阵不分析：qaw requirement traceability <project_id>
+```
+
+注意：影响清单是当前版本的全量关联，不是新旧规则逐条 diff——旧版需求文档不保留，
+所以清单会列出该需求当前全部关联用例与代码，由人逐条复核。
+
+## 15. Skill 版本化（`skill_version` 声明与服务端校验）
+
+两份 agent skill 都有版本号，当前均为 `1.0.0`：
+
+- 打分：`case_scoring@1.0.0`（`qaw/skills/case_scoring/`，`rubric.yaml` 与 `schema.json` 带版本）
+- 编写与调整：`api_case_authoring@1.0.0`（`qaw/skills/api_case_authoring/`，`schema.json` 带版本）
+
+调用 API 或 MCP 入口时可以在请求里声明所用版本，服务端会校验：
+
+| 声明 | 服务端行为 |
+| --- | --- |
+| 不传 `skill_version`（或传空串） | 按当前版本处理，并在响应 / 落盘记录里写明实际用的版本 |
+| 传 `1.0.0` 或 `case_scoring@1.0.0` | 校验通过，按该版本处理并记录 |
+| 传不支持的版本（如 `9.9.9`） | 返回中文 `VALIDATION_ERROR`，拒绝执行，不静默按新版跑 |
+
+打分提交的请求体可带 `skill_version`（MCP `submit_case_scores` 同样可带）；
+落盘的打分结果（`scores/<时间戳>.json` 与同名 `.md` 摘要）会记录本次任务绑定的
+`skill_version`。生成用例入口（`POST /api/agent/requirements/{slug}/cases/generate`、
+MCP `generate_requirement_cases`）同样接受 `skill_version` 并在响应里回显解析后的版本。
+
+skill 升级时只改注册表与对应 skill 目录里的 `version` 字段；历史任务沿用原绑定版本，
+已落盘的打分结果与已采纳用例不受升级影响（不回溯改写）。
+
+## 16. 已知限制
 
 - Recipe 的 `regex` 输出格式尚未支持（Phase 1 遗留，见 `docs/deliveries/phase1-mvp.md`）。
 - 缺陷归因目前只产出 `env_block` 与 `bug`，不产出 `flaky` 与 `spec_gap`。
@@ -312,9 +387,15 @@ qaw requirement import <project_id>
   对应操作分别见第 8、9 节。
 - AI 闭环里需求文档对外部 agent 只读不写，用例删除不对外部 agent 开放；
   打分与编写/调整均由外部 agent 执行，一期工作台自身不提供 AI 能力。
+  但 MCP 的 `create_requirement` / `update_requirement` 仍注册存在，
+  不遵守 skill 的 agent 可直接调用，服务端不拦截（见交付文档 §十一.8 的 F6）。
+- 知识库写回的来源目前靠 `verified_by` 与正文记录，没有独立的 source 字段
+  （需改表，本轮未做，见交付文档 §十一.8 的 F8）。
+- 需求升版影响清单是当前版本的全量关联，不是新旧规则逐条 diff（见第 14 节）。
+- 执行快照的需求关联优先用已采纳草案的来源标记，查不到时记 null。
 - 本指南未覆盖 Phase 3（多人内网共享、Flaky 统计、独立打包）——尚未实现。
 
-## 15. 出问题先看这里
+## 17. 出问题先看这里
 
 | 现象 | 先检查 |
 | --- | --- |

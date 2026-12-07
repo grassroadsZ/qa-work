@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>套件详情</h1>
-    <p class="subtitle"><code>{{ suite.id }}</code> · 环境 <code>{{ suite.environment }}</code> · 创建人 {{ suite.created_by }} · 更新 {{ suite.updated_at | localtime }}</p>
+    <p class="subtitle"><code>{{ suite.id }}</code> · 环境 <code>{{ suite.environment }}</code> · 创建人 {{ suite.created_by }} · 更新 {{ suite.updated_at | localtime }}{% if suite.requirement_slug %} · 归属需求 <a href="/requirements/{{ suite.requirement_slug }}"><code>{{ suite.requirement_slug }}</code></a>{% else %} · <span class="muted">未归属需求</span>{% endif %}</p>
   </div>
   <div class="page-actions">
     <a class="btn" href="/suites">← 返回套件列表</a>
@@ -22,7 +22,7 @@
       <tr>
         <td>{{ loop.index }}</td>
         <td>{{ run.run_type }}</td>
-        <td class="preview"><a href="/runs/{{ run.id }}"><code>{{ run.id }}</code></a><div class="muted">{{ run.target_ref }}</div></td>
+        <td><a href="/runs/{{ run.id }}"><code>{{ run.id }}</code></a><div class="muted">{{ run.target_ref }}</div></td>
         <td>{{ run_status(run.status) }}</td>
         <td>{{ run.summary.passed }} / {{ run.summary.failed }} / {{ run.summary.skipped }}</td>
       </tr>
@@ -53,9 +53,9 @@
         <tr>
           <td>{{ loop.index }}</td>
           <td>{% if step.kind == 'recipe' %}Recipe{% else %}pytest{% endif %}</td>
-          <td class="preview"><code>{{ step.recipe_id or step.target or step.ref or '-' }}</code></td>
+          <td><code>{{ step.recipe_id or step.target or step.ref or '-' }}</code></td>
           <td>{{ step.name or '-' }}</td>
-          <td class="preview"><code>{{ step.params | pretty_json if step.params else '-' }}</code></td>
+          <td><code>{{ step.params | pretty_json if step.params else '-' }}</code></td>
           <td>{% if step.stop_on_fail is false %}继续{% else %}停止{% endif %}</td>
         </tr>
       {% endfor %}
@@ -76,6 +76,10 @@
       <select name="environment" required>
         {% for env in envs %}<option value="{{ env }}" {% if env == suite.environment %}selected{% endif %}>{{ env }}</option>{% endfor %}
       </select>
+    </div>
+    <div class="field">
+      <label>归属需求（可选）</label>
+      <input type="text" name="requirement_slug" maxlength="120" value="{{ suite.requirement_slug }}" placeholder="如 req-find-pets-by-tag，留空清除归属">
     </div>
     <div class="field field-wide">
       <label>描述</label>

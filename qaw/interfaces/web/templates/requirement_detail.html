@@ -9,11 +9,57 @@
   </div>
   <div class="page-actions">
     <a class="btn" href="/requirements">← 返回需求列表</a>
+    <a class="btn" href="/requirements/traceability">追溯矩阵</a>
     <form method="post" action="/requirements/{{ requirement.slug }}/import" class="inline-form">
       <button type="submit" class="btn">导入到数据库</button>
     </form>
+    <form method="post" action="/requirements/{{ requirement.slug }}/validate" class="inline-form">
+      <button type="submit" class="btn">校验格式</button>
+    </form>
   </div>
 </div>
+
+{% if validation is not none %}
+<section class="panel">
+  <div class="panel-head"><h2>格式校验</h2></div>
+  {% if validation.passed %}
+  <p>✓ 文档格式校验通过（slug、frontmatter、业务规则表均符合规范），可正常生成用例。</p>
+  {% else %}
+  <p>✗ 文档格式校验未通过（{{ validation.issues | length }} 个问题），请按以下问题修复后再生成：</p>
+  <table class="table compact">
+    <thead><tr><th>行</th><th>字段</th><th>问题</th></tr></thead>
+    <tbody>
+    {% for issue in validation.issues %}
+      <tr><td>{% if issue.line %}第 {{ issue.line }} 行{% else %}-{% endif %}</td><td><code>{{ issue.field }}</code></td><td>{{ issue.message }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if impact_state and impact_state.status == 'pending' %}
+<section class="panel">
+  <div class="panel-head"><h2>升版影响待复核（v{{ impact_state.version }}）</h2></div>
+  <p>该需求升版后已做影响分析：关联用例标 <code>needs_review</code>、已生成代码标 <code>stale</code>。影响清单：<code>.qaw/requirements/{{ requirement.slug }}/impact/v{{ impact_state.version }}.md</code></p>
+  <form method="post" action="/requirements/{{ requirement.slug }}/impact/{{ impact_state.version }}/resolve" class="inline-form">
+    <button type="submit" class="btn btn-primary">复核通过，清除复核标记</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>升版影响分析</h2><span class="muted">需求文档 version 升版后触发</span></div>
+  <p class="hint">沿追溯链扩散：关联用例标 <code>needs_review</code>、已生成代码标 <code>stale</code>，影响清单落到需求文件夹下 <code>impact/v{{ requirement.version }}.md</code>（可进 Git）。只做标记 + 清单，不自动重生成用例。</p>
+  <form method="post" action="/requirements/{{ requirement.slug }}/impact" class="inline-form">
+    <button type="submit" class="btn">对当前版本 v{{ requirement.version }} 做影响分析</button>
+  </form>
+  {% if impacts %}
+  <ul>
+    {% for impact in impacts %}<li>v{{ impact.version }} · {{ impact.status }} · {{ impact.generated_at_utc }} · <code>impact/v{{ impact.version }}.md</code></li>{% endfor %}
+  </ul>
+  {% endif %}
+</section>
 
 <section class="panel">
   <div class="panel-head"><h2>需求内容</h2></div>

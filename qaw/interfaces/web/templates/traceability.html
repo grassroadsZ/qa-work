@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}追溯矩阵 · QAWorkbench{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>追溯矩阵</h1>
+    <p class="subtitle">行 = 需求（来自 <code>.qaw/requirements/&lt;slug&gt;/index.md</code>），列 = 用例数 / 已生成代码数 / 缺陷数 / 最近执行结果 / 覆盖状态 / 套件。数据源全部来自已有文档、用例索引与运行记录，不新建表。</p>
+    <p class="subtitle">覆盖状态：<code>需复核</code>（有待处理的升版影响分析）&gt; <code>未覆盖</code>（无生成用例）&gt; <code>待采纳</code>（有生成用例、无已采纳代码）&gt; <code>执行失败</code> &gt; <code>已覆盖</code> &gt; <code>待执行</code>。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/requirements">← 返回需求列表</a>
+  </div>
+</div>
+
+{% if not current_project %}
+  <div class="empty-state panel">
+    <h2>暂无挂载项目</h2>
+    <p>请先执行 <code>qaw project add &lt;项目路径&gt;</code> 挂载项目。</p>
+  </div>
+{% else %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>矩阵</h2>
+    <span class="muted">共 {{ matrix.total_requirements }} 个需求 · 未覆盖 {{ matrix.uncovered_count }} 个 · 需复核 {{ matrix.needs_review_count }} 个 · 孤儿缺陷 {{ matrix.orphan_defect_count }} 个</span>
+  </div>
+  {% if not matrix.rows %}
+    <div class="empty-state slim">暂无需求文档，先在“业务需求”页新建；文档写在项目 <code>.qaw/requirements/</code> 下。</div>
+  {% else %}
+    <table class="table compact">
+      <thead><tr><th>需求</th><th>版本</th><th>用例数</th><th>已生成代码数</th><th>缺陷数</th><th>套件</th><th>最近执行结果</th><th>覆盖状态</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for row in matrix.rows %}
+        <tr>
+          <td><a href="/requirements/{{ row.slug }}">{{ row.title }}</a><div class="muted"><code>{{ row.slug }}</code> · {{ row.status }} · {{ row.rule_count }} 条规则{% if row.load_error %}<br>生成用例失败：{{ row.load_error }}{% endif %}</div></td>
+          <td>v{{ row.version }}</td>
+          <td>{{ row.case_count }}</td>
+          <td>{{ row.adopted_code_count }}{% if row.code_files %}<div class="muted">{% for f in row.code_files %}<code>{{ f }}</code>{% if not loop.last %}<br>{% endif %}{% endfor %}{% if row.stale_files %}<br>标 stale：{% for f in row.stale_files %}<code>{{ f }}</code>{% if not loop.last %}、{% endif %}{% endfor %}{% endif %}</div>{% endif %}</td>
+          <td>{{ row.defect_count }}</td>
+          <td>{% if row.suites %}{% for s in row.suites %}<a href="/suites/{{ s.id }}">{{ s.name }}</a>{% if not loop.last %}<br>{% endif %}{% endfor %}{% else %}-{% endif %}</td>
+          <td>{{ row.latest_result_label }}{% if row.latest_run_id %}<div class="muted"><a href="/runs/{{ row.latest_run_id }}"><code>{{ row.latest_run_id }}</code></a></div>{% endif %}</td>
+          <td>{% if row.needs_review %}<strong>需复核</strong>{% if row.pending_impact_version %}（v{{ row.pending_impact_version }} 影响清单待复核）{% endif %}{% else %}{{ row.coverage_status }}{% endif %}</td>
+          <td>
+            <form method="post" action="/requirements/{{ row.slug }}/impact" class="inline-form">
+              <button type="submit" class="btn">影响分析</button>
+            </form>
+            {% if row.needs_review and row.pending_impact_version %}
+            <form method="post" action="/requirements/{{ row.slug }}/impact/{{ row.pending_impact_version }}/resolve" class="inline-form">
+              <button type="submit" class="btn btn-primary">清除复核标记</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>孤儿缺陷</h2><span class="muted">共 {{ matrix.orphan_defects | length }} 个</span></div>
+  {% if not matrix.orphan_defects %}
+    <div class="empty-state slim">无孤儿缺陷：全部缺陷都已关联到需求。</div>
+  {% else %}
+    <table class="table compact">
+      <thead><tr><th>缺陷</th><th>分类</th><th>状态</th><th>触发用例</th><th>提示</th></tr></thead>
+      <tbody>
+      {% for defect in matrix.orphan_defects %}
+        <tr>
+          <td><a href="/defects/{{ defect.id }}">{{ defect.title }}</a></td>
+          <td>{{ defect.category or '-' }}</td>
+          <td>{{ defect.status or '-' }}</td>
+          <td>{% if defect.nodeid %}<code>{{ defect.nodeid }}</code>{% else %}-{% endif %}</td>
+          <td>{{ defect.hint }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>未归属需求的套件</h2><span class="muted">共 {{ matrix.unassigned_suites | length }} 个</span></div>
+  {% if not matrix.unassigned_suites %}
+    <div class="empty-state slim">全部套件都已归属需求。</div>
+  {% else %}
+    <ul>
+    {% for suite in matrix.unassigned_suites %}
+      <li><a href="/suites/{{ suite.id }}">{{ suite.name }}</a>（未填归属需求，或归属的需求文档不存在，请在套件详情页补填）</li>
+    {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
