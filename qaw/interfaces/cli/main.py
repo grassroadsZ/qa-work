@@ -25,7 +25,11 @@ from qaw.core.draft_service import (
     render_and_check_draft,
     submit_draft,
 )
-from qaw.core.project_service import init_scaffold_project, list_projects, register_project
+from qaw.core.project_service import (
+    init_scaffold_project,
+    list_projects,
+    register_project_with_notice,
+)
 from qaw.core.recipe_service import list_recipes, sync_recipes
 from qaw.core.runner_service import (
     cancel_run,
@@ -180,18 +184,20 @@ def run_worker(
 @project_app.command("add")
 @_handle_errors
 def project_add(
-    root_path: Annotated[str, typer.Argument(help="项目根目录（需包含 .qaw/project.yaml）")],
+    root_path: Annotated[str, typer.Argument(help="项目根目录（无 .qaw/project.yaml 时自动生成默认配置）")],
     adapter: Annotated[str | None, typer.Option("--adapter", help="适配器类型覆盖")] = None,
     json_output: JsonFlag = False,
 ) -> None:
     """挂载或刷新一个项目。"""
     with _db() as (_, conn):
-        project = register_project(conn, root_path, adapter)
+        project, auto_generated = register_project_with_notice(conn, root_path, adapter)
 
     def human() -> None:
         typer.echo(f"已挂载项目: {project.name} ({project.id})")
         typer.echo(f"根目录: {project.root_path}")
         typer.echo(f"适配器: {project.adapter_type}")
+        if auto_generated:
+            typer.echo("未找到 .qaw/project.yaml，已自动生成默认配置")
 
     _emit(project, json_output, human)
 

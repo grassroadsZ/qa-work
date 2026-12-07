@@ -88,7 +88,8 @@ def _default_regression_list(conn: sqlite3.Connection, project_id: str, run_id: 
         (project_id, file_path, nodeid),
     ).fetchall()
     if rows:
-        return [nodeid, *[row["nodeid"] for row in rows]]
+        # 回归清单只含同文件的其他用例，不含缺陷自身用例。
+        return [row["nodeid"] for row in rows]
     rows = conn.execute(
         """
         SELECT nodeid
@@ -99,7 +100,7 @@ def _default_regression_list(conn: sqlite3.Connection, project_id: str, run_id: 
         """,
         (run_id, nodeid, file_path),
     ).fetchall()
-    return list(dict.fromkeys([nodeid, *[row["nodeid"] for row in rows]]))
+    return [row["nodeid"] for row in rows]
 
 
 def _infer_category(case_result: RunCaseResultOut) -> str:
@@ -263,8 +264,7 @@ def _defect_out_from_row(row: Any) -> DefectOut:
     regression_data = _load_json(row["regression_list"], [])
     if not isinstance(regression_data, list):
         regression_data = []
-    if row["nodeid"]:
-        regression_data = list(dict.fromkeys([row["nodeid"], *regression_data]))
+    # 回归清单只含同文件的其他用例，不含缺陷自身用例。
     return DefectOut(
         id=row["id"],
         project_id=row["project_id"],

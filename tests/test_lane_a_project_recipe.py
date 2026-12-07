@@ -54,9 +54,10 @@ def test_register_project_reads_yaml_and_upserts(tmp_path: Path) -> None:
 def test_register_project_rejects_missing_or_invalid_config(tmp_path: Path) -> None:
     conn = _database(tmp_path)
     try:
-        with pytest.raises(QawError) as exc_info:
-            register_project(conn, str(tmp_path))
-        assert exc_info.value.code == VALIDATION_ERROR
+        # 缺配置文件不再报错：自动生成默认配置（见 test_project_auto_config.py）。
+        project = register_project(conn, str(tmp_path))
+        assert (tmp_path / ".qaw" / "project.yaml").is_file()
+        assert project.config.adapter == "generic_pytest"
 
         root = tmp_path / "broken-repo"
         (root / ".qaw").mkdir(parents=True)

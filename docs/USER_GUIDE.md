@@ -37,9 +37,12 @@ export QAW_DATA_DIR=instance
 
 ```bash
 # 挂任意 pytest 仓库（通用适配器）
-# 前置条件：仓库内已有 .qaw/project.yaml（声明 python_bin、case_dirs、
-# capability_dirs、recipe_dirs 等）；没有时先用下面脚手架命令建骨架，
-# 或按 .qaw/project.yaml 的字段手写一份，否则会报“项目缺少配置文件”。
+# 没有 .qaw/project.yaml 也能挂：会自动生成一份默认配置并写到
+# <项目>/.qaw/project.yaml（CLI 会提示“已自动生成默认配置”）。
+# 默认配置：通用 pytest 适配器；解释器取当前工作台 venv 的 Python；
+# 用例目录按实际存在的 tests/ 或 test/ 推断（默认 tests/）；
+# 默认带一个允许写操作的 test 环境。已有配置文件时绝不覆盖，
+# 生成后如需改解释器或目录，直接编辑 .qaw/project.yaml 再重新挂载。
 .venv/bin/qaw project add /path/to/your-pytest-repo
 
 # 挂 TestFramework（专用适配器，无需在其仓库内新增 .qaw 配置）
@@ -256,7 +259,7 @@ MCP 故意不提供“直接覆写仓库文件”的免审工具。
 | 现象 | 先检查 |
 | --- | --- |
 | Web 能打开，但跑用例一直排队不动 | 是否只开了 Web 没开 Worker？Web 内置 Worker，一般不用单独开；只用 CLI/MCP 时必须另开 `qaw worker` |
-| 挂项目报“项目缺少配置文件” | 通用适配器要求仓库内有 `.qaw/project.yaml`；先用 `qaw project scaffold` 建骨架，或手写配置文件（见 2.2 节） |
+| 挂项目后用例扫不到 / 跑不起来 | 先看 `<项目>/.qaw/project.yaml` 是否为自动生成的默认配置：默认只扫 `tests/`（或 `test/`），解释器取工作台 venv 的 Python；目录或解释器不对就直接改这个文件，再重新挂载并同步索引 |
 | 草案门禁报“未注册导入” | 只有草案新引入的第三方导入才拦截；目标文件里已有的导入不再拦截（若仍报错，检查草案是否引入了新库） |
 | 用例报第三方库找不到（如 `loguru`） | 挂载项目的解释器配置是否指向项目自己的 `.venv` |
 | `/chat` 提示未配置模型 | 是否配了 Key（页面配置或 `QAW_MODEL_API_KEY` 环境变量），以及 base_url / 模型名是否正确 |

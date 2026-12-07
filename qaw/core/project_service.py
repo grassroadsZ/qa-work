@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,13 @@ import yaml
 from pydantic import ValidationError
 
 from qaw.core.errors import NOT_FOUND, VALIDATION_ERROR, QawError
-from qaw.models import ProjectConfig, ProjectOut
+from qaw.models import (
+    DiscoveryConfig,
+    EnvironmentConfig,
+    GateConfig,
+    ProjectConfig,
+    ProjectOut,
+)
 
 
 def _now() -> str:
@@ -67,46 +74,138 @@ def _validation_message(exc: ValidationError) -> str:
     return "；".join(parts)
 
 
-def register_project(
+def _load_config_file(
+    config_path: Path,
+    adapter_type: str | None,
+) -> ProjectConfig:
+    """读取并校验一份 .qaw/project.yaml，返回 ProjectConfig。"""
+    try:
+        raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise QawError(
+            VALIDATION_ERROR,
+            f"项目配置文件读取失败: {config_path}",
+            {"error": str(exc)},
+        ) from exc
+    if not isinstance(raw, dict):
+        raise QawError(VALIDATION_ERROR, "项目配置文件必须为 YAML 对象")
+    project_raw = raw.get("project")
+    if not isinstance(project_raw, dict):
+        raise QawError(VALIDATION_ERROR, "项目配置缺少 project 段")
+
+    payload = {
+        **project_raw,
+        "adapter": adapter_type or project_raw.get("adapter", "generic_pytest"),
+        "discovery": raw.get("discovery", {}),
+        "environments": raw.get("environments", {}),
+        "gates": raw.get("gates", {}),
+    }
+    try:
+        return ProjectConfig.model_validate(payload)
+    except ValidationError as exc:
+        raise QawError(
+            VALIDATION_ERROR,
+            f"项目配置校验失败: {_validation_message(exc)}",
+            {"errors": [str(error) for error in exc.errors(include_url=False)]},
+        ) from exc
+
+
+def _infer_case_dirs(root: Path) -> list[str]:
+    """按目录里实际存在的测试目录推断用例扫描目录。"""
+    if (root / "tests").is_dir():
+        return ["tests"]
+    if (root / "test").is_dir():
+        return ["test"]
+    return ["tests"]
+
+
+def _default_config_yaml_text(config: ProjectConfig) -> str:
+    """把默认配置序列化为 .qaw/project.yaml 文本（与脚手架同格式）。"""
+    payload = {
+        "project": {
+            "id": config.id,
+            "name": config.name,
+            "adapter": config.adapter,
+            "python_bin": config.python_bin,
+        },
+        "discovery": {
+            "case_dirs": config.discovery.case_dirs,
+            "capability_dirs": config.discovery.capability_dirs,
+            "recipe_dirs": config.discovery.recipe_dirs,
+            "catalog_file": config.discovery.catalog_file,
+        },
+        "environments": {
+            name: {
+                "pytest_args": env.pytest_args,
+                "default_exclude_markers": env.default_exclude_markers,
+                "parallel_args": env.parallel_args,
+                "allow_write": env.allow_write,
+            }
+            for name, env in config.environments.items()
+        },
+        "gates": {
+            "ruff_enabled": config.gates.ruff_enabled,
+            "collect_only": config.gates.collect_only,
+            "forbid_raw_sleep": config.gates.forbid_raw_sleep,
+            "require_docstring_title": config.gates.require_docstring_title,
+            "require_assertion": config.gates.require_assertion,
+        },
+    }
+    return yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
+
+
+def _auto_generate_default_config(
+    root: Path,
+    config_path: Path,
+    adapter_type: str | None,
+) -> ProjectConfig:
+    """为缺配置文件的普通 pytest 仓库写入默认配置，并写完即验。
+
+    只在配置文件不存在时调用，绝不覆盖已有文件；写入后用同一份读取
+    逻辑重新读回校验，读不回即报错，不静默失败。
+    """
+    from qaw.adapters.builtin_scaffold import slugify
+
+    config = ProjectConfig(
+        id=slugify(root.name),
+        name=root.name,
+        adapter=adapter_type or "generic_pytest",
+        python_bin=sys.executable,
+        discovery=DiscoveryConfig(
+            case_dirs=_infer_case_dirs(root),
+            capability_dirs=["services"] if (root / "services").is_dir() else [],
+            recipe_dirs=[".qaw/recipes"],
+            catalog_file=None,
+        ),
+        environments={"test": EnvironmentConfig(allow_write=True)},
+        gates=GateConfig(),
+    )
+    try:
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        config_path.write_text(_default_config_yaml_text(config), encoding="utf-8")
+    except OSError as exc:
+        raise QawError(
+            VALIDATION_ERROR,
+            f"无法写入默认项目配置: {config_path}，请检查目录写权限",
+            {"error": str(exc)},
+        ) from exc
+    # 写完即验：生成的文件必须能被同一份读取逻辑读回。
+    return _load_config_file(config_path, adapter_type)
+
+
+def _register_project(
     conn: sqlite3.Connection,
     root_path: str,
     adapter_type: str | None = None,
-) -> ProjectOut:
-    """注册或刷新挂载项目配置（读取 .qaw/project.yaml 并持久化）。"""
+) -> tuple[ProjectOut, bool]:
+    """注册实现：返回 (项目, 配置是否本次自动生成)。"""
     root = Path(root_path).expanduser().resolve()
     if not root.is_dir():
         raise QawError(VALIDATION_ERROR, f"项目路径不存在或不是目录: {root}")
     config_path = root / ".qaw" / "project.yaml"
+    auto_generated = False
     if config_path.is_file():
-        try:
-            raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-        except (OSError, yaml.YAMLError) as exc:
-            raise QawError(
-                VALIDATION_ERROR,
-                f"项目配置文件读取失败: {config_path}",
-                {"error": str(exc)},
-            ) from exc
-        if not isinstance(raw, dict):
-            raise QawError(VALIDATION_ERROR, "项目配置文件必须为 YAML 对象")
-        project_raw = raw.get("project")
-        if not isinstance(project_raw, dict):
-            raise QawError(VALIDATION_ERROR, "项目配置缺少 project 段")
-
-        payload = {
-            **project_raw,
-            "adapter": adapter_type or project_raw.get("adapter", "generic_pytest"),
-            "discovery": raw.get("discovery", {}),
-            "environments": raw.get("environments", {}),
-            "gates": raw.get("gates", {}),
-        }
-        try:
-            config = ProjectConfig.model_validate(payload)
-        except ValidationError as exc:
-            raise QawError(
-                VALIDATION_ERROR,
-                f"项目配置校验失败: {_validation_message(exc)}",
-                {"errors": [str(error) for error in exc.errors(include_url=False)]},
-            ) from exc
+        config = _load_config_file(config_path, adapter_type)
     elif adapter_type == "testframework":
         from qaw.adapters.plugins.testframework import default_project_config
 
@@ -116,7 +215,8 @@ def register_project(
 
         config = default_project_config(slugify(root.name), root.name)
     else:
-        raise QawError(VALIDATION_ERROR, f"项目缺少配置文件: {config_path}")
+        config = _auto_generate_default_config(root, config_path, adapter_type)
+        auto_generated = True
 
     created_at = _now()
     with conn:
@@ -141,7 +241,30 @@ def register_project(
             ),
         )
     row = conn.execute("SELECT * FROM projects WHERE id = ?", (config.id,)).fetchone()
-    return _project_from_row(row)
+    return _project_from_row(row), auto_generated
+
+
+def register_project(
+    conn: sqlite3.Connection,
+    root_path: str,
+    adapter_type: str | None = None,
+) -> ProjectOut:
+    """注册或刷新挂载项目配置（读取 .qaw/project.yaml 并持久化）。
+
+    缺配置文件时自动生成默认配置并写入 .qaw/project.yaml（见
+    ``register_project_with_notice``）；已有配置文件时行为不变。
+    """
+    project, _ = _register_project(conn, root_path, adapter_type)
+    return project
+
+
+def register_project_with_notice(
+    conn: sqlite3.Connection,
+    root_path: str,
+    adapter_type: str | None = None,
+) -> tuple[ProjectOut, bool]:
+    """与 ``register_project`` 相同，额外返回配置是否本次自动生成。"""
+    return _register_project(conn, root_path, adapter_type)
 
 
 def init_scaffold_project(

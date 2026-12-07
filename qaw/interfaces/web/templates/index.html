@@ -30,7 +30,7 @@
 {% if not current_project %}
   <div class="empty-state panel">
     <h2>还没有挂载项目</h2>
-    <p>请先在终端执行 <code>qaw project add &lt;项目根目录&gt;</code>，项目需包含 <code>.qaw/project.yaml</code>。</p>
+    <p>请先在终端执行 <code>qaw project add &lt;项目根目录&gt;</code>；没有 <code>.qaw/project.yaml</code> 的项目会自动生成默认配置。</p>
   </div>
 {% else %}
   <section class="stat-grid">
