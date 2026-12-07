@@ -103,10 +103,14 @@ def _default_regression_list(conn: sqlite3.Connection, project_id: str, run_id: 
 
 
 def _infer_category(case_result: RunCaseResultOut) -> str:
+    # 环境阻塞关键词只看异常消息首行：error_summary 后半段是用例源码，
+    # 源码里的 timeout=15 这类写法会被子串匹配误判为环境阻塞。
+    summary = case_result.error_summary or ""
+    first_line = summary.strip().splitlines()[0] if summary.strip() else ""
     haystack = " ".join(
         [
             case_result.failure_kind or "",
-            case_result.error_summary or "",
+            first_line,
             *[item.message for item in case_result.assertions_log],
         ]
     ).lower()

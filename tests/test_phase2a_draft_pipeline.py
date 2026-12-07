@@ -170,20 +170,21 @@ def test_gate_blocks_no_assert_in_existing_file(project_env) -> None:
     assert any(error.rule == "require_assertion" for error in ast_gate.errors)
 
 
-def test_gate_blocks_unregistered_import_in_existing_file(project_env) -> None:
+def test_gate_ignores_pre_existing_unregistered_import_in_existing_file(project_env) -> None:
+    """目标文件里本来就有的导入（如 import requests）不应由本次草案的门禁拦截；
+    只有草案新引入的未登记导入才会被拦截（见 test_unregistered_import_guard_unit）。"""
     conn, project_id, root = project_env
     target = root / "tests" / "api" / "test_imports.py"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
-        "import requests\n\n\ndef test_old():\n    assert True\n",
+        "import requests  # noqa: F401\n\n\ndef test_old():\n    assert True\n",
         encoding="utf-8",
     )
     spec = _good_spec("tests/api/test_imports.py")
     draft = _submit_confirmed(conn, project_id, spec)
     draft = draft_service.render_and_check_draft(conn, draft.id)
-    assert draft.status == "gate_failed"
     ast_gate = next(gate for gate in draft.gate_report.gates if gate.name == "ast_guard")
-    assert any(error.rule == "unregistered_import" for error in ast_gate.errors)
+    assert not any(error.rule == "unregistered_import" for error in ast_gate.errors)
 
 
 def test_branch_assertion_guard_unit() -> None:

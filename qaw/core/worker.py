@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from qaw.core import runner_service
+from qaw.core.proc_env import sanitized_child_env
 from qaw.core.redact import redact_dict, redact_text
 from qaw.db import connect
 from qaw.models import RunCaseResultOut, RunOutputPayload, RunSummary
@@ -69,8 +70,11 @@ def _element_text(element: ET.Element) -> str:
 
 
 def _failure_kind(text: str) -> str:
-    lowered = text.lower()
-    if any(keyword in lowered for keyword in _ENV_BLOCK_KEYWORDS):
+    lowered = (text or "").lower()
+    # 环境阻塞关键词只看异常消息首行：JUnit 文本后半段是用例源码，
+    # 源码里的 timeout=15、connect() 这类写法会被子串匹配误判为环境阻塞。
+    first_line = (text or "").strip().splitlines()[0].lower() if (text or "").strip() else ""
+    if any(keyword in first_line for keyword in _ENV_BLOCK_KEYWORDS):
         return "env_block"
     if "assert" in lowered:
         return "assertion_fail"
@@ -467,6 +471,7 @@ class Worker:
         process = subprocess.Popen(
             argv,
             cwd=str(cwd),
+            env=sanitized_child_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

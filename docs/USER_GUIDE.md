@@ -16,7 +16,7 @@ QAWorkbench 是一个单机轻量测试工作台（Python + FastAPI + Jinja2 + H
   过 4 道机械门禁、你确认 Diff 后才写入仓库；
 - **AI 助手**（`/chat`）可以在浏览器里对话，调用与 MCP 完全一致的窄口工具。
 
-数据默认存在仓库根目录下的 `instance/`（可用环境变量 `QAW_DATA_DIR` 改位置），
+数据默认存在运行命令时所在目录下的 `instance/`（可用环境变量 `QAW_DATA_DIR` 改位置），
 模型 Key 与 Apifox Token 只存 `instance/keys/`（文件权限 0600），不进数据库、不进日志。
 
 ## 2. 快速开始
@@ -24,8 +24,9 @@ QAWorkbench 是一个单机轻量测试工作台（Python + FastAPI + Jinja2 + H
 ### 2.1 安装与初始化
 
 ```bash
-# 安装依赖（推荐 uv）
+# 安装依赖（推荐 uv；未装 uv 时可用 venv + pip）
 uv sync --extra dev --extra mcp
+# 备选：python3 -m venv .venv && .venv/bin/pip install -e ".[dev,mcp]"
 
 # 初始化工作台数据目录（默认 instance/）
 export QAW_DATA_DIR=instance
@@ -36,6 +37,9 @@ export QAW_DATA_DIR=instance
 
 ```bash
 # 挂任意 pytest 仓库（通用适配器）
+# 前置条件：仓库内已有 .qaw/project.yaml（声明 python_bin、case_dirs、
+# capability_dirs、recipe_dirs 等）；没有时先用下面脚手架命令建骨架，
+# 或按 .qaw/project.yaml 的字段手写一份，否则会报“项目缺少配置文件”。
 .venv/bin/qaw project add /path/to/your-pytest-repo
 
 # 挂 TestFramework（专用适配器，无需在其仓库内新增 .qaw 配置）
@@ -73,19 +77,19 @@ export QAW_DATA_DIR=instance
 2. **导入接口文档**（第 4 节），看接口变化与覆盖缺口。
 3. **在 `/cases` 挑用例跑**，或在 `/recipes` 造数（第 5、6 节）。
 4. **在 `/runs` 看结果**；失败的去 `/defects` 跟进（第 7 节）。
-5. **缺用例时**，在 `/endpoints` 一键发起补用例草案，走 `/drafts` 门禁与确认（第 8 节）。
+5. **缺用例时**，在 `/drafts` 新建补用例草案，走门禁与确认（第 8 节）。
 6. **重复的“造数 + 跑几条用例”**串成套件（第 9 节），下次一键执行。
 
 ## 4. 接口契约与覆盖（`/endpoints`）
 
-- **导入**：页面点“导入”，上传 Apifox 导出的 OpenAPI 3.0/3.1 JSON/YAML 或 Swagger 2.0；
+- **导入**：页面点“导入并计算 Diff”，上传 Apifox 导出的 OpenAPI 3.0/3.1 JSON/YAML 或 Swagger 2.0；
   CLI：`.venv/bin/qaw endpoint import <project_id> /path/to/openapi.json --version v1`。
 - **版本 Diff**：再次导入新版本后，接口按 `(method, path)` 对比上一快照，
   标记 `added`（新增）、`modified`（必填参数增删、字段类型或枚举变化）、`removed`（已下线，
   提示关联用例需核查）。目录树优先读 `x-apifox-folder`，缺失时回退到 `tags[0]`。
 - **覆盖缺口**：页面可按覆盖状态筛选，直接列出“本次变更中尚未被用例覆盖的接口清单”；
   CLI：`.venv/bin/qaw endpoint gaps <project_id>`。
-  缺口的接口可以一键“发起补用例草案”，跳转到 `/drafts`。
+  缺口清单可对照着在 `/drafts` 手工起草补用例草案（目前没有从接口一键跳转到草案的按钮）。
 - **Apifox 在线同步**：在 `/endpoints` 填 Apifox 项目 ID + 只读 Access Token（保存后只显示掩码），
   点“在线同步”拉取最新 OpenAPI 并做增量 Diff，不会清空重插已有数据。
   CLI：`.venv/bin/qaw apifox config-save <project_id> --project-id <id>`、
@@ -96,20 +100,22 @@ export QAW_DATA_DIR=instance
 ### 用例页
 
 - 按产品 / 模块树形展示中文标题、预期结果、marker、调用链与历史状态；
-- 支持关键词搜索；勾选多条用例后可一键运行，或“存为套件”（见第 9 节）。
+- 支持关键词搜索；点进用例详情点“运行此用例”（跳转到 `/runs` 入队），
+  或直接在 `/runs` 填 targets 入队。页面目前没有勾选批量运行与“存为套件”入口，
+  套件请在 `/suites` 新建（见第 9 节）或用 CLI `qaw suite create`。
 - CLI：`.venv/bin/qaw case search <project_id> --q 关键词`、
   `.venv/bin/qaw case show <project_id> <case_id>`。
 
 ### 执行
 
-- Web：在 `/cases` 勾选后运行，或在 `/runs` 直接入队；
+- Web：在用例详情页点“运行此用例”，或在 `/runs` 直接入队；
   CLI：`.venv/bin/qaw run pytest <project_id> --env test -t tests/api/order/test_order_create.py`。
 - **环境写锁**：同一环境的写 / 造数任务会自动串行排队，只读任务可并发，
   避免多人同时跑导致测试账号数据打架。
 - **执行台**（`/runs`）：队列状态、实时日志流（SSE）、单条用例的断言与 HTTP 轨迹展开、
-  一键重跑失败用例、一键导出 Markdown 测试报告（`/runs/<run_id>/report.md`，
+  失败用例可从 `/defects` 的回归清单一键重跑（或在 `/runs` 重新入队）、一键导出 Markdown 测试报告（`/runs/<run_id>/report.md`，
   CLI：`.venv/bin/qaw report export <run_id>`）。
-- CLI 查看与取消：`.venv/bin/qaw run list`、`.venv/bin/qaw run show <run_id>`、
+- CLI 查看与取消：`.venv/bin/qaw run list <project_id>`、`.venv/bin/qaw run show <run_id>`、
   `.venv/bin/qaw run cancel <run_id>`。
 
 > 注意：用例在哪个 Python 环境里跑，取挂载项目配置的解释器。
@@ -122,14 +128,15 @@ Recipe 是注册好的造数 / 清理 / 探测脚本（如“造一个已开户�
 - 页面按分类展示卡片，点开自动按参数 Schema 渲染表单，提交后右侧实时滚日志，
   结束后展示可一键复制的结果键值表（如手机号、user_id）。
 - CLI：`.venv/bin/qaw recipe list <project_id>`、`.venv/bin/qaw recipe sync <project_id>`、
-  `.venv/bin/qaw recipe run <project_id> <recipe_id> --param amount=100`。
+  `.venv/bin/qaw recipe run <project_id> <recipe_id> --env test --param amount=100`。
+  注意 `--env` 是必填项（Recipe 只能在允许的环境里执行）。
 - 参数有类型、必填、取值范围校验，不合规会中文报错；只能在允许的环境（如 `test`）里执行。
 
 ## 7. 缺陷归因与知识库（`/defects`、`/knowledge`）
 
 ### 缺陷页
 
-失败用例会自动归类：
+失败用例在运行结果里会标注失败类型；从失败运行生成缺陷记录时按此自动归类：
 
 - `env_block`：环境阻塞（如连不上服务），先修环境，不算产品缺陷；
 - `bug`：真实缺陷；
@@ -140,8 +147,9 @@ Recipe 是注册好的造数 / 清理 / 探测脚本（如“造一个已开户�
 
 ### 知识库页
 
-`.qa/` 经验条目（如环境怪癖、Flaky 结论、业务规则）可以在 `/knowledge` 用 Markdown 卡片维护，
+知识库条目（如环境怪癖、Flaky 结论、业务规则）可以在 `/knowledge` 用 Markdown 卡片维护，
 AI 助手与 MCP 都能读到。MCP 工具：`query_knowledge`、`save_knowledge`。
+（目前知识库以后台表存储，未与 `.qa/` 文件双向同步，见第 12 节。）
 
 另外 `qaw/playbooks/` 里有精简任务卡（固定输入输出 Schema），如失败归因、按接口补用例、
 Apifox 同步后补缺口，供助手按步骤执行。
@@ -150,8 +158,8 @@ Apifox 同步后补缺口，供助手按步骤执行。
 
 这是“不会写代码也能补用例”的核心流程，全程确定性、可审计：
 
-1. **提交草案**：在 `/endpoints` 点“发起补用例草案”，或在 `/drafts` 新建；
-   填中文标题、预期结果、调用方法、参数与断言，提交的是结构化 JSON 草案，不是代码。
+1. **提交草案**：在 `/drafts` 新建；填中文标题、预期结果、调用方法、参数与断言，
+   提交的是结构化 JSON 草案，不是代码。
 2. **确认**：点“确认草案”，草案进入 `confirmed` 状态。
    如果门禁失败过，详情页会把草案显示为可编辑文本框，改完再点确认即可重跑门禁。
 3. **渲染与门禁**：点“渲染检查”，工作台按 Jinja2 模板把草案渲染成 Python 代码
@@ -165,13 +173,14 @@ CLI 同样能走全流程：`qaw draft submit / list / show / confirm / render /
 MCP 工具：`submit_draft`、`render_and_check_draft`（仅预览，不改原仓库；
 落盘必须由测试人员在 Web 点确认，或本地 CLI 显式带 `--approve` 交互确认）。
 
-模板目前有 4 类：pytest 用例、Recipe 脚本、Service 方法、API 端点。
+模板目前有 4 类：pytest 用例、Recipe 脚本、Service 方法、重构用例（`refactor_case`）。
+（`api_endpoint` 模板文件存在，但草案提交暂不支持该类型。）
 
 ## 9. 无代码编排套件（`/suites`）
 
 把“Recipe 造数 + 多条 pytest 用例”串成一个套件，下次一键执行：
 
-- 在 `/cases` 勾选多条用例后“存为套件”，或在 `/suites` 新建后加步骤；
+- 在 `/suites` 新建后填步骤 JSON（Recipe 造数 + pytest 用例），或用 CLI `qaw suite create`；
 - 步骤按顺序执行，默认某步失败即停止（`stop_on_fail`，默认开启），服从环境写锁；
 - CLI：`qaw suite list / create / show / run / delete`；MCP 工具：`list_suites`、`run_suite`。
 
@@ -180,8 +189,9 @@ MCP 工具：`submit_draft`、`render_and_check_draft`（仅预览，不改原�
 浏览器内嵌对话助手，调用的工具集与 MCP 完全一致（17 个核心窄口工具），
 没有通用文件读写与 bash 工具。
 
-- **配置模型**：在 `/chat` 配置页填 base_url、模型名与 Key；
-  也可用环境变量：`QAW_MODEL_BASE_URL`（默认 `https://api.openai.com/v1`）、
+- **配置模型**：在 `/chat` 页面：Key 通过“保存 Key”表单单独保存（只显示掩码），
+  base_url 与模型名在发送消息的表单里填写；也可直接用环境变量：
+  `QAW_MODEL_BASE_URL`（默认 `https://api.openai.com/v1`）、
   `QAW_MODEL_MODEL`（默认 `gpt-4o-mini`）、`QAW_MODEL_API_KEY`（回落 `OPENAI_API_KEY`）。
   Key 只存 `instance/keys/`（0600）或环境变量，页面上只显示掩码。
   未配置 Key 时，`/chat` 会明确提示不可用。
@@ -208,9 +218,9 @@ qaw case search <project_id> --q <关键词>
 qaw case show <project_id> <case_id>
 qaw recipe list <project_id>
 qaw recipe sync <project_id>
-qaw recipe run <project_id> <recipe_id> --param k=v
+qaw recipe run <project_id> <recipe_id> --env test --param k=v
 qaw run pytest <project_id> --env test -t <nodeid>
-qaw run list / show <run_id> / cancel <run_id>
+qaw run list <project_id> / show <run_id> / cancel <run_id>
 qaw report export <run_id>
 qaw draft submit / list / show / confirm / render / apply / diff
 qaw suite list / create / show / run / delete
@@ -233,8 +243,12 @@ MCP 故意不提供“直接覆写仓库文件”的免审工具。
 
 - Recipe 的 `regex` 输出格式尚未支持（Phase 1 遗留，见 `docs/deliveries/phase1-mvp.md`）。
 - 缺陷归因目前只产出 `env_block` 与 `bug`，不产出 `flaky` 与 `spec_gap`。
+  环境阻塞只按异常消息首行判断：断言失败即使源码里写了 `timeout=15` 这类字样，
+  也不会被误判为环境阻塞。
 - 套件运行结果不持久化，执行后请通过页面上的运行链接查看。
 - 知识库目前以后台表存储，未与 `.qa/` 文件双向同步。
+- `/endpoints` 没有一键发起补用例草案的按钮，`/cases` 没有勾选批量运行与“存为套件”入口；
+  对应操作分别见第 8、9 节。
 - 本指南未覆盖 Phase 3（多人内网共享、Flaky 统计、独立打包）——尚未实现。
 
 ## 13. 出问题先看这里
@@ -242,6 +256,8 @@ MCP 故意不提供“直接覆写仓库文件”的免审工具。
 | 现象 | 先检查 |
 | --- | --- |
 | Web 能打开，但跑用例一直排队不动 | 是否只开了 Web 没开 Worker？Web 内置 Worker，一般不用单独开；只用 CLI/MCP 时必须另开 `qaw worker` |
+| 挂项目报“项目缺少配置文件” | 通用适配器要求仓库内有 `.qaw/project.yaml`；先用 `qaw project scaffold` 建骨架，或手写配置文件（见 2.2 节） |
+| 草案门禁报“未注册导入” | 只有草案新引入的第三方导入才拦截；目标文件里已有的导入不再拦截（若仍报错，检查草案是否引入了新库） |
 | 用例报第三方库找不到（如 `loguru`） | 挂载项目的解释器配置是否指向项目自己的 `.venv` |
 | `/chat` 提示未配置模型 | 是否配了 Key（页面配置或 `QAW_MODEL_API_KEY` 环境变量），以及 base_url / 模型名是否正确 |
 | Apifox 同步失败 | Token 是否为只读 Access Token、项目 ID 是否正确；同步失败会返回中文错误，按提示修正 |

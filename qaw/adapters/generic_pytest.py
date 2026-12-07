@@ -17,6 +17,7 @@ import yaml
 
 from qaw.adapters.base import SyncResult
 from qaw.core.errors import ADAPTER_ERROR, ENV_FORBIDDEN, QawError
+from qaw.core.proc_env import sanitized_child_env
 from qaw.core.redact import redact_text
 from qaw.models import (
     CapabilityOut,
@@ -414,7 +415,11 @@ def _resolve_executable(root: Path, python_bin: str) -> str | None:
     value = Path(python_bin).expanduser()
     candidate = value if value.is_absolute() else root / value
     if candidate.is_file():
-        return str(candidate.resolve())
+        # 注意不要用 Path.resolve()：.venv/bin/python 通常是指向系统 Python
+        # 的符号链接，resolve 后会变成 /usr/bin/python3.12，丢了 venv 上下文
+        # （sys.prefix 变成 /usr），导致 pytest 等 venv 依赖找不到。
+        # 只做词法上的绝对化，保留符号链接本身。
+        return os.path.abspath(candidate)
     if len(value.parts) > 1 or "/" in python_bin or "\\" in python_bin:
         return None
     return shutil.which(python_bin)
@@ -466,6 +471,7 @@ def _run_process(argv: list[str], cwd: Path, timeout: int = 120) -> subprocess.C
         return subprocess.run(
             argv,
             cwd=cwd,
+            env=sanitized_child_env(),
             check=False,
             capture_output=True,
             text=True,

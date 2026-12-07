@@ -23,7 +23,6 @@ from __future__ import annotations
 import ast
 import difflib
 import json
-import os
 import re
 import sqlite3
 import subprocess
@@ -39,6 +38,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from qaw.adapters.generic_pytest import GenericPytestAdapter, _resolve_project_python
 from qaw.core.errors import ADAPTER_ERROR, GATE_FAILED, NOT_FOUND, VALIDATION_ERROR, QawError
+from qaw.core.proc_env import sanitized_child_env
 from qaw.core.project_service import get_project
 from qaw.core.redact import redact_text
 from qaw.models import (
@@ -614,13 +614,37 @@ def _project_module_roots(root: Path) -> set[str]:
     return roots
 
 
+def _import_roots(content: str) -> set[str]:
+    """提取一段 Python 源码的顶层导入模块名集合（解析失败返回空集）。"""
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return set()
+    roots: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level or not node.module:
+                continue
+            roots.add(node.module.split(".")[0])
+    return roots
+
+
 def _unregistered_import_errors(
     content: str,
     file_path: str,
     allowed_roots: set[str],
+    existing_roots: set[str] | frozenset[str] = frozenset(),
 ) -> list[GateErrorItem]:
     """未登记导入检查：导入的顶层模块须为标准库、pytest、项目内模块或
-    已登记在能力目录中的模块，否则视为非法导入。"""
+    已登记在能力目录中的模块，否则视为非法导入。
+
+    只检查相对目标文件已存在内容新增的导入：目标文件里本来就有的导入
+    （如用例文件早就 ``import httpx``）是仓库已有的代码，不应由本次
+    草案的门禁重复拦截；否则往任何引用了第三方库的既有用例文件里追加
+    用例都会被门禁挡住。
+    """
     errors: list[GateErrorItem] = []
     try:
         tree = ast.parse(content, filename=file_path)
@@ -639,7 +663,7 @@ def _unregistered_import_errors(
         else:
             continue
         for name in names:
-            if name in stdlib_roots or name in allowed_roots:
+            if name in stdlib_roots or name in allowed_roots or name in existing_roots:
                 continue
             errors.append(
                 GateErrorItem(
@@ -699,7 +723,14 @@ def _extra_ast_guard(
     errors: list[GateErrorItem] = []
     for file_path, content in sorted(rendered_files.items()):
         errors.extend(_branch_assertion_errors(content, file_path))
-        errors.extend(_unregistered_import_errors(content, file_path, allowed))
+        existing_roots: set[str] = set()
+        existing_path = root / file_path
+        if existing_path.is_file():
+            try:
+                existing_roots = _import_roots(existing_path.read_text(encoding="utf-8"))
+            except OSError:
+                existing_roots = set()
+        errors.extend(_unregistered_import_errors(content, file_path, allowed, existing_roots))
         errors.extend(_dangerous_call_errors(content, file_path))
     return errors
 
@@ -721,9 +752,14 @@ def _run_smoke_gate(
     rendered_files: dict[str, str],
     target_file: str,
     python_bin: str,
+    function_name: str = "",
 ) -> GateCheckItem:
     """可选单条真实试跑门禁：在临时沙箱中实际执行渲染出的用例文件。
 
+    只跑本次草案新增的那一条用例（``target_file::function_name``），
+    不跑整个目标文件：否则文件里其他无关用例失败时，本次草案的试跑
+    也会被连带判失败。
+    
     必须用被测项目配置的 Python 解释器（``config.python_bin``，如
     TestFramework 的独立 .venv），不得用工作台自身的 ``sys.executable``：
     否则挂载有独立依赖（如 loguru、pymysql）的项目时会直接 ModuleNotFoundError。
@@ -738,10 +774,11 @@ def _run_smoke_gate(
         target = base / target_file
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(rendered_files[target_file], encoding="utf-8")
-        env = {**os.environ, "PYTHONPATH": str(root)}
+        env = {**sanitized_child_env(), "PYTHONPATH": str(root)}
         try:
+            nodeid = f"{target}::{function_name}" if function_name else str(target)
             completed = subprocess.run(
-                [python, "-m", "pytest", str(target), "-q", "--no-header"],
+                [python, "-m", "pytest", nodeid, "-q", "--no-header"],
                 cwd=base,
                 env=env,
                 check=False,
@@ -783,6 +820,7 @@ def _run_quality_gates(
     *,
     run_smoke: bool,
     target_file: str,
+    function_name: str = "",
 ) -> GateReport:
     """按 §7.2 顺序执行 4 道门禁，返回 §11.4 结构的 GateReport。"""
     root = Path(project.root_path).expanduser().resolve()
@@ -833,7 +871,7 @@ def _run_quality_gates(
     )
     if run_smoke and draft_type in {"pytest_case", "refactor_case"} and first_three_ok:
         gates_by_name["smoke_run"] = _run_smoke_gate(
-            root, rendered_files, target_file, project.config.python_bin
+            root, rendered_files, target_file, project.config.python_bin, function_name
         )
         report.gates = [gates_by_name[name] for name in _GATE_NAMES]
     report.passed = all(gate.passed for gate in report.gates if gate.passed is not None)
@@ -874,6 +912,7 @@ def render_and_check_draft(
         rendered_files,
         run_smoke=run_smoke,
         target_file=target_file,
+        function_name=str(spec.get("function_name") or ""),
     )
     status = "gate_passed" if gate_report.passed else "gate_failed"
     with conn:
