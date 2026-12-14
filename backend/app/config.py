@@ -1,0 +1,35 @@
+import os
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+_cfg_file = ROOT / "config.yaml"
+_cfg = yaml.safe_load(_cfg_file.read_text(encoding="utf-8")) if _cfg_file.exists() else {}
+
+
+def _get(path, default):
+    cur = _cfg
+    for k in path.split("."):
+        if not isinstance(cur, dict) or k not in cur:
+            return default
+        cur = cur[k]
+    return cur
+
+
+class Settings:
+    host = os.environ.get("QA_WORK_HOST", _get("server.host", "127.0.0.1"))
+    port = int(os.environ.get("QA_WORK_PORT", _get("server.port", 8000)))
+    data_dir = Path(os.environ.get("QA_WORK_DATA_DIR", _get("data_dir", str(ROOT / "data"))))
+    # Apifox 密码等敏感配置加密密钥只走环境变量，不进 config.yaml / Git
+    secret_key = os.environ.get("QA_WORK_SECRET_KEY", "")
+    ai_base_url = os.environ.get("MAGPIE_BASE_URL", _get("ai.base_url", ""))
+    ai_api_key = os.environ.get("MAGPIE_API_KEY", _get("ai.api_key", ""))
+    ai_model = _get("ai.model", "")
+    ai_reviewer_model = _get("ai.reviewer_model", "")
+
+
+settings = Settings()
+settings.data_dir.mkdir(parents=True, exist_ok=True)
+(settings.data_dir / "reports").mkdir(exist_ok=True)
+(settings.data_dir / "backups").mkdir(exist_ok=True)

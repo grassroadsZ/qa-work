@@ -1,0 +1,198 @@
+"""运行时数据表。功能用例/接口用例/契约/知识库正文绝不落库，只存 Git 文件。"""
+from datetime import datetime, timezone
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .db import Base
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+class Project(Base):
+    __tablename__ = "projects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    asset_repo_path: Mapped[str] = mapped_column(String(500), unique=True)
+    # {"vonci": {"share_url": "...", "password_enc": "..."}} 密码用 QA_WORK_SECRET_KEY 加密后存
+    apifox_services_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class Environment(Base):
+    __tablename__ = "environments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    name: Mapped[str] = mapped_column(String(100))
+    # 定死为服务名到地址的 JSON 映射：{"vonci": "http://127.0.0.1:9001", ...}
+    base_urls_json: Mapped[str] = mapped_column(Text, default="{}")
+    headers_json: Mapped[str] = mapped_column(Text, default="{}")
+    # 定死结构示例：
+    # {"api": "vonci POST /api/login",
+    #  "params": {"cust_id": "100001", "password": "${ENV_LOGIN_PASSWORD}"},
+    #  "token_path": "data.token", "header_name": "Authorization", "header_prefix": "Bearer "}
+    login_config_json: Mapped[str] = mapped_column(Text, nullable=True)
+    db_config_json: Mapped[str] = mapped_column(Text, nullable=True)  # 只读连接，密码走环境变量引用
+    account_pool_json: Mapped[str] = mapped_column(Text, default="{}")
+    webhook_url: Mapped[str] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class AccountLease(Base):
+    __tablename__ = "account_leases"
+    __table_args__ = (UniqueConstraint("environment_id", "pool_name", "account_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    environment_id: Mapped[int] = mapped_column(ForeignKey("environments.id"))
+    pool_name: Mapped[str] = mapped_column(String(100))
+    account_key: Mapped[str] = mapped_column(String(100))
+    execution_id: Mapped[int] = mapped_column(Integer)
+    leased_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)  # 默认 leased_at+600s，过期视为空闲
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    title: Mapped[str] = mapped_column(String(200), default="")
+    stage: Mapped[str] = mapped_column(String(50), default="idle")  # idle/awaiting_plan_confirm/reviewing_draft
+    intent: Mapped[str] = mapped_column(String(50), nullable=True)
+    pending_plan_json: Mapped[str] = mapped_column(Text, nullable=True)
+    active_draft_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    auto_confirm_plan: Mapped[bool] = mapped_column(Boolean, default=False)  # 计划自动确认开关，默认关
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"))
+    role: Mapped[str] = mapped_column(String(20))
+    content: Mapped[str] = mapped_column(Text)
+    referenced_files_json: Mapped[str] = mapped_column(Text, default="[]")
+    agent_run_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    draft_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    agent_name: Mapped[str] = mapped_column(String(100))
+    model_name: Mapped[str] = mapped_column(String(100), default="")
+    prompt_version: Mapped[str] = mapped_column(String(100), default="")
+    tool_calls_json: Mapped[str] = mapped_column(Text, default="[]")
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(50), default="success")
+    error_message: Mapped[str] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class Draft(Base):
+    __tablename__ = "drafts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    conversation_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String(50))  # functional_case/api_case/custom_function/knowledge
+    target_asset_id: Mapped[str] = mapped_column(String(50), nullable=True)
+    payload_json: Mapped[str] = mapped_column(Text)
+    gate_result_json: Mapped[str] = mapped_column(Text, default="{}")
+    diff_json: Mapped[str] = mapped_column(Text, nullable=True)
+    review_status: Mapped[str] = mapped_column(String(50), default="pending")
+    status: Mapped[str] = mapped_column(String(50), default="pending")  # pending/adopted/superseded/discarded
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    parent_draft_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    model_name: Mapped[str] = mapped_column(String(100), nullable=True)
+    prompt_version: Mapped[str] = mapped_column(String(100), nullable=True)
+    references_json: Mapped[str] = mapped_column(Text, default="[]")
+    adopted_commit_hash: Mapped[str] = mapped_column(String(100), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class ReviewFinding(Base):
+    __tablename__ = "review_findings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    draft_id: Mapped[int] = mapped_column(ForeignKey("drafts.id"))
+    category: Mapped[str] = mapped_column(String(50))
+    target: Mapped[str] = mapped_column(String(200))
+    action: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(50), default="open")
+
+
+class ExecutionBatch(Base):
+    __tablename__ = "execution_batches"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    environment_id: Mapped[int] = mapped_column(Integer)
+    trigger_type: Mapped[str] = mapped_column(String(50), default="manual")
+    filter_json: Mapped[str] = mapped_column(Text, default="{}")
+    total_count: Mapped[int] = mapped_column(Integer, default=0)
+    passed_count: Mapped[int] = mapped_column(Integer, default=0)
+    failed_count: Mapped[int] = mapped_column(Integer, default=0)
+    skipped_count: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(50), default="running")
+    callback_url: Mapped[str] = mapped_column(String(500), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+
+
+class Execution(Base):
+    __tablename__ = "executions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    batch_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    environment_id: Mapped[int] = mapped_column(Integer)
+    api_case_id: Mapped[str] = mapped_column(String(50))
+    trigger_type: Mapped[str] = mapped_column(String(50), default="manual")
+    status: Mapped[str] = mapped_column(String(50), default="running")
+    failure_phase: Mapped[str] = mapped_column(String(50), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    report_path: Mapped[str] = mapped_column(String(500), nullable=True)  # data/reports 下，不进 Git
+    summary_json: Mapped[str] = mapped_column(Text, nullable=True)
+
+
+class ContractSync(Base):
+    __tablename__ = "contract_syncs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    service_name: Mapped[str] = mapped_column(String(100))
+    commit_hash: Mapped[str] = mapped_column(String(100), nullable=True)
+    diff_summary_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class Impact(Base):
+    """只存变更事件记录；覆盖状态永远实时计算，界面以实时计算为准。"""
+    __tablename__ = "impacts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    source_type: Mapped[str] = mapped_column(String(50))
+    source_id: Mapped[str] = mapped_column(String(300))
+    affected_asset_type: Mapped[str] = mapped_column(String(50))
+    affected_asset_id: Mapped[str] = mapped_column(String(50))
+    is_breaking: Mapped[bool] = mapped_column(Boolean, default=False)
+    change_detail_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(50), default="pending")
+    resolved_by_commit: Mapped[str] = mapped_column(String(100), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    action: Mapped[str] = mapped_column(String(100))
+    target_type: Mapped[str] = mapped_column(String(50))
+    target_id: Mapped[str] = mapped_column(String(100))
+    file_path: Mapped[str] = mapped_column(String(500), nullable=True)
+    commit_hash: Mapped[str] = mapped_column(String(100), nullable=True)
+    detail_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)

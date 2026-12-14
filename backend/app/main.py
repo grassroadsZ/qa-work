@@ -1,0 +1,39 @@
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from .config import settings
+from .db import init_db
+from .routers import projects
+
+app = FastAPI(title="qa-work")
+app.include_router(projects.router)
+
+
+@app.on_event("startup")
+def _startup():
+    init_db()
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+
+_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if _dist.exists():
+    app.mount("/assets", StaticFiles(directory=_dist / "assets"), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa(full_path: str):
+        f = _dist / full_path
+        if full_path and f.is_file() and _dist in f.resolve().parents:
+            return FileResponse(f)
+        return FileResponse(_dist / "index.html")
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host=settings.host, port=settings.port)

@@ -1,0 +1,10 @@
+server:
+  host: "127.0.0.1"
+  port: 8000
+data_dir: "./data"
+ai:
+  base_url: "http://127.0.0.1:8080/v1"   # Magpie 网关，只写到 /v1
+  api_key: ""                            # 或用环境变量 MAGPIE_API_KEY
+  model: ""
+  reviewer_model: ""
+# Apifox 密码加密密钥只走环境变量 QA_WORK_SECRET_KEY，不写进任何文件

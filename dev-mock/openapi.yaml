@@ -1,0 +1,162 @@
+openapi: 3.0.3
+info:
+  title: dev-mock broker
+  version: 1.0.0
+paths:
+  /api/login:
+    post:
+      summary: 客户登录
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginIn'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginOut'
+  /api/account/query:
+    post:
+      summary: 账户查询
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cust_id]
+              properties:
+                cust_id: {type: string, description: 客户号}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          cust_id: {type: string}
+                          status: {type: string, description: 账户状态}
+                          available_balance: {type: number}
+                          frozen_amount: {type: number}
+  /api/order/orderAdd:
+    post:
+      summary: 委托下单
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderIn'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          entrust_no: {type: string}
+                          status: {type: string}
+  /api/order/orderQuery:
+    post:
+      summary: 委托查询
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cust_id, entrust_no]
+              properties:
+                cust_id: {type: string}
+                entrust_no: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          entrust_no: {type: string}
+                          stock_code: {type: string}
+                          status: {type: string}
+  /api/order/cancel:
+    post:
+      summary: 委托撤单
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cust_id, entrust_no]
+              properties:
+                cust_id: {type: string}
+                entrust_no: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          entrust_no: {type: string}
+                          status: {type: string}
+components:
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        code: {type: integer, description: 业务码，0成功}
+        message: {type: string}
+    LoginIn:
+      type: object
+      required: [cust_id, password]
+      properties:
+        cust_id: {type: string, description: 客户号}
+        password: {type: string, description: 交易密码}
+    LoginOut:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                token: {type: string}
+                cust_id: {type: string}
+    OrderIn:
+      type: object
+      required: [cust_id, stock_code, entrust_bs, entrust_amount, entrust_price]
+      properties:
+        cust_id: {type: string, description: 客户号}
+        stock_code: {type: string, description: 证券代码}
+        entrust_bs: {type: string, description: 买卖方向，1买 2卖}
+        entrust_amount: {type: integer, description: 委托数量}
+        entrust_price: {type: string, description: 委托价格}
+        ext_info:
+          type: object
+          properties:
+            channel: {type: string}
