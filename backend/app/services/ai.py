@@ -12,9 +12,9 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from ..config import settings
-from . import cases, contract, gates
+from . import cases, contract, functions, gates
 
-PROMPT_VERSION = "m2-1"
+PROMPT_VERSION = "m3-1"
 SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
                 "断言必须对应验证点的判定标准并带 verifies；SQL 只允许单条只读 SELECT + 绑定变量。")
 
@@ -66,8 +66,17 @@ class ReviewOut(BaseModel):
     findings: list[Finding] = []
 
 
+class FailureAnalysisOut(BaseModel):
+    category: str  # defect / case_issue / environment / none
+    category_label: str  # 缺陷 / 用例问题 / 环境问题 / 无失败
+    confidence: str = "medium"  # high / medium / low
+    reason: str
+    evidence: list[str] = []
+    suggestions: list[str] = []
+
+
 # ---------- 工具（最小工具集，闭包绑定项目资产仓库） ----------
-def _tools(repo: Path, names: list[str], captured: dict):
+def _tools(repo: Path, names: list[str], captured: dict, report: dict | None = None):
     def list_contracts(keyword: str = "") -> str:
         """查接口清单（api_key/名称/路径），生成前先查有什么接口。"""
         ops = contract.scan_contracts(repo)
@@ -107,8 +116,19 @@ def _tools(repo: Path, names: list[str], captured: dict):
         result = gates.run_gates(repo, kind, payload)
         return json.dumps(result.to_dict(), ensure_ascii=False)
 
+    def list_functions() -> str:
+        """可用内置函数清单（参数 source=func 时先查这里，没有合适的才提议新增）。"""
+        return json.dumps(functions.list_functions(), ensure_ascii=False)
+
+    def get_report(execution_id: int) -> str:
+        """读执行报告摘要（失败步骤、请求响应、断言结果，已脱敏），失败分析用。"""
+        if not report or int(report.get("execution_id") or 0) != int(execution_id):
+            return f"执行 {execution_id} 报告未提供"
+        return json.dumps(report, ensure_ascii=False, default=str)
+
     pool = {f.__name__: f for f in (list_contracts, get_contract, list_functional_cases, get_functional_case,
-                                    search_knowledge, search_requirements, create_draft)}
+                                    search_knowledge, search_requirements, create_draft,
+                                    list_functions, get_report)}
     return [function_tool(pool[n]) for n in names]
 
 
@@ -126,7 +146,7 @@ def _search_md(base: Path, keyword: str) -> list[dict]:
 
 
 # ---------- Agent 定义（writer/reviewer/需求分析/接口规划，配置网关即走真实模型） ----------
-def build_agents(repo: Path, captured: dict) -> dict:
+def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict:
     model, reviewer_model = settings.ai_model, settings.ai_reviewer_model or settings.ai_model
     return {
         "requirement_analyst": Agent(
@@ -150,11 +170,21 @@ def build_agents(repo: Path, captured: dict) -> dict:
             name="接口用例writer", model=model, output_type=DraftOut,
             instructions=(f"你是接口用例 writer。根据功能用例+契约生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
                           f"前置条件必须落 setup 或账号池；covers 带 point/fc_version/point_hash/type。{SYSTEM_RULES}"),
-            tools=_tools(repo, ["list_contracts", "get_contract", "search_knowledge", "create_draft"], captured)),
+            tools=_tools(repo, ["list_contracts", "get_contract", "search_knowledge",
+                                "list_functions", "create_draft"], captured)),
         "ac_reviewer": Agent(
             name="接口用例reviewer", model=reviewer_model, output_type=ReviewOut,
             instructions="你是接口用例 reviewer，独立审稿：断言强度、假覆盖、编造字段。只给结构化意见，不改稿。",
             tools=_tools(repo, ["get_contract"], captured)),
+        "failure_analyst": Agent(
+            name="失败分析", model=model, output_type=FailureAnalysisOut,
+            instructions=("你是失败分析 Agent。先调 get_report 读执行报告（已脱敏），必要时调 get_contract "
+                          "核对字段口径，把失败分流为 defect（缺陷）/ case_issue（用例问题）/ "
+                          "environment（环境问题）三类之一，给出证据与修复建议。"
+                          "连接失败、超时、401/403、登录失败、前置数据不满足归环境问题；"
+                          "接口正常返回但断言期望与实际不一致、引用/参数/SQL 写错归用例问题；"
+                          "业务字段为空、状态流转错误、资金增量不一致归缺陷。不要编造报告里没有的事实。"),
+            tools=_tools(repo, ["get_report", "get_contract"], captured, report=report)),
     }
 
 
@@ -219,6 +249,121 @@ async def review_draft(repo: Path, kind: str, payload: dict) -> list[dict]:
 
 def _plan_ctx(ctx):
     return {k: ctx[k] for k in ("requirement_file", "fc_id", "instruction") if ctx.get(k)}
+
+
+async def analyze_failure(repo: Path, report: dict) -> tuple[dict, list]:
+    """失败分流：真实模式走失败分析 Agent（get_report 工具），mock 走规则分流替身。"""
+    started = time.time()
+    if ai_mode() == "real":
+        agent = build_agents(repo, {}, report=report)["failure_analyst"]
+        out = await Runner.run(
+            agent, f"分析执行 #{report.get('execution_id')}（{report.get('api_case_id')}）的失败，"
+                   "先调 get_report 读报告再分流。", max_turns=20)
+        result = out.final_output.model_dump()
+    else:
+        result = _mock_triage(report)
+    result.update(execution_id=report.get("execution_id"), api_case_id=report.get("api_case_id"),
+                  ai_mode=ai_mode())
+    tool_calls = [{"tool": "get_report", "input": report.get("execution_id"),
+                   "output": f"{report.get('api_case_id')} {report.get('status')}"
+                             f"（失败阶段 {report.get('failure_phase')}）"},
+                  {"tool": "failure_analyst", "output": f"{result['category_label']}：{result['reason']}",
+                   "duration_ms": int((time.time() - started) * 1000)}]
+    return result, tool_calls
+
+
+def _mock_triage(report: dict) -> dict:
+    """mock 规则分流（无网关替身）：缺陷 / 用例问题 / 环境问题。"""
+    status = report.get("status")
+    if status == "passed":
+        return {"category": "none", "category_label": "无失败", "confidence": "high",
+                "reason": "执行全部通过，无需分流。", "evidence": [], "suggestions": []}
+    if status == "skipped":
+        return {"category": "environment", "category_label": "环境问题", "confidence": "high",
+                "reason": report.get("message") or "执行被跳过。",
+                "evidence": [report.get("message") or "skipped"],
+                "suggestions": ["在交易时段重跑，或确认用例 requires_trading_hours 是否必要。"]}
+    steps = report.get("steps") or []
+    bad = [s for s in steps if s.get("status") in ("failed", "error") and not s.get("ignored")]
+    failed_asserts = [(s, a) for s in bad for a in s.get("assertions") or [] if not a.get("passed")]
+    evidence = []
+    for s in bad:
+        if s.get("error"):
+            evidence.append(f"[{s.get('phase')}] {s.get('name')}：{s['error']}")
+    for s, a in failed_asserts:
+        evidence.append(f"[{s.get('phase')}] {s.get('name')} 断言 {a.get('type')} "
+                        f"{a.get('path') or a.get('column') or ''} {a.get('op')} "
+                        f"期望 {a.get('expected')!r}，实际 {a.get('actual')!r}")
+    text = " ".join(evidence) + " " + str(report.get("message") or "")
+    phase = report.get("failure_phase")
+
+    def out(category, label, confidence, reason, suggestions):
+        return {"category": category, "category_label": label, "confidence": confidence,
+                "reason": reason, "evidence": evidence[:8], "suggestions": suggestions}
+
+    # 环境问题：登录/连接/超时/鉴权/前置数据
+    if phase == "login" or re.search(r"自动登录失败|401|403|未提取到 token", text):
+        return out("environment", "环境问题", "high",
+                   "自动登录或鉴权失败，业务步骤未真正执行，先查环境 login_config 与账号密码。",
+                   ["核对环境 login_config（api/params/token_path/header_name）与 ENV 变量是否设置。",
+                    "手工调登录接口确认账号可用。"])
+    if re.search(r"请求失败|ConnectError|ConnectTimeout|ReadTimeout|Connection refused|"
+                 r"Name or service not known|账号池.*(为空|全部被占用)|环境变量 .* 未设置|"
+                 r"base_urls 未配置|未配置 db_config|DB 查询失败: (unable to open|no such table)", text):
+        return out("environment", "环境问题", "high",
+                   "连接/配置/资源类错误，被测服务或环境配置不可用，不是业务断言失败。",
+                   ["确认被测服务已启动、base_urls 地址可达。", "核对环境 DB 连接、账号池与 ENV 变量。"])
+    if phase == "setup":
+        return out("environment", "环境问题", "medium",
+                   "setup 前置条件不满足（账户状态/余额等），业务步骤未执行。",
+                   ["检查账号池账号状态与资金，必要时换账号或先入金。",
+                    "确认 setup 断言阈值与当前数据匹配。"])
+    # 用例问题：引用/参数/函数/SQL 写法
+    if re.search(r"引用 .* 不存在|提取变量 .* 失败|函数 .* (不存在|执行失败)|"
+                 r"文件参数 .* 不存在|路径参数 .* 未在|api 格式|source=.* 不合法|"
+                 r"SQL (必须是|只允许|参数必须|绑定变量|为空)|include 引用", text):
+        return out("case_issue", "用例问题", "high",
+                   "用例本身的引用/参数/SQL 写法有问题，请求未正确发出或变量未提取到。",
+                   ["按报错修正 YAML（ref 步骤名.变量名、extract、绑定变量），过门禁后重跑。"])
+    if any(a.get("type") == "duration_ms" for _, a in failed_asserts):
+        return out("environment", "环境问题", "medium",
+                   "仅耗时断言未过，功能结果正常，优先怀疑环境/网络慢。",
+                   ["重跑确认是否偶发；持续超限再查被测服务性能或放宽阈值。"])
+    # 缺陷：关键业务字段为空 / DB 增量不一致 / 业务码异常且多断言失败
+    if any(a.get("op") == "not_empty" for _, a in failed_asserts):
+        return out("defect", "缺陷", "medium",
+                   "关键业务字段为空（如委托编号未返回），接口未按契约产出结果。",
+                   ["带报告请求/响应提缺陷，核对契约响应字段。"])
+    if any(a.get("type") == "db" for _, a in failed_asserts):
+        return out("defect", "缺陷", "medium",
+                   "DB 交叉断言不一致（如冻结资金增量不对），接口返回与落库状态对不上。",
+                   ["核对落库记录与期望增量，确认是异步延迟（加大 retry）还是真实资金错误后提缺陷。"])
+    http_bad = [a for _, a in failed_asserts if a.get("type") == "status_code"
+                and isinstance(a.get("actual"), int) and a["actual"] >= 400]
+    if http_bad and http_bad[0]["actual"] >= 500:
+        return out("defect", "缺陷", "medium",
+                   f"被测服务返回 HTTP {http_bad[0]['actual']}，服务端异常。",
+                   ["查被测服务日志定位异常，附报告请求提缺陷。"])
+    if http_bad:
+        return out("environment", "环境问题", "medium",
+                   f"被测服务返回 HTTP {http_bad[0]['actual']}，接口路径或鉴权配置可能不对。",
+                   ["核对契约路径与环境 base_urls、登录 token 注入。"])
+    biz_code_bad = any(a.get("path") == "code" and a.get("actual") not in (0, "0", None)
+                       for _, a in failed_asserts)
+    if biz_code_bad or len(failed_asserts) > 1:
+        return out("defect", "缺陷", "medium",
+                   "业务码异常或多条断言同时失败，接口行为与预期业务规则不符。",
+                   ["对照需求/契约确认期望口径无误后提缺陷，附报告链接。"])
+    # 单条断言期望与实际不一致、接口正常返回：优先怀疑断言写错
+    if len(failed_asserts) == 1:
+        s, a = failed_asserts[0]
+        return out("case_issue", "用例问题", "medium",
+                   f"接口正常返回，仅一条断言期望与实际不一致（{a.get('path')} 期望 "
+                   f"{a.get('expected')!r}，实际 {a.get('actual')!r}），优先怀疑断言期望写错。",
+                   ["对照需求与契约核对该字段的正确期望；期望无误则改判缺陷并提单。",
+                    "在对话里说清正确期望，可生成修订草案。"])
+    return out("defect", "缺陷", "low", "未能按规则明确分流，按缺陷暂记，需人工看报告确认。",
+               ["打开报告看失败步骤请求/响应，人工判定后沉淀到知识库。"])
 
 
 # ---------- mock 规则生成器（无网关时的本地替身） ----------

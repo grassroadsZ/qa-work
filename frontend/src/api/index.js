@@ -28,4 +28,14 @@ export const api = {
     return http.post(`/projects/${pid}/requirements`, fd).then(r => r.data)
   },
   requirements: (pid) => http.get(`/projects/${pid}/requirements`).then(r => r.data),
+  // M3 环境 / 执行 / 报告 / 失败分析
+  environments: (pid) => http.get(`/projects/${pid}/environments`).then(r => r.data),
+  createEnvironment: (pid, body) => http.post(`/projects/${pid}/environments`, body).then(r => r.data),
+  updateEnvironment: (pid, eid, body) => http.put(`/projects/${pid}/environments/${eid}`, body).then(r => r.data),
+  deleteEnvironment: (pid, eid) => http.delete(`/projects/${pid}/environments/${eid}`).then(r => r.data),
+  execute: (pid, body) => http.post(`/projects/${pid}/executions`, body).then(r => r.data),
+  executions: (pid, acId) => http.get(`/projects/${pid}/executions`, { params: acId ? { api_case_id: acId } : {} }).then(r => r.data),
+  execution: (eid) => http.get(`/executions/${eid}`).then(r => r.data),
+  analyzeExecution: (eid) => http.post(`/executions/${eid}/analyze`).then(r => r.data),
+  functions: () => http.get('/functions').then(r => r.data),
 }

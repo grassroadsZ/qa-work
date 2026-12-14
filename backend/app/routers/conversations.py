@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..db import get_db
-from ..services import ai, cases, drafts as draft_svc, git_repo
+from ..services import ai, cases, drafts as draft_svc, git_repo, report as report_svc
 
 router = APIRouter(prefix="/api", tags=["conversations"])
 
@@ -208,6 +208,29 @@ async def _handle_message(db, conv, text):
     project = _project(db, conv.project_id)
     repo = Path(project.asset_repo_path)
     msgs = [_add_msg(db, conv, "user", text)]
+
+    # 失败分析联动：报告页「AI 分析失败」跳对话预填「分析执行报告 #<id> …」
+    exec_match = re.search(r"(?:执行报告|执行|exec)\s*#?(\d+)", text)
+    if exec_match and re.search(r"分析|分流|失败原因", text):
+        eid = int(exec_match.group(1))
+        execution = db.get(models.Execution, eid)
+        report = report_svc.load_report(execution.report_path) if execution else None
+        if not execution or execution.project_id != conv.project_id or not report:
+            msgs.append(_add_msg(db, conv, "assistant", f"执行 #{eid} 报告不存在或不属于当前项目。"))
+            return msgs
+        started = time.time()
+        analysis, tool_calls = await ai.analyze_failure(repo, report)
+        run = _record_run(db, conv, "失败分析", tool_calls, started)
+        lines = [f"执行 #{eid}（{execution.api_case_id}）失败分析：{analysis['category_label']}"
+                 f"（置信度 {analysis['confidence']}，ai_mode={analysis['ai_mode']}）",
+                 analysis["reason"]]
+        if analysis.get("evidence"):
+            lines.append("证据：\n" + "\n".join(f"- {e}" for e in analysis["evidence"]))
+        if analysis.get("suggestions"):
+            lines.append("建议：\n" + "\n".join(f"- {x}" for x in analysis["suggestions"]))
+        lines.append(f"报告：/reports/{eid}")
+        msgs.append(_add_msg(db, conv, "assistant", "\n".join(lines), agent_run_id=run.id))
+        return msgs
 
     if conv.stage == "awaiting_plan_confirm":
         if re.search(r"取消|不要了|算了", text):

@@ -17,6 +17,21 @@ class EnvironmentCreate(BaseModel):
     webhook_url: str | None = None
 
 
+class EnvironmentUpdate(BaseModel):
+    name: str | None = None
+    base_urls: dict[str, str] | None = None
+    headers: dict | None = None
+    login_config: dict | None = None
+    db_config: dict | None = None
+    account_pool: dict | None = None
+    webhook_url: str | None = None
+
+
+class ExecutionCreate(BaseModel):
+    api_case_id: str
+    environment_id: int
+
+
 class ConversationCreate(BaseModel):
     project_id: int
     title: str = ""

@@ -131,6 +131,7 @@ onMounted(async () => {
   if (!props.pid) return
   await loadList()
   if (conversations.value.length) await open(conversations.value[0].id)
+  if (route.query.prefill && route.query.autosend) await send()  // 报告页 AI 分析跳对话自动发送
 })
 </script>
 

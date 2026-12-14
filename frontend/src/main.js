@@ -7,6 +7,8 @@ import Chat from './views/Chat.vue'
 import FunctionalCases from './views/FunctionalCases.vue'
 import ApiCases from './views/ApiCases.vue'
 import Contracts from './views/Contracts.vue'
+import Environments from './views/Environments.vue'
+import Report from './views/Report.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -16,6 +18,8 @@ const router = createRouter({
     { path: '/functional-cases', component: FunctionalCases },
     { path: '/api-cases', component: ApiCases },
     { path: '/contracts', component: Contracts },
+    { path: '/environments', component: Environments },
+    { path: '/reports/:id', component: Report },
   ],
 })
 createApp(App).use(router).use(ElementPlus).mount('#app')

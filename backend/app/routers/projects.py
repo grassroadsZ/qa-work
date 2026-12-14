@@ -43,32 +43,6 @@ async def create_project(body: schemas.ProjectCreate, db: Session = Depends(get_
     return _project_out(p)
 
 
-@router.get("/projects/{pid}/environments")
-def list_environments(pid: int, db: Session = Depends(get_db)):
-    _project(db, pid)
-    rows = db.query(models.Environment).filter_by(project_id=pid)
-    return [{"id": e.id, "name": e.name, "base_urls": json.loads(e.base_urls_json or "{}"),
-             "headers": json.loads(e.headers_json or "{}"),
-             "login_config": json.loads(e.login_config_json) if e.login_config_json else None,
-             "account_pool": json.loads(e.account_pool_json or "{}")} for e in rows]
-
-
-@router.post("/projects/{pid}/environments")
-def create_environment(pid: int, body: schemas.EnvironmentCreate, db: Session = Depends(get_db)):
-    _project(db, pid)
-    e = models.Environment(project_id=pid, name=body.name,
-                           base_urls_json=json.dumps(body.base_urls, ensure_ascii=False),
-                           headers_json=json.dumps(body.headers, ensure_ascii=False),
-                           login_config_json=json.dumps(body.login_config, ensure_ascii=False) if body.login_config else None,
-                           db_config_json=json.dumps(body.db_config, ensure_ascii=False) if body.db_config else None,
-                           account_pool_json=json.dumps(body.account_pool, ensure_ascii=False),
-                           webhook_url=body.webhook_url)
-    db.add(e)
-    db.commit()
-    db.refresh(e)
-    return {"id": e.id, "name": e.name, "base_urls": body.base_urls}
-
-
 @router.get("/projects/{pid}/functional-cases")
 def list_fcs(pid: int, db: Session = Depends(get_db)):
     repo = Path(_project(db, pid).asset_repo_path)
