@@ -1,0 +1,227 @@
+"""草案服务：create_draft（门禁+自愈+审稿）、版本链、结构化 diff、采纳落盘/弃用。"""
+import copy
+import difflib
+import json
+import re
+from pathlib import Path
+
+import yaml
+from sqlalchemy.orm import Session
+
+from .. import models
+from . import ai, cases, gates, git_repo
+
+
+def next_asset_id(db: Session, repo: Path, kind: str) -> str:
+    prefix = "FC" if kind == "functional_case" else "AC"
+    nums = [int(m.group(1)) for f in (repo / ("functional-cases" if prefix == "FC" else "api-cases")).glob(f"{prefix}-*")
+            if (m := re.match(rf"{prefix}-(\d+)", f.name))]
+    for d in db.query(models.Draft).filter(models.Draft.target_asset_id.like(f"{prefix}-%")):
+        if m := re.match(rf"{prefix}-(\d+)", d.target_asset_id or ""):
+            nums.append(int(m.group(1)))
+    return f"{prefix}-{(max(nums) + 1) if nums else 1:04d}"
+
+
+def _normalize(db, repo, kind, payload, parent=None):
+    p = copy.deepcopy(payload)
+    p.pop("file", None)
+    p.pop("raw_yaml", None)
+    if parent is not None:  # 新版沿用编号
+        p["id"] = parent.target_asset_id
+    elif not p.get("id"):
+        p["id"] = next_asset_id(db, repo, kind)
+    if kind == "functional_case":
+        for i, vp in enumerate(p.get("verification_points") or [], 1):
+            vp["id"] = f"{p['id']}-V{i}"
+            vp.pop("point_hash", None)
+            vp.pop("coverage_status", None)
+        p.setdefault("references", [])
+        p.setdefault("status", "active")
+    return p
+
+
+def structured_diff(before, after, path="") -> list[dict]:
+    items = []
+    if isinstance(before, dict) and isinstance(after, dict):
+        for k in sorted(set(before) | set(after), key=str):
+            items += structured_diff(before.get(k), after.get(k), f"{path}.{k}" if path else str(k))
+    elif isinstance(before, list) and isinstance(after, list):
+        for i in range(max(len(before), len(after))):
+            items += structured_diff(before[i] if i < len(before) else None,
+                                     after[i] if i < len(after) else None, f"{path}[{i}]")
+    elif before != after:
+        kind = "added" if before is None else "removed" if after is None else "changed"
+        items.append({"path": path, "type": kind, "before": before, "after": after})
+    return items[:100]
+
+
+def _render_text(kind, payload) -> str:
+    if kind == "functional_case":
+        p = copy.deepcopy(payload)
+        p.setdefault("version", 1)
+        return cases.render_functional_case(p)
+    return yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
+
+
+def _diff_json(kind, parent_payload, payload):
+    if parent_payload is None:
+        return None
+    text_diff = "\n".join(difflib.unified_diff(
+        _render_text(kind, parent_payload).splitlines(), _render_text(kind, payload).splitlines(),
+        fromfile="上一版", tofile="本版", lineterm=""))
+    return json.dumps({"items": structured_diff(parent_payload, payload), "text_diff": text_diff},
+                      ensure_ascii=False)
+
+
+async def create_draft(db: Session, project, kind: str, payload: dict, conversation_id=None,
+                       parent: models.Draft | None = None, heal: bool = False) -> models.Draft:
+    """AI 产出唯一入口：门禁 Error 时（AI 路径）自动自愈最多 2 次，再跑 reviewer 审稿。"""
+    repo = Path(project.asset_repo_path)
+    payload = _normalize(db, repo, kind, payload, parent)
+    heal_history, result = [], gates.run_gates(repo, kind, payload)
+    attempt = 0
+    while heal and result.errors and attempt < 2:
+        attempt += 1
+        errors_before = [e["message"] for e in result.errors]
+        payload = _normalize(db, repo, kind, await ai.heal_payload(repo, kind, payload, result.errors, attempt), parent)
+        result = gates.run_gates(repo, kind, payload)
+        heal_history.append({"attempt": attempt, "errors_before": errors_before,
+                             "errors_after": [e["message"] for e in result.errors]})
+    if parent is not None and parent.status == "pending":
+        parent.status = "superseded"
+    draft = models.Draft(
+        project_id=project.id, conversation_id=conversation_id, kind=kind,
+        target_asset_id=payload["id"], payload_json=json.dumps(payload, ensure_ascii=False),
+        gate_result_json=json.dumps(result.to_dict(heal_history), ensure_ascii=False),
+        diff_json=_diff_json(kind, json.loads(parent.payload_json) if parent else None, payload),
+        version=(parent.version + 1) if parent else 1,
+        parent_draft_id=parent.id if parent else None,
+        model_name=settings_model(), prompt_version=ai.PROMPT_VERSION,
+        references_json=json.dumps(payload.get("references") or [], ensure_ascii=False))
+    db.add(draft)
+    db.commit()
+    db.refresh(draft)
+    await _run_review(db, repo, draft)
+    return draft
+
+
+def settings_model():
+    from ..config import settings
+    return settings.ai_model if ai.ai_mode() == "real" else "mock"
+
+
+async def _run_review(db, repo, draft):
+    """reviewer 独立审稿：失败重试 1 次，再失败标 failed 不阻塞采纳。"""
+    payload = json.loads(draft.payload_json)
+    for attempt in (1, 2):
+        try:
+            findings = await ai.review_draft(repo, draft.kind, payload)
+            for f in findings:
+                db.add(models.ReviewFinding(draft_id=draft.id, category=f.get("category", "logic"),
+                                            target=str(f.get("target", "")), action=f.get("action", ""),
+                                            reason=f.get("reason", "")))
+            draft.review_status = "done"
+            db.commit()
+            return
+        except Exception:
+            if attempt == 2:
+                draft.review_status = "failed"
+                db.commit()
+
+
+def draft_out(db: Session, draft: models.Draft, with_versions=True) -> dict:
+    out = {"id": draft.id, "project_id": draft.project_id, "conversation_id": draft.conversation_id,
+           "kind": draft.kind, "target_asset_id": draft.target_asset_id,
+           "payload": json.loads(draft.payload_json),
+           "payload_text": _render_text(draft.kind, json.loads(draft.payload_json)),
+           "gate_result": json.loads(draft.gate_result_json or "{}"),
+           "diff": json.loads(draft.diff_json) if draft.diff_json else None,
+           "review_status": draft.review_status, "status": draft.status,
+           "version": draft.version, "parent_draft_id": draft.parent_draft_id,
+           "model_name": draft.model_name, "adopted_commit_hash": draft.adopted_commit_hash,
+           "findings": [{"id": f.id, "category": f.category, "target": f.target,
+                         "action": f.action, "reason": f.reason, "status": f.status}
+                        for f in db.query(models.ReviewFinding).filter_by(draft_id=draft.id)],
+           "created_at": draft.created_at.isoformat() if draft.created_at else None}
+    if with_versions:  # 版本链：沿 parent 回溯到根，再收集整条链
+        root = draft
+        while root.parent_draft_id:
+            root = db.get(models.Draft, root.parent_draft_id)
+        chain, cur = [], root
+        while cur:
+            chain.append({"id": cur.id, "version": cur.version, "status": cur.status,
+                          "review_status": cur.review_status})
+            cur = db.query(models.Draft).filter_by(parent_draft_id=cur.id).first()
+        out["versions"] = chain
+    return out
+
+
+async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warnings=False) -> dict:
+    """采纳：门禁 Error 拒绝；Warning 需确认；写文件 + git commit + audit_logs。"""
+    repo = Path(project.asset_repo_path)
+    payload = json.loads(draft.payload_json)
+    result = gates.run_gates(repo, draft.kind, payload)  # 采纳时以当前契约/用例重跑门禁
+    if result.errors:
+        return {"ok": False, "code": 422, "gate_result": result.to_dict()}
+    if result.warnings and not confirm_warnings:
+        return {"ok": False, "code": 409, "gate_result": result.to_dict(),
+                "message": "有 Warning，确认后采纳"}
+    async with git_repo.repo_lock(str(repo)):
+        if draft.kind == "functional_case":
+            rel = f"functional-cases/{payload['id']}.md"
+            existing = next((f for f in cases.scan_functional_cases(repo) if f["id"] == payload["id"]), None)
+            payload["version"] = (existing["version"] + 1) if existing else 1
+            payload.setdefault("status", "active")
+            (repo / rel).write_text(cases.render_functional_case(copy.deepcopy(payload)), encoding="utf-8")
+        else:
+            rel = f"api-cases/{payload['id']}.yaml"
+            existing = next((a for a in cases.scan_api_cases(repo) if a["id"] == payload["id"]), None)
+            payload["version"] = (existing["version"] + 1) if existing else 1
+            payload.setdefault("status", "active")
+            fcs = {vp["id"]: (fc, vp) for fc in cases.scan_functional_cases(repo)
+                   for vp in fc.get("verification_points") or []}
+            for c in payload.get("covers") or []:  # 采纳时刷新 fc_version+point_hash
+                if c["point"] in fcs:
+                    c["fc_version"] = fcs[c["point"]][0].get("version", 1)
+                    c["point_hash"] = fcs[c["point"]][1]["point_hash"]
+            (repo / rel).write_text(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        label = "功能用例" if draft.kind == "functional_case" else "接口用例"
+        commit = git_repo.commit_all(repo, f"feat: 采纳{label} {payload['id']} {payload.get('title', '')}")
+    draft.status = "adopted"
+    draft.payload_json = json.dumps(payload, ensure_ascii=False)
+    draft.adopted_commit_hash = commit
+    draft.gate_result_json = json.dumps(result.to_dict(
+        json.loads(draft.gate_result_json or "{}").get("heal_history")), ensure_ascii=False)
+    db.add(models.AuditLog(project_id=project.id, action="adopt_draft", target_type=draft.kind,
+                           target_id=payload["id"], file_path=rel, commit_hash=commit,
+                           detail_json=json.dumps({"draft_id": draft.id, "version": draft.version},
+                                                  ensure_ascii=False)))
+    db.commit()
+    _advance_conversation(db, draft)
+    return {"ok": True, "file_path": rel, "commit_hash": commit, "draft": draft_out(db, draft)}
+
+
+def discard_draft(db: Session, project, draft: models.Draft) -> dict:
+    draft.status = "discarded"
+    db.add(models.AuditLog(project_id=project.id, action="discard_draft", target_type=draft.kind,
+                           target_id=draft.target_asset_id,
+                           detail_json=json.dumps({"draft_id": draft.id}, ensure_ascii=False)))
+    db.commit()
+    _advance_conversation(db, draft)
+    return {"ok": True, "draft": draft_out(db, draft)}
+
+
+def _advance_conversation(db, draft):
+    """采纳/弃用后：同会话还有 pending 草案则切到下一条继续 reviewing，否则回 idle。"""
+    if not draft.conversation_id:
+        return
+    conv = db.get(models.Conversation, draft.conversation_id)
+    if not conv:
+        return
+    nxt = db.query(models.Draft).filter_by(conversation_id=conv.id, status="pending") \
+        .order_by(models.Draft.id).first()
+    conv.active_draft_id = nxt.id if nxt else None
+    conv.stage = "reviewing_draft" if nxt else "idle"
+    if not nxt:
+        conv.pending_plan_json = None
+    db.commit()

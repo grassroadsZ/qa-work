@@ -1,6 +1,7 @@
 import axios from 'axios'
 const http = axios.create({ baseURL: '/api' })
 export const api = {
+  health: () => http.get('/health').then(r => r.data),
   projects: () => http.get('/projects').then(r => r.data),
   createProject: (body) => http.post('/projects', body).then(r => r.data),
   functionalCases: (pid) => http.get(`/projects/${pid}/functional-cases`).then(r => r.data),
@@ -10,4 +11,21 @@ export const api = {
   contracts: (pid) => http.get(`/projects/${pid}/contracts`).then(r => r.data),
   contractDetail: (pid, key) => http.get(`/projects/${pid}/contracts/detail`, { params: { api_key: key } }).then(r => r.data),
   coverage: (pid) => http.get(`/projects/${pid}/coverage`).then(r => r.data),
+  // M2 对话 / 草案 / 需求
+  conversations: (pid) => http.get(`/projects/${pid}/conversations`).then(r => r.data),
+  createConversation: (body) => http.post('/conversations', body).then(r => r.data),
+  conversation: (cid) => http.get(`/conversations/${cid}`).then(r => r.data),
+  patchConversation: (cid, body) => http.patch(`/conversations/${cid}`, body).then(r => r.data),
+  sendMessage: (cid, content) => http.post(`/conversations/${cid}/messages`, { content }).then(r => r.data),
+  confirmPlan: (cid) => http.post(`/conversations/${cid}/confirm-plan`).then(r => r.data),
+  cancelPlan: (cid) => http.post(`/conversations/${cid}/cancel-plan`).then(r => r.data),
+  draft: (did) => http.get(`/drafts/${did}`).then(r => r.data),
+  editDraft: (did, body) => http.put(`/drafts/${did}`, body).then(r => r.data),
+  adoptDraft: (did, confirmWarnings) => http.post(`/drafts/${did}/adopt`, { confirm_warnings: !!confirmWarnings }).then(r => r.data),
+  discardDraft: (did) => http.post(`/drafts/${did}/discard`).then(r => r.data),
+  uploadRequirement: (pid, file) => {
+    const fd = new FormData(); fd.append('file', file)
+    return http.post(`/projects/${pid}/requirements`, fd).then(r => r.data)
+  },
+  requirements: (pid) => http.get(`/projects/${pid}/requirements`).then(r => r.data),
 }

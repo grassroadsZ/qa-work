@@ -6,20 +6,24 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .db import init_db
-from .routers import projects
+from .routers import conversations, projects
+from .services import ai
 
 app = FastAPI(title="qa-work")
 app.include_router(projects.router)
+app.include_router(conversations.router)
 
 
 @app.on_event("startup")
 def _startup():
     init_db()
+    ai.init_sdk()  # set_tracing_disabled + chat_completions + Magpie client（§6）
 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "ai_mode": ai.ai_mode(),
+            "model": settings.ai_model if ai.ai_mode() == "real" else "mock"}
 
 
 _dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"

@@ -8,3 +8,4 @@ python-docx>=1.1
 openpyxl>=3.1
 jsonpath-ng>=1.6
 openai-agents>=0.2
+python-multipart>=0.0.9

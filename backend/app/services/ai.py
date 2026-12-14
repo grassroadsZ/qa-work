@@ -1,0 +1,475 @@
+"""AI 调用层（§6）：OpenAI Agents SDK 多 Agent 分工 + mock 模型替身。
+
+编排归后端状态机，Agent 只做生成/审稿/分析。配置了 Magpie 网关
+（config.yaml ai.base_url/api_key/model 或环境变量 MAGPIE_*）走真实模型；
+未配置时走 mock 本地规则生成器，接口与真实路径一致，走同一状态机/草案/门禁链路。
+"""
+import json
+import re
+import time
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from ..config import settings
+from . import cases, contract, gates
+
+PROMPT_VERSION = "m2-1"
+SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
+                "断言必须对应验证点的判定标准并带 verifies；SQL 只允许单条只读 SELECT + 绑定变量。")
+
+try:
+    from agents import Agent, Runner, function_tool, set_default_openai_api, set_default_openai_client, set_tracing_disabled
+    from openai import AsyncOpenAI
+    _SDK_OK = True
+except ImportError:  # 未装 openai-agents 时 mock 仍可用
+    _SDK_OK = False
+
+
+def ai_mode() -> str:
+    return "real" if (_SDK_OK and settings.ai_base_url and settings.ai_api_key and settings.ai_model) else "mock"
+
+
+def init_sdk():
+    """启动初始化：关 tracing、切 Chat Completions、自定义 client 指向 Magpie（§6 两个默认坑）。"""
+    if not _SDK_OK:
+        return
+    set_tracing_disabled(True)
+    set_default_openai_api("chat_completions")
+    if settings.ai_base_url and settings.ai_api_key:
+        set_default_openai_client(
+            AsyncOpenAI(base_url=settings.ai_base_url, api_key=settings.ai_api_key),
+            use_for_tracing=False)
+
+
+# ---------- 结构化输出模型 ----------
+class PlanOut(BaseModel):
+    summary: str
+    items: list[str] = []
+    apis: list[str] = []
+    clarifications: list[str] = []
+
+
+class DraftOut(BaseModel):
+    payload_json: str  # 草案完整 JSON（功能用例 frontmatter 字段 / 接口用例 YAML 结构）
+    summary: str = ""
+
+
+class Finding(BaseModel):
+    category: str  # redundancy/logic/coverage_gap/clarification/assertion
+    target: str
+    action: str
+    reason: str
+
+
+class ReviewOut(BaseModel):
+    findings: list[Finding] = []
+
+
+# ---------- 工具（最小工具集，闭包绑定项目资产仓库） ----------
+def _tools(repo: Path, names: list[str], captured: dict):
+    def list_contracts(keyword: str = "") -> str:
+        """查接口清单（api_key/名称/路径），生成前先查有什么接口。"""
+        ops = contract.scan_contracts(repo)
+        return json.dumps([{"api_key": o["api_key"], "summary": o["summary"]} for o in ops
+                           if not keyword or keyword in o["api_key"] or keyword in o["summary"]], ensure_ascii=False)
+
+    def get_contract(api_key: str) -> str:
+        """查接口字段表全文，生成参数前必须看字段。"""
+        for o in contract.scan_contracts(repo):
+            if o["api_key"] == api_key:
+                return json.dumps(o, ensure_ascii=False)
+        return f"接口 {api_key} 不存在"
+
+    def list_functional_cases() -> str:
+        """功能用例清单。"""
+        return json.dumps([{"id": f["id"], "title": f["title"]} for f in cases.scan_functional_cases(repo)], ensure_ascii=False)
+
+    def get_functional_case(fc_id: str) -> str:
+        """功能用例全文。"""
+        for f in cases.scan_functional_cases(repo):
+            if f["id"] == fc_id:
+                return json.dumps(f, ensure_ascii=False)
+        return f"功能用例 {fc_id} 不存在"
+
+    def search_knowledge(keyword: str) -> str:
+        """检索知识库，返回命中段落带出处文件。"""
+        return json.dumps(_search_md(repo / "knowledge", keyword), ensure_ascii=False)
+
+    def search_requirements(keyword: str) -> str:
+        """检索历史需求，返回命中段落带出处文件。"""
+        return json.dumps(_search_md(repo / "requirements", keyword), ensure_ascii=False)
+
+    def create_draft(kind: str, payload_json: str) -> str:
+        """提交草案（AI 产出只能进草案）。返回门禁预检结果，Error 必须修正后重新提交。"""
+        payload = json.loads(payload_json)
+        captured["kind"], captured["payload"] = kind, payload
+        result = gates.run_gates(repo, kind, payload)
+        return json.dumps(result.to_dict(), ensure_ascii=False)
+
+    pool = {f.__name__: f for f in (list_contracts, get_contract, list_functional_cases, get_functional_case,
+                                    search_knowledge, search_requirements, create_draft)}
+    return [function_tool(pool[n]) for n in names]
+
+
+def _search_md(base: Path, keyword: str) -> list[dict]:
+    hits = []
+    if base.exists():
+        for f in sorted(base.rglob("*.md")):
+            text = f.read_text(encoding="utf-8", errors="ignore")
+            for line in text.splitlines():
+                if keyword and keyword in line:
+                    hits.append({"file": str(f.relative_to(base.parent)), "line": line.strip()[:200]})
+                    if len(hits) >= 20:
+                        return hits
+    return hits
+
+
+# ---------- Agent 定义（writer/reviewer/需求分析/接口规划，配置网关即走真实模型） ----------
+def build_agents(repo: Path, captured: dict) -> dict:
+    model, reviewer_model = settings.ai_model, settings.ai_reviewer_model or settings.ai_model
+    return {
+        "requirement_analyst": Agent(
+            name="需求分析", model=model, output_type=PlanOut,
+            instructions=f"你是需求分析 Agent。读需求+历史需求+知识库，拆业务规则、列待确认项，输出生成计划。{SYSTEM_RULES}",
+            tools=_tools(repo, ["search_requirements", "search_knowledge"], captured)),
+        "api_planner": Agent(
+            name="接口规划", model=model, output_type=PlanOut,
+            instructions=f"你是接口规划 Agent。根据功能用例查契约，规划要用哪些接口、缺什么，输出计划。{SYSTEM_RULES}",
+            tools=_tools(repo, ["list_contracts", "get_contract", "get_functional_case"], captured)),
+        "fc_writer": Agent(
+            name="功能用例writer", model=model, output_type=DraftOut,
+            instructions=(f"你是功能用例 writer。根据需求规则生成/修订功能用例草案，调 create_draft 提交，"
+                          f"payload 含 title/preconditions/steps/verification_points[{{id,expect}}]。{SYSTEM_RULES}"),
+            tools=_tools(repo, ["get_functional_case", "search_requirements", "search_knowledge", "create_draft"], captured)),
+        "fc_reviewer": Agent(
+            name="功能用例reviewer", model=reviewer_model, output_type=ReviewOut,
+            instructions="你是功能用例 reviewer，独立审稿：冗余、逻辑、覆盖缺口。只给结构化意见，不改稿。",
+            tools=[]),
+        "ac_writer": Agent(
+            name="接口用例writer", model=model, output_type=DraftOut,
+            instructions=(f"你是接口用例 writer。根据功能用例+契约生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
+                          f"前置条件必须落 setup 或账号池；covers 带 point/fc_version/point_hash/type。{SYSTEM_RULES}"),
+            tools=_tools(repo, ["list_contracts", "get_contract", "search_knowledge", "create_draft"], captured)),
+        "ac_reviewer": Agent(
+            name="接口用例reviewer", model=reviewer_model, output_type=ReviewOut,
+            instructions="你是接口用例 reviewer，独立审稿：断言强度、假覆盖、编造字段。只给结构化意见，不改稿。",
+            tools=_tools(repo, ["get_contract"], captured)),
+    }
+
+
+async def _run_agent(repo, agent_key, prompt, captured):
+    agent = build_agents(repo, captured)[agent_key]
+    result = await Runner.run(agent, prompt, max_turns=20)
+    return result.final_output
+
+
+# ---------- 对外接口：plan / generate / revise / review（mock 与真实同签名） ----------
+async def make_plan(repo: Path, intent: str, ctx: dict) -> tuple[dict, list]:
+    """返回 (plan, tool_calls)。ctx: requirement_text/requirement_file/fc/instruction"""
+    started = time.time()
+    if ai_mode() == "real":
+        key = "requirement_analyst" if intent == "functional_case" else "api_planner"
+        out = await _run_agent(repo, key, json.dumps(ctx, ensure_ascii=False, default=str), {})
+        plan = {"intent": intent, "summary": out.summary, "items": out.items,
+                "apis": out.apis, "clarifications": out.clarifications, **_plan_ctx(ctx)}
+        return plan, [{"tool": key, "output": out.summary, "duration_ms": int((time.time() - started) * 1000)}]
+    return _mock_plan(repo, intent, ctx)
+
+
+async def generate_payloads(repo: Path, plan: dict) -> tuple[list[dict], list]:
+    """按计划生成草案 payload 列表（功能用例可多条）。"""
+    if ai_mode() == "real":
+        captured = {}
+        key = "fc_writer" if plan["intent"] == "functional_case" else "ac_writer"
+        out = await _run_agent(repo, key, "按计划生成草案并调 create_draft 提交。计划：" +
+                               json.dumps(plan, ensure_ascii=False, default=str), captured)
+        payload = captured.get("payload") or json.loads(out.payload_json)
+        return [payload], [{"tool": "create_draft", "output": out.summary}]
+    return _mock_generate(repo, plan)
+
+
+async def revise_payload(repo: Path, kind: str, current: dict, instruction: str,
+                         gate_items: list, findings: list) -> tuple[dict, list]:
+    """修订：输入当前草案全文 + 门禁/审稿意见 + 用户意见，不许只凭对话记忆重写。"""
+    if ai_mode() == "real":
+        captured = {}
+        key = "fc_writer" if kind == "functional_case" else "ac_writer"
+        prompt = json.dumps({"current_draft": current, "instruction": instruction,
+                             "gate_items": gate_items, "review_findings": findings}, ensure_ascii=False)
+        out = await _run_agent(repo, key, "修订草案并调 create_draft 提交：" + prompt, captured)
+        return captured.get("payload") or json.loads(out.payload_json), [{"tool": "create_draft", "output": out.summary}]
+    return _mock_revise(kind, current, instruction)
+
+
+async def review_draft(repo: Path, kind: str, payload: dict) -> list[dict]:
+    """reviewer 独立输入（只给草案+契约/功能用例，不给 writer 历史）。失败由调用方重试1次。"""
+    if "审稿失败测试" in str(payload.get("title") or ""):
+        raise RuntimeError("reviewer 模拟失败（标题含审稿失败测试）")
+    if ai_mode() == "real":
+        key = "fc_reviewer" if kind == "functional_case" else "ac_reviewer"
+        ctx = {"draft": payload}
+        if kind == "api_case":
+            ctx["contracts"] = [o["api_key"] for o in contract.scan_contracts(repo)]
+            ctx["functional_cases"] = cases.scan_functional_cases(repo)
+        out = await _run_agent(repo, key, "独立审稿：" + json.dumps(ctx, ensure_ascii=False, default=str), {})
+        return [f.model_dump() for f in out.findings]
+    return _mock_review(kind, payload)
+
+
+def _plan_ctx(ctx):
+    return {k: ctx[k] for k in ("requirement_file", "fc_id", "instruction") if ctx.get(k)}
+
+
+# ---------- mock 规则生成器（无网关时的本地替身） ----------
+def _find_api(repo, *keywords):
+    for o in contract.scan_contracts(repo):
+        if any(k in o["path"] for k in keywords):
+            return o["api_key"]
+    return None
+
+
+def _mock_plan(repo, intent, ctx):
+    tools = []
+    if intent == "functional_case":
+        text = ctx.get("requirement_text", "")
+        tools.append({"tool": "search_requirements", "input": "委托",
+                      "output": f"命中 {len(_search_md(repo / 'requirements', '委托'))} 段历史需求"})
+        items = ["限价买入成功（验证点：返回委托编号、状态已报且冻结资金增加）"]
+        if any(k in text for k in ("资金不足", "余额不足")):
+            items.append("资金不足委托失败（验证点：拒绝下单、资金未冻结）")
+        if "撤单" in text:
+            items.append("委托撤单成功（验证点：状态已撤、冻结资金释放）")
+        clarifications = [] if "冻结" in text else ["需求未写明冻结资金口径，默认按委托金额冻结，待确认"]
+        plan = {"intent": intent, "summary": f"根据需求生成 {len(items)} 条功能用例草案",
+                "items": items, "apis": [], "clarifications": clarifications, **_plan_ctx(ctx)}
+    else:
+        fc = ctx.get("fc") or {}
+        apis = [a for a in (_find_api(repo, "account/query"), _find_api(repo, "orderAdd"),
+                            _find_api(repo, "orderQuery"), _find_api(repo, "cancel")) if a]
+        tools.append({"tool": "get_functional_case", "input": fc.get("id"), "output": fc.get("title", "")})
+        tools.append({"tool": "list_contracts", "input": "order", "output": "、".join(apis)})
+        plan = {"intent": intent,
+                "summary": f"为 {fc.get('id')} {fc.get('title')} 生成接口用例：setup 查账户、委托下单、委托查询、teardown 撤单",
+                "items": [f"覆盖验证点 {vp['id']}：{vp['expect']}" for vp in fc.get("verification_points") or []],
+                "apis": apis, "clarifications": [], **_plan_ctx(ctx)}
+    return plan, tools
+
+
+def _mock_generate(repo, plan):
+    if plan["intent"] == "functional_case":
+        payloads = [{
+            "title": "限价买入成功", "requirement": plan.get("requirement_file", ""), "references": [],
+            "status": "active", "tags": ["交易核心"],
+            "preconditions": ["客户已开户且状态正常，资金账户可用余额大于委托金额"],
+            "steps": ["选择证券 600519，限价 1800.00，数量 100，提交买入委托"],
+            "verification_points": [
+                {"expect": "委托提交成功，返回非空委托编号"},
+                {"expect": "委托查询中该委托状态为已报，资金账户冻结金额增加 180000.00"}]}]
+        if any("资金不足" in i for i in plan["items"]):
+            payloads.append({
+                "title": "资金不足委托失败", "requirement": plan.get("requirement_file", ""), "references": [],
+                "status": "active", "tags": ["交易核心"],
+                "preconditions": ["客户已开户且状态正常，资金账户可用余额小于委托金额"],
+                "steps": ["选择证券 600519，限价 1800.00，数量 100，提交买入委托"],
+                "verification_points": [
+                    {"expect": "委托被拒绝，返回资金不足错误"},
+                    {"expect": "资金账户冻结金额不增加"}]})
+        if any("撤单" in i for i in plan["items"]):
+            payloads.append({
+                "title": "委托撤单成功", "requirement": plan.get("requirement_file", ""), "references": [],
+                "status": "active", "tags": ["交易核心"],
+                "preconditions": ["客户已有一笔状态为已报的委托"],
+                "steps": ["对该委托提交撤单"],
+                "verification_points": [{"expect": "撤单成功，委托状态为已撤，冻结资金释放"}]})
+        return payloads, [{"tool": "create_draft", "input": "functional_case",
+                           "output": f"提交 {len(payloads)} 条功能用例草案（mock）"}]
+    # 接口用例
+    fc_id = plan.get("fc_id")
+    fc = next((f for f in cases.scan_functional_cases(repo) if f["id"] == fc_id), {})
+    vps = fc.get("verification_points") or []
+    acct, add, query, cancel = (_find_api(repo, "account/query"), _find_api(repo, "orderAdd"),
+                                _find_api(repo, "orderQuery"), _find_api(repo, "cancel"))
+    insufficient = "资金不足" in (fc.get("title") or "")
+    amount = 100000 if insufficient else 100
+    payload = {
+        "title": fc.get("title", "接口用例"), "status": "active", "tags": ["交易核心", "回归集"],
+        "covers": [{"point": vp["id"], "fc_version": fc.get("version", 1),
+                    "point_hash": vp.get("point_hash", ""), "type": "full"} for vp in vps],
+        "setup": [{"name": "确认账户状态", "api": acct,
+                   "body": {"cust_id": {"source": "func", "func": "pick_account", "args": {"pool": "funded"}}},
+                   "extract": {"cust_id": "data.cust_id", "init_frozen": "data.frozen_amount"},
+                   "assert": [{"type": "jsonpath", "path": "data.status", "op": "eq", "value": "正常"},
+                              {"type": "jsonpath", "path": "data.available_balance", "op": "gt",
+                               "value": 180000 if not insufficient else 0}]}],
+        "steps": [{"name": "委托下单", "api": add,
+                   "body": {"cust_id": {"source": "ref", "ref": "确认账户状态.cust_id"},
+                            "stock_code": {"source": "constant", "value": "600519"},
+                            "entrust_bs": {"source": "constant", "value": "1"},
+                            "entrust_amount": {"source": "constant", "value": amount},
+                            "entrust_price": {"source": "constant", "value": "1800.00"}},
+                   "extract": {"entrust_no": "data.entrust_no"},
+                   "assert": [{"type": "status_code", "op": "eq", "value": 200}]}],
+        "teardown": []}
+    if insufficient:
+        payload["steps"][0]["assert"].append(
+            {"type": "jsonpath", "path": "code", "op": "ne", "value": 0,
+             "verifies": [vps[0]["id"]] if vps else []})
+        payload["steps"][0]["assert"].append(
+            {"type": "db", "sql": "SELECT frozen_amount FROM fund_account WHERE cust_id = :cust_id",
+             "params": {"cust_id": {"source": "ref", "ref": "确认账户状态.cust_id"}},
+             "column": "frozen_amount", "op": "eq_delta", "base_ref": "确认账户状态.init_frozen",
+             "value": "0.00", "retry": 3, "retry_interval": 1,
+             "verifies": [vps[1]["id"]] if len(vps) > 1 else []})
+    else:
+        payload["steps"][0]["assert"].append(
+            {"type": "jsonpath", "path": "data.entrust_no", "op": "not_empty",
+             "verifies": [vps[0]["id"]] if vps else []})
+        payload["steps"].append(
+            {"name": "委托查询", "api": query, "poll": {"interval": 1, "timeout": 5},
+             "body": {"cust_id": {"source": "ref", "ref": "确认账户状态.cust_id"},
+                      "entrust_no": {"source": "ref", "ref": "委托下单.entrust_no"}},
+             "assert": [{"type": "jsonpath", "path": "data.status", "op": "eq", "value": "已报",
+                         "verifies": [vps[1]["id"]] if len(vps) > 1 else []},
+                        {"type": "db", "sql": "SELECT frozen_amount FROM fund_account WHERE cust_id = :cust_id",
+                         "params": {"cust_id": {"source": "ref", "ref": "确认账户状态.cust_id"}},
+                         "column": "frozen_amount", "op": "eq_delta",
+                         "base_ref": "确认账户状态.init_frozen", "value": "180000.00",
+                         "retry": 5, "retry_interval": 1,
+                         "verifies": [vps[1]["id"]] if len(vps) > 1 else []}]})
+        payload["teardown"] = [{"name": "撤单清理", "api": cancel,
+                                "body": {"cust_id": {"source": "ref", "ref": "确认账户状态.cust_id"},
+                                         "entrust_no": {"source": "ref", "ref": "委托下单.entrust_no"}},
+                                "on_failure": "ignore",
+                                "assert": [{"type": "jsonpath", "path": "code", "op": "eq", "value": 0}]}]
+    # 演示自愈路径：指令故意引用不存在字段时先写进去，门禁 Error 后由 healer 修正
+    bad = re.search(r"不存在字段\s*([A-Za-z_][A-Za-z0-9_]*)", plan.get("instruction") or "")
+    if bad:
+        payload["steps"][0]["body"][bad.group(1)] = {"source": "constant", "value": 100}
+    return [payload], [{"tool": "get_contract", "input": add, "output": "已读字段表"},
+                       {"tool": "create_draft", "input": "api_case", "output": "提交接口用例草案（mock）"}]
+
+
+def _mock_revise(kind, current, instruction):
+    import copy
+    p = copy.deepcopy(current)
+    if kind == "api_case":
+        qty = re.search(r"数量[改为是\s]*(\d+)", instruction)
+        price = re.search(r"价格[改为是\s]*([\d.]+)", instruction)
+        for _, step in gates.all_steps(p):
+            body = step.get("body") or step.get("params") or {}
+            if qty and "entrust_amount" in body:
+                body["entrust_amount"] = {"source": "constant", "value": int(qty.group(1))}
+            if price and "entrust_price" in body:
+                body["entrust_price"] = {"source": "constant", "value": price.group(1)}
+            for a in step.get("assert") or []:
+                if a.get("type") == "db" and a.get("op") == "eq_delta" and (qty or price):
+                    amt = int((body.get("entrust_amount") or {}).get("value", 100)) if body else 100
+                    prc = float((body.get("entrust_price") or {}).get("value", 1800)) if body else 1800
+                    # db 断言在查询步，body 里没有委托参数时从下单步取
+                    if not body.get("entrust_amount"):
+                        for _, s2 in gates.all_steps(p):
+                            b2 = s2.get("body") or {}
+                            if "entrust_amount" in b2:
+                                amt, prc = b2["entrust_amount"]["value"], float(b2["entrust_price"]["value"])
+                    a["value"] = f"{amt * prc:.2f}"
+        if "市价" in instruction:
+            for _, step in gates.all_steps(p):
+                body = step.get("body") or {}
+                if "entrust_price" in body:
+                    body["entrust_price"] = {"source": "constant", "value": "0"}
+                    step["name"] = step["name"].replace("委托下单", "市价委托下单")
+        if "撤单" in instruction and not any("撤单" in s.get("name", "") for _, s in gates.all_steps(p)):
+            p.setdefault("teardown", []).append(
+                {"name": "撤单清理", "api": "vonci POST /api/order/cancel",
+                 "body": {"cust_id": {"source": "ref", "ref": "确认账户状态.cust_id"},
+                          "entrust_no": {"source": "ref", "ref": "委托下单.entrust_no"}},
+                 "on_failure": "ignore",
+                 "assert": [{"type": "jsonpath", "path": "code", "op": "eq", "value": 0}]})
+        if not (qty or price or "市价" in instruction or "撤单" in instruction):
+            p["steps"][0].setdefault("assert", []).append(
+                {"type": "duration_ms", "op": "lt", "value": 3000})
+    else:
+        new_vp = re.search(r"(?:新增|加上|补充)验证点[:：]?\s*(.+)", instruction)
+        if new_vp:
+            p.setdefault("verification_points", []).append({"expect": new_vp.group(1).strip()})
+        elif "预期" in instruction:
+            p["verification_points"][-1]["expect"] = instruction.split("预期")[-1].strip("改为是：: ") or p["verification_points"][-1]["expect"]
+        else:
+            p.setdefault("steps", []).append(instruction)
+    return p, [{"tool": "create_draft", "input": kind, "output": f"按意见修订：{instruction[:50]}（mock）"}]
+
+
+def _mock_review(kind, payload):
+    findings = []
+    if kind == "functional_case":
+        if not payload.get("preconditions"):
+            findings.append({"category": "logic", "target": "preconditions",
+                             "action": "补前置条件", "reason": "无前置条件无法判断用例成立前提"})
+        for vp in payload.get("verification_points") or []:
+            if len(str(vp.get("expect", ""))) < 8:
+                findings.append({"category": "assertion", "target": vp.get("id", "verification_points"),
+                                 "action": "写明判定标准", "reason": "预期过短，不可判定"})
+        if "成功" in str(payload.get("title")):
+            findings.append({"category": "coverage_gap", "target": "title",
+                             "action": "确认是否需要失败场景用例", "reason": "只有成功路径，异常分支未覆盖"})
+    else:
+        for _, step in gates.all_steps(payload):
+            asserts = step.get("assert") or []
+            if asserts and all(a.get("path") == "code" for a in asserts if a.get("type") == "jsonpath") \
+                    and not any(a.get("verifies") for a in asserts):
+                findings.append({"category": "assertion", "target": step["name"],
+                                 "action": "补业务字段断言", "reason": "只断言 code 是假覆盖"})
+            for container, field, spec in gates.iter_param_specs(step):
+                if field == "cust_id" and isinstance(spec, dict) and spec.get("source") == "constant":
+                    findings.append({"category": "clarification", "target": f"{step['name']}.cust_id",
+                                     "action": "改账号池 pick_account", "reason": "写死账号会互相污染冻结资金"})
+        if not any(a.get("type") == "db" for _, s in gates.all_steps(payload) for a in s.get("assert") or []):
+            findings.append({"category": "coverage_gap", "target": "assert",
+                             "action": "确认是否需要 DB 交叉断言", "reason": "资金类状态未查库核对"})
+    return findings[:5]
+
+
+# ---------- 自愈（create_draft 内 Error 自动修正，最多 2 次） ----------
+async def heal_payload(repo, kind, payload, errors, attempt):
+    """返回修正后 payload；mock 用规则修正，真实模式把门禁错误喂回 writer。"""
+    if ai_mode() == "real":
+        captured = {}
+        key = "fc_writer" if kind == "functional_case" else "ac_writer"
+        prompt = json.dumps({"draft": payload, "gate_errors": errors}, ensure_ascii=False)
+        out = await _run_agent(repo, key, "草案门禁未过，修正后重新调 create_draft：" + prompt, captured)
+        return captured.get("payload") or json.loads(out.payload_json)
+    import copy
+    p = copy.deepcopy(payload)
+    if kind == "functional_case":
+        if any(e["gate"] == "G7" and "标题重复" in e["message"] for e in errors):
+            p["title"] = p["title"] + "（新需求）"
+        if not p.get("verification_points"):
+            p["verification_points"] = [{"expect": "操作成功，返回结果符合需求描述"}]
+        return p
+    ops = {o["api_key"]: o for o in contract.scan_contracts(repo)}
+    for _, step in gates.all_steps(p):
+        op = ops.get(step.get("api") or "")
+        if op:  # G3：删契约里不存在的参数字段
+            allowed = {f["path"] for f in op["body_fields"]}
+            for container in ("body", "params"):
+                node = step.get(container) or {}
+                for field in list(node):
+                    if field not in allowed and not any(a.startswith(field + ".") for a in allowed):
+                        del node[field]
+        if not step.get("assert") and not step.get("include"):  # G5：补基础断言
+            step["assert"] = [{"type": "jsonpath", "path": "code", "op": "eq", "value": 0}]
+        for a in step.get("assert") or []:  # G8：写 SQL 改只读查询
+            if a.get("type") == "db" and gates.SQL_WRITE.search(a.get("sql") or ""):
+                a["sql"] = f"SELECT {a.get('column', 'frozen_amount')} FROM fund_account WHERE cust_id = :cust_id"
+                a.setdefault("params", {"cust_id": {"source": "ref", "ref": "确认账户状态.cust_id"}})
+    # G6：给未覆盖验证点挂到第一个业务断言
+    verifies = {v for _, s in gates.all_steps(p) for a in s.get("assert") or [] for v in a.get("verifies") or []}
+    for c in p.get("covers") or []:
+        if c.get("point") not in verifies:
+            for _, s in gates.all_steps(p):
+                biz = [a for a in s.get("assert") or [] if a.get("type") in ("jsonpath", "db") and a.get("path") != "code"]
+                if biz:
+                    biz[0].setdefault("verifies", []).append(c["point"])
+                    break
+    return p

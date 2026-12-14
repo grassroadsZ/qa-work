@@ -7,6 +7,7 @@
       </el-select>
       <el-button @click="showCreate = true">新建项目</el-button>
       <el-menu mode="horizontal" :default-active="$route.path" router style="border:none;flex:1">
+        <el-menu-item index="/chat">对话</el-menu-item>
         <el-menu-item index="/functional-cases">功能用例</el-menu-item>
         <el-menu-item index="/api-cases">接口用例</el-menu-item>
         <el-menu-item index="/contracts">契约</el-menu-item>

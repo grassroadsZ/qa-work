@@ -1,0 +1,393 @@
+"""对话状态机（§6/§16）：idle→awaiting_plan_confirm→reviewing_draft→idle。
+
+计划段停下等确认（auto_confirm_plan 开关可跳过）；生成段 create_draft 跑门禁+审稿；
+采纳段写文件+commit。草案不满意在同一会话继续改，版本链递增。
+"""
+import io
+import json
+import re
+import time
+from datetime import date
+from pathlib import Path
+
+import yaml
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+from sqlalchemy.orm import Session
+
+from .. import models, schemas
+from ..db import get_db
+from ..services import ai, cases, drafts as draft_svc, git_repo
+
+router = APIRouter(prefix="/api", tags=["conversations"])
+
+
+def _project(db, pid):
+    p = db.get(models.Project, pid)
+    if not p:
+        raise HTTPException(404, "项目不存在")
+    return p
+
+
+def _conv(db, cid):
+    c = db.get(models.Conversation, cid)
+    if not c:
+        raise HTTPException(404, "对话不存在")
+    return c
+
+
+def _conv_out(c):
+    return {"id": c.id, "project_id": c.project_id, "title": c.title, "stage": c.stage,
+            "intent": c.intent, "pending_plan": json.loads(c.pending_plan_json) if c.pending_plan_json else None,
+            "active_draft_id": c.active_draft_id, "auto_confirm_plan": bool(c.auto_confirm_plan),
+            "ai_mode": ai.ai_mode(),
+            "created_at": c.created_at.isoformat() if c.created_at else None}
+
+
+def _msg_out(db, m):
+    run = db.get(models.AgentRun, m.agent_run_id) if m.agent_run_id else None
+    return {"id": m.id, "role": m.role, "content": m.content, "draft_id": m.draft_id,
+            "tool_calls": json.loads(run.tool_calls_json or "[]") if run else [],
+            "model_name": run.model_name if run else None,
+            "created_at": m.created_at.isoformat() if m.created_at else None}
+
+
+def _add_msg(db, conv, role, content, draft_id=None, agent_run_id=None):
+    m = models.Message(conversation_id=conv.id, role=role, content=content,
+                       draft_id=draft_id, agent_run_id=agent_run_id)
+    db.add(m)
+    db.commit()
+    db.refresh(m)
+    return m
+
+
+def _record_run(db, conv, agent_name, tool_calls, started):
+    run = models.AgentRun(conversation_id=conv.id, agent_name=agent_name,
+                          model_name=draft_svc.settings_model(), prompt_version=ai.PROMPT_VERSION,
+                          tool_calls_json=json.dumps(tool_calls, ensure_ascii=False),
+                          duration_ms=int((time.time() - started) * 1000))
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+# ---------- 需求落盘 ----------
+async def save_requirement(db, project, title, content):
+    repo = Path(project.asset_repo_path)
+    safe = re.sub(r"[\\/:*?\"<>|\s]+", "-", title.strip())[:40] or "需求"
+    rel = f"requirements/{date.today():%Y-%m-%d}-{safe}.md"
+    n = 2
+    while (repo / rel).exists() and (repo / rel).read_text(encoding="utf-8") != f"# {title}\n\n{content}\n":
+        rel = f"requirements/{date.today():%Y-%m-%d}-{safe}-{n}.md"
+        n += 1
+    async with git_repo.repo_lock(str(repo)):
+        (repo / rel).write_text(f"# {title}\n\n{content}\n", encoding="utf-8")
+        commit = git_repo.commit_all(repo, f"docs: 需求落盘 {rel}")
+    db.add(models.AuditLog(project_id=project.id, action="save_requirement", target_type="requirement",
+                           target_id=rel, file_path=rel, commit_hash=commit))
+    db.commit()
+    return {"file_path": rel, "commit_hash": commit, "title": title}
+
+
+@router.get("/projects/{pid}/requirements")
+def list_requirements(pid: int, db: Session = Depends(get_db)):
+    repo = Path(_project(db, pid).asset_repo_path)
+    out = []
+    for f in sorted((repo / "requirements").glob("*.md")):
+        first = f.read_text(encoding="utf-8", errors="ignore").splitlines()[:1]
+        out.append({"file_path": f"requirements/{f.name}", "title": first[0].lstrip("# ") if first else f.name})
+    return out
+
+
+@router.post("/projects/{pid}/requirements")
+async def upload_requirement(pid: int, request: Request, db: Session = Depends(get_db)):
+    """粘贴（JSON {title,content}）或上传文件（multipart，支持 .docx/.md/.txt）。"""
+    project = _project(db, pid)
+    if "multipart/form-data" in request.headers.get("content-type", ""):
+        form = await request.form()
+        upload = form.get("file")
+        if upload is None:
+            raise HTTPException(400, "缺少 file")
+        raw = await upload.read()
+        title = str(form.get("title") or Path(upload.filename).stem)
+        if upload.filename.lower().endswith(".docx"):
+            import docx
+            doc = docx.Document(io.BytesIO(raw))
+            lines = [p.text for p in doc.paragraphs if p.text.strip()]
+            for table in doc.tables:
+                lines += [" | ".join(c.text for c in row.cells) for row in table.rows]
+            content = "\n".join(lines)
+        else:
+            content = raw.decode("utf-8", errors="ignore")
+    else:
+        body = await request.json()
+        title, content = body.get("title") or "粘贴需求", body.get("content") or ""
+        if not content.strip():
+            raise HTTPException(400, "需求内容为空")
+    return await save_requirement(db, project, title, content)
+
+
+# ---------- 对话 ----------
+@router.post("/conversations")
+def create_conversation(body: schemas.ConversationCreate, db: Session = Depends(get_db)):
+    _project(db, body.project_id)
+    c = models.Conversation(project_id=body.project_id, title=body.title or "新对话",
+                            auto_confirm_plan=body.auto_confirm_plan)
+    db.add(c)
+    db.commit()
+    db.refresh(c)
+    return _conv_out(c)
+
+
+@router.get("/projects/{pid}/conversations")
+def list_conversations(pid: int, db: Session = Depends(get_db)):
+    _project(db, pid)
+    return [_conv_out(c) for c in db.query(models.Conversation)
+            .filter_by(project_id=pid).order_by(models.Conversation.id.desc())]
+
+
+@router.get("/conversations/{cid}")
+def get_conversation(cid: int, db: Session = Depends(get_db)):
+    c = _conv(db, cid)
+    msgs = db.query(models.Message).filter_by(conversation_id=cid).order_by(models.Message.id)
+    return {**_conv_out(c), "messages": [_msg_out(db, m) for m in msgs]}
+
+
+@router.patch("/conversations/{cid}")
+def patch_conversation(cid: int, body: schemas.ConversationPatch, db: Session = Depends(get_db)):
+    c = _conv(db, cid)
+    if body.auto_confirm_plan is not None:
+        c.auto_confirm_plan = body.auto_confirm_plan
+    if body.title:
+        c.title = body.title
+    db.commit()
+    return _conv_out(c)
+
+
+async def _make_plan(db, conv, project, intent, ctx):
+    started = time.time()
+    plan, tool_calls = await ai.make_plan(Path(project.asset_repo_path), intent, ctx)
+    conv.intent, conv.pending_plan_json = intent, json.dumps(plan, ensure_ascii=False)
+    conv.stage = "awaiting_plan_confirm"
+    db.commit()
+    run = _record_run(db, conv, "需求分析" if intent == "functional_case" else "接口规划", tool_calls, started)
+    text = plan["summary"] + "\n" + "\n".join(f"- {i}" for i in plan["items"])
+    if plan.get("clarifications"):
+        text += "\n待确认：" + "；".join(plan["clarifications"])
+    msgs = [_add_msg(db, conv, "assistant", text + "\n（确认后生成草案）", agent_run_id=run.id)]
+    if conv.auto_confirm_plan:
+        msgs += await _generate(db, conv, project)
+    return msgs
+
+
+async def _generate(db, conv, project):
+    plan = json.loads(conv.pending_plan_json)
+    started = time.time()
+    payloads, tool_calls = await ai.generate_payloads(Path(project.asset_repo_path), plan)
+    run = _record_run(db, conv, "writer", tool_calls, started)
+    msgs, created = [], []
+    for payload in payloads:
+        draft = await draft_svc.create_draft(db, project, plan["intent"], payload,
+                                             conversation_id=conv.id, heal=True)
+        created.append(draft)
+        gate = json.loads(draft.gate_result_json)
+        heal_note = f"，自愈 {len(gate['heal_history'])} 次" if gate.get("heal_history") else ""
+        msgs.append(_add_msg(
+            db, conv, "assistant",
+            f"草案 {draft.target_asset_id}《{payload.get('title')}》v{draft.version}："
+            f"门禁{'通过' if gate['passed'] else '未过 ' + str(len(gate['errors'])) + ' 项 Error'}"
+            f"{heal_note}，审稿 {draft.review_status}。请查看草案卡采纳/弃用/继续对话修改。",
+            draft_id=draft.id, agent_run_id=run.id))
+    conv.stage, conv.active_draft_id, conv.pending_plan_json = "reviewing_draft", created[0].id, None
+    db.commit()
+    return msgs
+
+
+async def _handle_message(db, conv, text):
+    project = _project(db, conv.project_id)
+    repo = Path(project.asset_repo_path)
+    msgs = [_add_msg(db, conv, "user", text)]
+
+    if conv.stage == "awaiting_plan_confirm":
+        if re.search(r"取消|不要了|算了", text):
+            conv.stage, conv.pending_plan_json = "idle", None
+            db.commit()
+            msgs.append(_add_msg(db, conv, "assistant", "计划已取消。"))
+        elif re.search(r"确认|可以|好的|生成|开始|没问题", text):
+            msgs += await _generate(db, conv, project)
+        else:  # 计划调整意见并入 instruction，重新出计划
+            plan = json.loads(conv.pending_plan_json)
+            plan["instruction"] = (plan.get("instruction") or "") + " " + text
+            ctx = {"requirement_text": "", "instruction": plan["instruction"],
+                   "requirement_file": plan.get("requirement_file"), "fc_id": plan.get("fc_id"),
+                   "fc": next((f for f in cases.scan_functional_cases(repo) if f["id"] == plan.get("fc_id")), {})}
+            msgs += await _make_plan(db, conv, project, plan["intent"], ctx)
+        return msgs
+
+    if conv.stage == "reviewing_draft" and conv.active_draft_id:
+        draft = db.get(models.Draft, conv.active_draft_id)
+        if text.strip() in ("采纳", "确认采纳"):
+            result = await draft_svc.adopt_draft(db, project, draft, confirm_warnings=True)
+            msgs.append(_add_msg(db, conv, "assistant",
+                                 f"已采纳 {draft.target_asset_id}，commit {result.get('commit_hash', '')[:8]}"
+                                 if result["ok"] else "门禁未过，不能采纳，请先修改。", draft_id=draft.id))
+            return msgs
+        if text.strip() in ("弃用", "不要了"):
+            draft_svc.discard_draft(db, project, draft)
+            msgs.append(_add_msg(db, conv, "assistant", f"已弃用 {draft.target_asset_id}。", draft_id=draft.id))
+            return msgs
+        started = time.time()
+        payload, tool_calls = await ai.revise_payload(
+            repo, draft.kind, json.loads(draft.payload_json), text,
+            json.loads(draft.gate_result_json).get("items", []),
+            draft_svc.draft_out(db, draft, with_versions=False)["findings"])
+        run = _record_run(db, conv, "writer-修订", tool_calls, started)
+        new = await draft_svc.create_draft(db, project, draft.kind, payload, conversation_id=conv.id,
+                                           parent=draft, heal=True)
+        conv.active_draft_id = new.id
+        db.commit()
+        gate = json.loads(new.gate_result_json)
+        msgs.append(_add_msg(db, conv, "assistant",
+                             f"已生成 {new.target_asset_id} v{new.version}，门禁{'通过' if gate['passed'] else '未过'}，"
+                             f"审稿 {new.review_status}，diff 见草案卡。",
+                             draft_id=new.id, agent_run_id=run.id))
+        return msgs
+
+    # idle：意图分流
+    fc_match = re.search(r"FC-\d{4}", text)
+    if "接口用例" in text:
+        fc = next((f for f in cases.scan_functional_cases(repo)
+                   if (fc_match and f["id"] == fc_match.group()) or f["title"] in text), None)
+        if not fc:
+            msgs.append(_add_msg(db, conv, "assistant", "请指明功能用例编号（如 FC-0001）再生成接口用例。"))
+            return msgs
+        msgs += await _make_plan(db, conv, project, "api_case",
+                                 {"fc": fc, "fc_id": fc["id"], "instruction": text})
+        return msgs
+    req_file_match = re.search(r"requirements/[\w\-.]+\.md", text)
+    if req_file_match or "功能用例" in text or len(text) > 60 or "需求" in text:
+        if req_file_match and (repo / req_file_match.group()).exists():
+            req_file = req_file_match.group()
+            req_text = (repo / req_file).read_text(encoding="utf-8")
+        elif len(text) > 60 or ("需求" in text and "生成" not in text[:6]):
+            title = "委托下单需求" if "委托" in text else (text.splitlines()[0][:20] or "粘贴需求")
+            saved = await save_requirement(db, project, title, text)
+            req_file, req_text = saved["file_path"], text
+            msgs.append(_add_msg(db, conv, "system", f"需求已落盘 {req_file}，commit {saved['commit_hash'][:8]}"))
+        else:  # 短指令：用最新需求文件
+            files = sorted((repo / "requirements").glob("*.md"))
+            if not files:
+                msgs.append(_add_msg(db, conv, "assistant", "还没有需求，请粘贴需求文字或上传需求文档。"))
+                return msgs
+            req_file = f"requirements/{files[-1].name}"
+            req_text = files[-1].read_text(encoding="utf-8")
+        msgs += await _make_plan(db, conv, project, "functional_case",
+                                 {"requirement_text": req_text, "requirement_file": req_file, "instruction": text})
+        return msgs
+    hits = ai._search_md(repo / "knowledge", text[:10]) + ai._search_md(repo / "requirements", text[:10])
+    answer = "知识库/需求中命中：\n" + "\n".join(f"- {h['line']}（{h['file']}）" for h in hits) if hits else \
+        "未在知识库/历史需求中命中。可以粘贴需求生成用例，或说「为 FC-0001 生成接口用例」。"
+    msgs.append(_add_msg(db, conv, "assistant", answer))
+    return msgs
+
+
+@router.post("/conversations/{cid}/messages")
+async def send_message(cid: int, body: schemas.MessageCreate, request: Request, db: Session = Depends(get_db)):
+    conv = _conv(db, cid)
+    msgs = await _handle_message(db, conv, body.content.strip())
+    db.refresh(conv)
+    payload = {"conversation": _conv_out(conv), "messages": [_msg_out(db, m) for m in msgs]}
+    if "text/event-stream" in request.headers.get("accept", ""):  # §8 SSE：逐条推消息与状态
+        def stream():
+            for m in payload["messages"]:
+                yield f"event: message\ndata: {json.dumps(m, ensure_ascii=False)}\n\n"
+            yield f"event: state\ndata: {json.dumps(payload['conversation'], ensure_ascii=False)}\n\n"
+            yield "event: done\ndata: {}\n\n"
+        return StreamingResponse(stream(), media_type="text/event-stream")
+    return payload
+
+
+@router.post("/conversations/{cid}/confirm-plan")
+async def confirm_plan(cid: int, db: Session = Depends(get_db)):
+    conv = _conv(db, cid)
+    if conv.stage != "awaiting_plan_confirm" or not conv.pending_plan_json:
+        raise HTTPException(409, "当前没有待确认计划")
+    msgs = await _generate(db, conv, _project(db, conv.project_id))
+    db.refresh(conv)
+    return {"conversation": _conv_out(conv), "messages": [_msg_out(db, m) for m in msgs]}
+
+
+@router.post("/conversations/{cid}/cancel-plan")
+def cancel_plan(cid: int, db: Session = Depends(get_db)):
+    conv = _conv(db, cid)
+    conv.stage, conv.pending_plan_json = "idle", None
+    db.commit()
+    return _conv_out(conv)
+
+
+# ---------- 草案 ----------
+@router.post("/projects/{pid}/drafts")
+async def create_draft_direct(pid: int, body: schemas.DraftCreate, db: Session = Depends(get_db)):
+    """人工/外部直接建草案：跑门禁+审稿，不自愈（人改的内容如实暴露门禁结果）。"""
+    draft = await draft_svc.create_draft(db, _project(db, pid), body.kind, body.payload,
+                                         conversation_id=body.conversation_id, heal=False)
+    return draft_svc.draft_out(db, draft)
+
+
+@router.get("/drafts/{did}")
+def get_draft(did: int, db: Session = Depends(get_db)):
+    draft = db.get(models.Draft, did)
+    if not draft:
+        raise HTTPException(404, "草案不存在")
+    return draft_svc.draft_out(db, draft)
+
+
+@router.put("/drafts/{did}")
+async def edit_draft(did: int, body: schemas.DraftEdit, db: Session = Depends(get_db)):
+    """手动编辑保存新版：功能用例表单 payload / 接口用例 YAML 文本，同样过门禁+审稿。"""
+    draft = db.get(models.Draft, did)
+    if not draft:
+        raise HTTPException(404, "草案不存在")
+    if draft.status != "pending":
+        raise HTTPException(409, f"草案状态 {draft.status} 不可编辑")
+    if body.yaml_text is not None:
+        try:
+            payload = yaml.safe_load(body.yaml_text)
+        except yaml.YAMLError as e:
+            raise HTTPException(400, f"YAML 解析失败: {e}")
+    else:
+        payload = body.payload or {}
+    new = await draft_svc.create_draft(db, _project(db, draft.project_id), draft.kind, payload,
+                                       conversation_id=draft.conversation_id, parent=draft, heal=False)
+    if draft.conversation_id:
+        conv = db.get(models.Conversation, draft.conversation_id)
+        if conv and conv.active_draft_id == draft.id:
+            conv.active_draft_id = new.id
+            db.commit()
+        _add_msg(db, conv, "assistant", f"手动编辑保存为 {new.target_asset_id} v{new.version}。",
+                 draft_id=new.id) if conv else None
+    return draft_svc.draft_out(db, new)
+
+
+@router.post("/drafts/{did}/adopt")
+async def adopt(did: int, body: schemas.AdoptRequest, db: Session = Depends(get_db)):
+    draft = db.get(models.Draft, did)
+    if not draft:
+        raise HTTPException(404, "草案不存在")
+    if draft.status != "pending":
+        raise HTTPException(409, f"草案状态 {draft.status} 不可采纳")
+    result = await draft_svc.adopt_draft(db, _project(db, draft.project_id), draft, body.confirm_warnings)
+    if not result["ok"]:
+        return JSONResponse(status_code=result["code"], content=result)
+    return result
+
+
+@router.post("/drafts/{did}/discard")
+def discard(did: int, db: Session = Depends(get_db)):
+    draft = db.get(models.Draft, did)
+    if not draft:
+        raise HTTPException(404, "草案不存在")
+    if draft.status != "pending":
+        raise HTTPException(409, f"草案状态 {draft.status} 不可弃用")
+    return draft_svc.discard_draft(db, _project(db, draft.project_id), draft)

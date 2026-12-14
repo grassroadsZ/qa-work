@@ -15,3 +15,33 @@ class EnvironmentCreate(BaseModel):
     db_config: dict | None = None
     account_pool: dict = {}
     webhook_url: str | None = None
+
+
+class ConversationCreate(BaseModel):
+    project_id: int
+    title: str = ""
+    auto_confirm_plan: bool = False
+
+
+class ConversationPatch(BaseModel):
+    title: str | None = None
+    auto_confirm_plan: bool | None = None
+
+
+class MessageCreate(BaseModel):
+    content: str
+
+
+class DraftCreate(BaseModel):
+    kind: str
+    payload: dict
+    conversation_id: int | None = None
+
+
+class DraftEdit(BaseModel):
+    payload: dict | None = None
+    yaml_text: str | None = None
+
+
+class AdoptRequest(BaseModel):
+    confirm_warnings: bool = False

@@ -25,8 +25,8 @@ class Settings:
     secret_key = os.environ.get("QA_WORK_SECRET_KEY", "")
     ai_base_url = os.environ.get("MAGPIE_BASE_URL", _get("ai.base_url", ""))
     ai_api_key = os.environ.get("MAGPIE_API_KEY", _get("ai.api_key", ""))
-    ai_model = _get("ai.model", "")
-    ai_reviewer_model = _get("ai.reviewer_model", "")
+    ai_model = os.environ.get("MAGPIE_MODEL", _get("ai.model", ""))
+    ai_reviewer_model = os.environ.get("MAGPIE_REVIEWER_MODEL", _get("ai.reviewer_model", ""))
 
 
 settings = Settings()
