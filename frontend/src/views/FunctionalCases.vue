@@ -4,6 +4,9 @@
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
       <span>覆盖率：已同步 {{ cov.summary?.synced ?? 0 }} / 已过期 {{ cov.summary?.stale ?? 0 }} / 未覆盖 {{ cov.summary?.uncovered ?? 0 }}</span>
       <span style="flex:1" />
+      <el-upload :show-file-list="false" :before-upload="importExcel" accept=".xlsx,.xls">
+        <el-button type="primary">Excel 存量导入</el-button>
+      </el-upload>
       <a :href="api.exportFunctionalCases(pid, 'markdown')"><el-button>导出 Markdown</el-button></a>
       <a :href="api.exportFunctionalCases(pid, 'csv')"><el-button>导出 CSV</el-button></a>
     </div>
@@ -21,6 +24,14 @@
         </template>
       </el-table-column>
     </el-table>
+    <el-dialog v-model="showImport" title="Excel 导入结果（草案逐条采纳）" width="760px">
+      <p v-if="importResult">共解析 {{ importResult.total }} 条，生成草案 {{ importResult.created.length }} 条，
+        跳过 {{ importResult.skipped.length }} 条；列映射 {{ JSON.stringify(importResult.column_mapping) }}</p>
+      <p v-for="(sk, i) in importResult?.skipped || []" :key="i" style="color:#e6a23c">
+        跳过 {{ sk.sheet }} 第 {{ sk.row }} 行：{{ sk.reason }}</p>
+      <DraftCard v-for="d in importResult?.created || []" :key="d.id" :draft-id="d.id"
+                 :refresh-key="refreshKey" @changed="load" />
+    </el-dialog>
     <el-drawer v-model="show" :title="detail?.id + ' ' + detail?.title" size="50%">
       <template v-if="detail">
         <h4>前置条件</h4><ol><li v-for="p in detail.preconditions" :key="p">{{ p }}</li></ol>
@@ -35,8 +46,24 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { api } from '../api'
+import { ElMessage } from 'element-plus'
+import DraftCard from './DraftCard.vue'
 const props = defineProps({ pid: Number })
 const rows = ref([]), cov = ref({}), detail = ref(null), show = ref(false)
+const showImport = ref(false), importResult = ref(null), refreshKey = ref(0)
 async function open(row) { detail.value = await api.functionalCase(props.pid, row.id); show.value = true }
-onMounted(async () => { if (props.pid) { rows.value = await api.functionalCases(props.pid); cov.value = await api.coverage(props.pid) } })
+async function load() {
+  if (!props.pid) return
+  rows.value = await api.functionalCases(props.pid); cov.value = await api.coverage(props.pid)
+  refreshKey.value++
+}
+async function importExcel(file) {
+  try {
+    importResult.value = await api.importExcel(props.pid, file)
+    showImport.value = true
+    ElMessage.success(`已生成 ${importResult.value.created.length} 条功能用例草案，逐条采纳`)
+  } catch (e) { ElMessage.error(e.response?.data?.detail || e.message) }
+  return false
+}
+onMounted(load)
 </script>

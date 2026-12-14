@@ -9,12 +9,16 @@ import yaml
 from sqlalchemy.orm import Session
 
 from .. import models
-from . import ai, cases, gates, git_repo, impacts as impact_svc
+from . import ai, cases, gates, git_repo, impacts as impact_svc, knowledge
+
+
+_KIND_DIR = {"functional_case": ("FC", "functional-cases"),
+             "api_case": ("AC", "api-cases"), "knowledge": ("KB", "knowledge")}
 
 
 def next_asset_id(db: Session, repo: Path, kind: str) -> str:
-    prefix = "FC" if kind == "functional_case" else "AC"
-    nums = [int(m.group(1)) for f in (repo / ("functional-cases" if prefix == "FC" else "api-cases")).glob(f"{prefix}-*")
+    prefix, dirname = _KIND_DIR.get(kind, ("AC", "api-cases"))
+    nums = [int(m.group(1)) for f in (repo / dirname).glob(f"{prefix}-*")
             if (m := re.match(rf"{prefix}-(\d+)", f.name))]
     for d in db.query(models.Draft).filter(models.Draft.target_asset_id.like(f"{prefix}-%")):
         if m := re.match(rf"{prefix}-(\d+)", d.target_asset_id or ""):
@@ -38,6 +42,26 @@ def _normalize(db, repo, kind, payload, parent=None):
         p["id"] = parent.target_asset_id
     elif not p.get("id"):
         p["id"] = next_asset_id(db, repo, kind)
+    if kind == "knowledge":
+        from datetime import date as _date
+        p["content"] = str(p.get("content") or p.get("body") or "")
+        p.pop("body", None)
+        p.setdefault("source_type", "manual")
+        p.setdefault("source_ref", "")
+        p.setdefault("effective_date", _date.today().isoformat())
+        p.setdefault("status", "active")
+        sup = p.get("supersedes") or []
+        p["supersedes"] = sup if isinstance(sup, list) else [sup]
+        # 与已有 active 知识冲突时标 CONFLICT 并排呈现（不覆盖、不自行选边）
+        conflicts = knowledge.detect_conflicts(repo, p["content"], p.get("source_ref") or "知识草案")
+        own = [c for c in conflicts if c.get("existing_kb_id") != p.get("id")
+               and c.get("existing_kb_id") not in p["supersedes"]
+               and p.get("source_type") != "conflict_ruling"]
+        if own and "CONFLICT" not in p["content"]:
+            p["content"] += "\n\n" + "\n".join(
+                f"CONFLICT: 与 {c['existing_source']} 口径冲突——旧：{c['existing_claim']}；"
+                f"新：{c['new_claim']}（待裁决）" for c in own[:3])
+        p["conflicts"] = own
     if kind == "functional_case":
         for i, vp in enumerate(p.get("verification_points") or [], 1):
             vp["id"] = f"{p['id']}-V{i}"
@@ -70,6 +94,8 @@ def _render_text(kind, payload) -> str:
         return cases.render_functional_case(p)
     if kind == "custom_function":
         return str(payload.get("code") or "")
+    if kind == "knowledge":
+        return knowledge.render_kb(payload)
     return yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
 
 
@@ -186,6 +212,22 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
             payload["version"] = (existing["version"] + 1) if existing else 1
             payload.setdefault("status", "active")
             (repo / rel).write_text(cases.render_functional_case(copy.deepcopy(payload)), encoding="utf-8")
+        elif draft.kind == "knowledge":
+            rel = f"knowledge/{payload['id']}.md"
+            (repo / "knowledge").mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_text(knowledge.render_kb(payload), encoding="utf-8")
+            # 裁决/修订采纳：被 supersedes 的旧条目标 deprecated 保留历史（同一 commit）
+            for sup_id in payload.get("supersedes") or []:
+                if sup_id == payload["id"]:
+                    continue
+                old = knowledge.get_kb(repo, sup_id)
+                if old and old.get("status") != "deprecated":
+                    old["status"] = "deprecated"
+                    if "已被" not in old["content"]:
+                        old["content"] += (f"\n\n> 已被 {payload['id']} 取代"
+                                           f"（superseded，{payload.get('effective_date', '')}），"
+                                           "保留历史不再参与检索。")
+                    (repo / old["file"]).write_text(knowledge.render_kb(old), encoding="utf-8")
         elif draft.kind == "custom_function":
             rel = f"functions/{payload['filename']}"
             target = repo / rel
@@ -208,7 +250,8 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
                     c["fc_version"] = fcs[c["point"]][0].get("version", 1)
                     c["point_hash"] = fcs[c["point"]][1]["point_hash"]
             (repo / rel).write_text(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False), encoding="utf-8")
-        label = {"functional_case": "功能用例", "custom_function": "自定义函数"}.get(
+        label = {"functional_case": "功能用例", "custom_function": "自定义函数",
+                 "knowledge": "知识条目"}.get(
             draft.kind, "接口用例")
         commit = git_repo.commit_all(repo, f"feat: 采纳{label} {payload['id']} {payload.get('title', '')}")
     draft.status = "adopted"
@@ -230,9 +273,42 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
         created_impacts += [i.id for i in impact_svc.create_include_impacts(
             db, project, repo, payload["id"], old_ac, payload)]
     resolved_impacts = impact_svc.resolve_after_adopt(db, project, repo, draft.kind, payload["id"], commit)
+    extra = {}
+    if draft.kind == "knowledge" and payload.get("conflict_id"):
+        conflict = db.get(models.Conflict, payload["conflict_id"])
+        if conflict and conflict.status == "pending":
+            from datetime import datetime, timezone
+            conflict.status, conflict.ruled_at = "ruled", datetime.now(timezone.utc)
+            db.commit()
+            extra["ruled_conflict_id"] = conflict.id
+    if draft.kind == "functional_case" and payload.get("requirement"):
+        # M6 需求蒸馏：功能用例采纳时自动生成知识草案（去重：同需求已有待采纳/已采纳则不重复）
+        kd = await maybe_distill_requirement(db, project, payload["requirement"],
+                                             conversation_id=draft.conversation_id)
+        if kd:
+            extra["knowledge_draft_id"] = kd.id
+            extra["knowledge_draft"] = draft_out(db, kd)
     _advance_conversation(db, draft)
     return {"ok": True, "file_path": rel, "commit_hash": commit, "draft": draft_out(db, draft),
-            "created_impacts": created_impacts, "resolved_impacts": resolved_impacts}
+            "created_impacts": created_impacts, "resolved_impacts": resolved_impacts, **extra}
+
+
+async def maybe_distill_requirement(db, project, req_file, conversation_id=None):
+    """需求蒸馏草案（去重）。返回新建草案或 None。"""
+    repo = Path(project.asset_repo_path)
+    if not req_file or not (repo / req_file).exists():
+        return None
+    for d in db.query(models.Draft).filter_by(project_id=project.id, kind="knowledge"):
+        if d.status in ("pending", "adopted"):
+            pl = json.loads(d.payload_json)
+            if pl.get("source_type") == "requirement_distill" and pl.get("source_ref") == req_file:
+                return None
+    payload = knowledge.distill_requirement(
+        (repo / req_file).read_text(encoding="utf-8", errors="ignore"), req_file)
+    if not payload:
+        return None
+    return await create_draft(db, project, "knowledge", payload,
+                              conversation_id=conversation_id, heal=False)
 
 
 def discard_draft(db: Session, project, draft: models.Draft) -> dict:
@@ -250,8 +326,8 @@ def _advance_conversation(db, draft):
     if not draft.conversation_id:
         return
     conv = db.get(models.Conversation, draft.conversation_id)
-    if not conv:
-        return
+    if not conv or conv.stage != "reviewing_draft":
+        return  # 知识草案等旁支采纳不打断待确认计划/空闲对话
     nxt = db.query(models.Draft).filter_by(conversation_id=conv.id, status="pending") \
         .order_by(models.Draft.id).first()
     conv.active_draft_id = nxt.id if nxt else None

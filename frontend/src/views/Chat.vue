@@ -29,6 +29,11 @@
             {{ { user: '我', assistant: 'AI', system: '系统' }[m.role] }}{{ m.model_name ? ' · ' + m.model_name : '' }}
           </el-tag>
           <div style="white-space:pre-wrap;margin:4px 0">{{ m.content }}</div>
+          <div v-if="m.referenced_files?.length" style="margin:4px 0">
+            <el-tag v-for="f in m.referenced_files" :key="f" size="small" type="warning"
+                    style="margin-right:4px">@{{ f }}</el-tag>
+          </div>
+          <el-button size="small" text type="primary" @click="saveKnowledge(m)">存入知识库</el-button>
           <el-collapse v-if="m.tool_calls?.length" style="text-align:left">
             <el-collapse-item :title="`工具调用 (${m.tool_calls.length})`">
               <p v-for="(t, i) in m.tool_calls" :key="i" class="mono">
@@ -47,17 +52,40 @@
           <p v-if="conv.pending_plan.clarifications?.length" style="color:#e6a23c">
             待确认：{{ conv.pending_plan.clarifications.join('；') }}
           </p>
+          <div v-for="c in conv.pending_plan.conflicts || []" :key="c.id"
+               style="border:1px solid #f5dab1;border-radius:4px;padding:8px;margin:8px 0">
+            <p style="margin:4px 0"><b>口径冲突待裁决：{{ c.topic }}</b></p>
+            <p style="margin:4px 0">新口径：{{ c.new_claim }}（{{ c.new_source }}）</p>
+            <p style="margin:4px 0">旧口径：{{ c.existing_claim }}（{{ c.existing_source }}）</p>
+            <div style="display:flex;gap:8px">
+              <el-input v-model="rulings[c.id]" placeholder="裁决结论" style="flex:1" />
+              <el-button type="warning" @click="ruleConflict(c)">裁决生成知识草案</el-button>
+            </div>
+          </div>
           <el-button type="primary" :loading="busy" @click="confirm">确认生成草案</el-button>
           <el-button @click="cancel">取消计划</el-button>
         </el-card>
       </div>
 
+      <div v-if="referencedFiles.length" style="margin-top:8px">
+        <el-tag v-for="f in referencedFiles" :key="f" closable type="warning"
+                style="margin-right:6px" @close="referencedFiles = referencedFiles.filter(x => x !== f)">
+          @{{ f }}</el-tag>
+      </div>
+      <div v-if="suggestions.length" style="border:1px solid #e4e7ed;border-radius:4px;margin-top:8px;max-height:180px;overflow:auto">
+        <div v-for="sug in suggestions" :key="sug.file_path" @click="pickSuggestion(sug)"
+             style="padding:6px 10px;cursor:pointer">
+          <el-tag size="small">{{ { requirement: '需求', functional_case: '功能用例', knowledge: '知识' }[sug.type] }}</el-tag>
+          {{ sug.title }} <span style="color:#909399">{{ sug.file_path }}</span>
+        </div>
+      </div>
       <div style="display:flex;gap:8px;margin-top:8px;align-items:flex-end">
         <el-upload :show-file-list="false" :before-upload="upload" accept=".docx,.md,.txt">
           <el-button>上传需求</el-button>
         </el-upload>
         <el-input v-model="input" type="textarea" :rows="3" style="flex:1"
-                  placeholder="粘贴需求 / 生成指令 / 草案修改意见（Enter 发送）" @keydown.enter.exact.prevent="send" />
+                  placeholder="粘贴需求 / 生成指令 / 草案修改意见；输入 @ 引用需求/功能用例/知识文件（Enter 发送）"
+                  @input="onInput" @keydown.enter.exact.prevent="send" />
         <el-button type="primary" :loading="busy" @click="send">发送</el-button>
       </div>
     </div>
@@ -75,6 +103,7 @@ const route = useRoute()
 const conversations = ref([]), conv = ref(null), messages = ref([]), cid = ref(null)
 const input = ref(route.query.prefill || ''), busy = ref(false), aiMode = ref('')
 const autoConfirm = ref(false), refreshKey = ref(0), scrollBox = ref(null)
+const referencedFiles = ref([]), suggestions = ref([]), rulings = ref({})
 
 async function loadList() {
   conversations.value = await api.conversations(props.pid)

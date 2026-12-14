@@ -9,6 +9,7 @@ import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from pydantic import BaseModel
 from pathlib import Path
 
 import httpx
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..db import SessionLocal, get_db
 from ..services import (ai, audit, backup, cases, executor, functions, mask,
-                        report as report_svc)
+                        notify, report as report_svc, scheduler)
 
 router = APIRouter(prefix="/api", tags=["executions"])
 
@@ -70,7 +71,8 @@ def create_backup():
     return backup.run_backup(force=True)
 
 
-def _run_execution(db: Session, project, env, case: dict, execution: models.Execution) -> dict:
+def _run_execution(db: Session, project, env, case: dict, execution: models.Execution,
+                   notify_single: bool = True) -> dict:
     """跑一条用例并落报告/executions/audit（单条与批量共用，db 会话由调用方持有）。"""
     repo = Path(project.asset_repo_path)
     execution.status = "running"
@@ -103,7 +105,8 @@ def _run_execution(db: Session, project, env, case: dict, execution: models.Exec
                       "environment_id": env.id, "status": report["status"],
                       "picked_accounts": report.get("picked_accounts") or {}})
     db.commit()
-    _send_webhook(env_cfg, execution, report)
+    if notify_single:
+        notify.notify_execution(db, execution, env, report)
     return report
 
 
@@ -128,24 +131,8 @@ def create_execution(pid: int, body: schemas.ExecutionCreate, db: Session = Depe
     return execution_out(db, execution, with_report=True)
 
 
-def _send_webhook(env_cfg: dict, execution: models.Execution, report: dict):
-    """执行结果回调：只含摘要与报告链接，不含敏感数据；失败不影响执行结论。"""
-    url = env_cfg.get("webhook_url")
-    if not url:
-        return
-    try:
-        url = executor.expand_env(url)
-        httpx.Client(trust_env=False).post(url, json={"execution_id": execution.id,
-                              "api_case_id": execution.api_case_id,
-                              "status": report["status"],
-                              "failure_phase": report.get("failure_phase"),
-                              "summary": report.get("summary"),
-                              "report_url": f"/reports/{execution.id}"}, timeout=5)
-    except Exception:
-        pass
 
-
-# ---------- M5 批量并发 ----------
+# ---------- M5 批量并发 / M6 CI·定时·通知 ----------
 def select_batch_cases(repo: Path, body: schemas.ExecutionBatchCreate) -> list[dict]:
     """按 ac_ids / fc_ids（覆盖该功能用例验证点的接口用例）/ tags（接口或功能用例标签）
     筛选，取并集去重；都不填则全部 active 接口用例。deprecated 不执行。"""
@@ -181,7 +168,9 @@ def batch_out(db: Session, batch: models.ExecutionBatch, with_executions=True) -
     finished = counts["passed"] + counts["failed"] + counts["error"] + counts["skipped"]
     out = {"id": batch.id, "project_id": batch.project_id,
            "environment_id": batch.environment_id, "status": batch.status,
-           "trigger_type": batch.trigger_type,
+           "trigger_type": batch.trigger_type, "schedule_id": batch.schedule_id,
+           "callback_url": mask.mask_url(batch.callback_url) if batch.callback_url else None,
+           "callback_status": batch.callback_status, "callback_error": batch.callback_error,
            "filter": json.loads(batch.filter_json or "{}"),
            "total_count": batch.total_count, "finished_count": finished,
            "progress_percent": round(finished * 100 / batch.total_count) if batch.total_count else 100,
@@ -232,7 +221,7 @@ def _run_batch(batch_id: int, case_ids: list[str], concurrency: int):
             repo = Path(project.asset_repo_path)
             case = next(c for c in cases.scan_api_cases(repo) if c["id"] == ac_id)
             case.pop("raw_yaml", None)
-            _run_execution(db, project, env, case, execution)
+            _run_execution(db, project, env, case, execution, notify_single=False)
         except Exception as e:
             try:
                 execution = db.get(models.Execution, execution_id)
@@ -271,24 +260,34 @@ def _run_batch(batch_id: int, case_ids: list[str], concurrency: int):
                                     "failed": batch.failed_count,
                                     "skipped": batch.skipped_count})
         db.commit()
+        # M6：CI callback 回调 + 批次失败企微/飞书 Webhook 摘要（失败记录不阻塞）
+        env = db.get(models.Environment, batch.environment_id)
+        if batch.callback_url:
+            result = notify.send(
+                db, batch.project_id, batch.callback_url,
+                f"qa-work 批次 #{batch.id} 完成", [],
+                summary=notify.batch_summary(batch, executions),
+                batch_id=batch.id, channel="callback")
+            batch.callback_status = result["status"]
+            batch.callback_error = result["error"]
+            db.commit()
+        notify.notify_batch(db, batch, env)
     finally:
         db.close()
 
 
-@router.post("/projects/{pid}/execution-batches", status_code=202)
-def create_batch(pid: int, body: schemas.ExecutionBatchCreate, db: Session = Depends(get_db)):
-    """创建批量执行：立即返回批次（202），后台并发跑，GET 批次查进度/汇总。"""
-    project = _project(db, pid)
-    env = db.get(models.Environment, body.environment_id)
-    if not env or env.project_id != pid:
-        raise HTTPException(404, "环境不存在")
+def start_batch(db: Session, project, env, body: schemas.ExecutionBatchCreate,
+                trigger_type: str = "manual", schedule_id: int | None = None):
+    """创建并启动批次（手动/CI/定时共用）：202 后台并发，完成后 callback+Webhook。"""
+    pid = project.id
     if not 1 <= body.concurrency <= 20:
         raise HTTPException(422, "concurrency 必须在 1-20 之间")
     selected = select_batch_cases(Path(project.asset_repo_path), body)
     if not selected:
         raise HTTPException(400, "筛选结果为空，没有可执行的接口用例")
     batch = models.ExecutionBatch(
-        project_id=pid, environment_id=env.id, trigger_type="manual",
+        project_id=pid, environment_id=env.id, trigger_type=trigger_type,
+        callback_url=body.callback_url, schedule_id=schedule_id,
         filter_json=json.dumps({"ac_ids": body.ac_ids, "fc_ids": body.fc_ids,
                                 "tags": body.tags, "concurrency": body.concurrency,
                                 "selected_ac_ids": [a["id"] for a in selected]},
@@ -300,15 +299,29 @@ def create_batch(pid: int, body: schemas.ExecutionBatchCreate, db: Session = Dep
     for ac in selected:
         db.add(models.Execution(project_id=pid, batch_id=batch.id, environment_id=env.id,
                                 api_case_id=ac["id"], status="queued",
-                                trigger_type="batch"))
+                                trigger_type=trigger_type))
     audit.add(db, pid, "execution_batch_create", "execution_batch", batch.id,
               detail={"environment_id": env.id, "concurrency": body.concurrency,
+                      "trigger_type": trigger_type, "schedule_id": schedule_id,
+                      "callback": bool(body.callback_url),
                       "ac_ids": [a["id"] for a in selected]})
     db.commit()
     threading.Thread(target=_run_batch,
                      args=(batch.id, [a["id"] for a in selected], body.concurrency),
                      daemon=True, name=f"qa-batch-{batch.id}").start()
     db.refresh(batch)
+    return batch
+
+
+@router.post("/projects/{pid}/execution-batches", status_code=202)
+def create_batch(pid: int, body: schemas.ExecutionBatchCreate, db: Session = Depends(get_db)):
+    """创建批量执行（手动/CI）：trigger_type=ci + callback_url 时完成后回调结果摘要。"""
+    project = _project(db, pid)
+    env = db.get(models.Environment, body.environment_id)
+    if not env or env.project_id != pid:
+        raise HTTPException(404, "环境不存在")
+    trigger = body.trigger_type if body.trigger_type in ("manual", "ci") else "manual"
+    batch = start_batch(db, project, env, body, trigger_type=trigger)
     return batch_out(db, batch)
 
 
@@ -398,3 +411,125 @@ async def analyze_execution(eid: int, db: Session = Depends(get_db)):
               detail={"category": analysis.get("category")})
     db.commit()
     return {**analysis, "tool_calls": tool_calls}
+
+
+# ---------- M6 定时回归 / 通知记录 ----------
+def schedule_out(sch: models.Schedule) -> dict:
+    f = json.loads(sch.filter_json or "{}")
+    return {"id": sch.id, "project_id": sch.project_id,
+            "environment_id": sch.environment_id, "name": sch.name,
+            "cron_expr": sch.cron_expr, "interval_seconds": sch.interval_seconds,
+            "enabled": bool(sch.enabled), **{k: f.get(k) for k in
+                                             ("ac_ids", "fc_ids", "tags", "concurrency")},
+            "last_run_at": sch.last_run_at.isoformat() if sch.last_run_at else None,
+            "next_run_at": sch.next_run_at.isoformat() if sch.next_run_at else None,
+            "last_batch_id": sch.last_batch_id}
+
+
+def _validate_schedule(body):
+    if bool(body.cron_expr) == bool(body.interval_seconds):
+        raise HTTPException(422, "cron_expr 与 interval_seconds 二选一")
+    if body.cron_expr:
+        try:
+            scheduler.validate_cron(body.cron_expr)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+    if body.interval_seconds and body.interval_seconds < 3:
+        raise HTTPException(422, "interval_seconds 最小 3 秒")
+
+
+@router.get("/projects/{pid}/schedules")
+def list_schedules(pid: int, db: Session = Depends(get_db)):
+    _project(db, pid)
+    return [schedule_out(s) for s in db.query(models.Schedule)
+            .filter_by(project_id=pid).order_by(models.Schedule.id.desc())]
+
+
+@router.post("/projects/{pid}/schedules")
+def create_schedule(pid: int, body: schemas.ScheduleCreate, db: Session = Depends(get_db)):
+    """定时回归配置：环境/项目级，cron 或 interval，后台调度线程到点触发批次。"""
+    _project(db, pid)
+    env = db.get(models.Environment, body.environment_id)
+    if not env or env.project_id != pid:
+        raise HTTPException(404, "环境不存在")
+    _validate_schedule(body)
+    sch = models.Schedule(
+        project_id=pid, environment_id=env.id, name=body.name,
+        cron_expr=body.cron_expr, interval_seconds=body.interval_seconds,
+        enabled=body.enabled,
+        filter_json=json.dumps({"ac_ids": body.ac_ids, "fc_ids": body.fc_ids,
+                                "tags": body.tags, "concurrency": body.concurrency},
+                               ensure_ascii=False))
+    sch.next_run_at = scheduler.compute_next(sch).replace(tzinfo=None) if body.enabled else None
+    db.add(sch)
+    db.commit()
+    db.refresh(sch)
+    audit.add(db, pid, "create_schedule", "schedule", sch.id,
+              detail={"cron_expr": body.cron_expr, "interval_seconds": body.interval_seconds})
+    db.commit()
+    return schedule_out(sch)
+
+
+def _schedule(db, pid, sid):
+    sch = db.get(models.Schedule, sid)
+    if not sch or sch.project_id != pid:
+        raise HTTPException(404, "定时任务不存在")
+    return sch
+
+
+@router.put("/projects/{pid}/schedules/{sid}")
+def update_schedule(pid: int, sid: int, body: schemas.ScheduleUpdate,
+                    db: Session = Depends(get_db)):
+    sch = _schedule(db, pid, sid)
+    if body.name is not None:
+        sch.name = body.name
+    if body.cron_expr is not None or body.interval_seconds is not None:
+        sch.cron_expr, sch.interval_seconds = body.cron_expr, body.interval_seconds
+        _validate_schedule(sch)
+    f = json.loads(sch.filter_json or "{}")
+    for k in ("ac_ids", "fc_ids", "tags", "concurrency"):
+        if getattr(body, k) is not None:
+            f[k] = getattr(body, k)
+    sch.filter_json = json.dumps(f, ensure_ascii=False)
+    if body.enabled is not None:
+        sch.enabled = body.enabled
+    sch.next_run_at = scheduler.compute_next(sch).replace(tzinfo=None) if sch.enabled else None
+    db.commit()
+    db.refresh(sch)
+    return schedule_out(sch)
+
+
+@router.delete("/projects/{pid}/schedules/{sid}")
+def delete_schedule(pid: int, sid: int, db: Session = Depends(get_db)):
+    sch = _schedule(db, pid, sid)
+    db.delete(sch)
+    audit.add(db, pid, "delete_schedule", "schedule", sid)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/projects/{pid}/schedules/{sid}/run-now", status_code=202)
+def run_schedule_now(pid: int, sid: int, db: Session = Depends(get_db)):
+    """立即触发一次定时回归（trigger_type=schedule）。"""
+    project = _project(db, pid)
+    sch = _schedule(db, pid, sid)
+    env = db.get(models.Environment, sch.environment_id)
+    f = json.loads(sch.filter_json or "{}")
+    body = schemas.ExecutionBatchCreate(
+        environment_id=env.id, concurrency=f.get("concurrency", 2),
+        ac_ids=f.get("ac_ids", []), fc_ids=f.get("fc_ids", []), tags=f.get("tags", []),
+        trigger_type="schedule")
+    batch = start_batch(db, project, env, body, trigger_type="schedule", schedule_id=sch.id)
+    sch.last_batch_id = batch.id
+    sch.last_run_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.commit()
+    return batch_out(db, batch)
+
+
+@router.get("/projects/{pid}/notifications")
+def list_notifications(pid: int, db: Session = Depends(get_db)):
+    """Webhook/回调发送记录（失败原因可查，不含敏感数据）。"""
+    _project(db, pid)
+    rows = (db.query(models.NotificationLog).filter_by(project_id=pid)
+            .order_by(models.NotificationLog.id.desc()).limit(100))
+    return [notify.log_out(r) for r in rows]

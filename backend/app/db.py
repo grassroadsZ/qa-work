@@ -33,3 +33,23 @@ def get_db():
 def init_db():
     from . import models  # noqa: F401
     Base.metadata.create_all(engine)
+    _migrate()
+
+
+def _migrate():
+    """轻量迁移：create_all 不给已有表加列，M6 新增列在这里补（SQLite ALTER）。"""
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    additions = {
+        "execution_batches": [("callback_status", "VARCHAR(50)"),
+                              ("callback_error", "TEXT"),
+                              ("schedule_id", "INTEGER")],
+    }
+    with engine.begin() as conn:
+        for table, cols in additions.items():
+            if not insp.has_table(table):
+                continue
+            existing = {c["name"] for c in insp.get_columns(table)}
+            for name, ddl in cols:
+                if name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))

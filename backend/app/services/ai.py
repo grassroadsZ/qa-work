@@ -12,13 +12,15 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from ..config import settings
-from . import cases, contract, functions, gates
+from . import cases, contract, functions, gates, knowledge
 
-PROMPT_VERSION = "m5-1"
+PROMPT_VERSION = "m6-1"
 SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
                 "断言必须对应验证点的判定标准并带 verifies；SQL 只允许单条只读 SELECT + 绑定变量；"
                 "前置子流程用 include 引用已有接口用例不复制；参数函数先查 list_functions"
-                "（含项目函数），没有合适的才提议 custom_function 草案（纯计算、AST 白名单）。")
+                "（含项目函数），没有合适的才提议 custom_function 草案（纯计算、AST 白名单）；"
+                "生成前先 search_knowledge/search_requirements 查业务规则并标注出处文件，"
+                "新需求与知识/历史口径冲突时不许自行选边，列入 clarification 待确认并呈现双方口径。")
 
 try:
     from agents import Agent, Runner, function_tool, set_default_openai_api, set_default_openai_client, set_tracing_disabled
@@ -77,6 +79,11 @@ class FailureAnalysisOut(BaseModel):
     suggestions: list[str] = []
 
 
+class KnowledgeAnswerOut(BaseModel):
+    answer: str
+    citations: list[str] = []  # 出处文件，如 knowledge/KB-0001.md
+
+
 # ---------- 工具（最小工具集，闭包绑定项目资产仓库） ----------
 def _tools(repo: Path, names: list[str], captured: dict, report: dict | None = None):
     def list_contracts(keyword: str = "") -> str:
@@ -104,12 +111,12 @@ def _tools(repo: Path, names: list[str], captured: dict, report: dict | None = N
         return f"功能用例 {fc_id} 不存在"
 
     def search_knowledge(keyword: str) -> str:
-        """检索知识库，返回命中段落带出处文件。"""
-        return json.dumps(_search_md(repo / "knowledge", keyword), ensure_ascii=False)
+        """检索知识库（只返回 active 条目），命中段落带出处文件/来源/生效日期。"""
+        return json.dumps(knowledge.search_knowledge(repo, keyword), ensure_ascii=False)
 
     def search_requirements(keyword: str) -> str:
-        """检索历史需求，返回命中段落带出处文件。"""
-        return json.dumps(_search_md(repo / "requirements", keyword), ensure_ascii=False)
+        """检索历史需求，命中段落带出处文件和日期。"""
+        return json.dumps(knowledge.search_requirements(repo, keyword), ensure_ascii=False)
 
     def create_draft(kind: str, payload_json: str) -> str:
         """提交草案（AI 产出只能进草案）。返回门禁预检结果，Error 必须修正后重新提交。"""
@@ -186,6 +193,19 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
                           "不许改无关步骤、不许编造字段，改完调 create_draft 提交完整草案。"
                           f"{SYSTEM_RULES}"),
             tools=_tools(repo, ["get_contract", "get_functional_case", "create_draft"], captured)),
+        "knowledge_qa": Agent(
+            name="知识问答", model=model, output_type=KnowledgeAnswerOut,
+            instructions=("你是知识问答 Agent。先调 search_knowledge 与 search_requirements 检索，"
+                          "只依据命中的 active 知识与历史需求回答业务规则问题，"
+                          "每条结论标注出处文件；没命中就明说未命中，不许编造。"
+                          "口径冲突时呈现双方口径与出处，不自行选边。"),
+            tools=_tools(repo, ["search_knowledge", "search_requirements"], captured)),
+        "knowledge_writer": Agent(
+            name="知识writer", model=model, output_type=DraftOut,
+            instructions=("你是知识 writer。根据给定材料生成/修订知识条目草案并调 create_draft 提交，"
+                          "payload 含 title/content/source_type/source_ref/effective_date/status/supersedes；"
+                          "正文写清规则与出处，与已有知识冲突时标 CONFLICT 行不覆盖。"),
+            tools=_tools(repo, ["search_knowledge", "search_requirements", "create_draft"], captured)),
         "failure_analyst": Agent(
             name="失败分析", model=model, output_type=FailureAnalysisOut,
             instructions=("你是失败分析 Agent。先调 get_report 读执行报告（已脱敏），必要时调 get_contract "
@@ -212,7 +232,9 @@ async def make_plan(repo: Path, intent: str, ctx: dict) -> tuple[dict, list]:
         key = "requirement_analyst" if intent == "functional_case" else "api_planner"
         out = await _run_agent(repo, key, json.dumps(ctx, ensure_ascii=False, default=str), {})
         plan = {"intent": intent, "summary": out.summary, "items": out.items,
-                "apis": out.apis, "clarifications": out.clarifications, **_plan_ctx(ctx)}
+                "apis": out.apis, "clarifications": out.clarifications, **_plan_ctx(ctx),
+                **{k: ctx[k] for k in ("context", "conflicts", "references",
+                                       "referenced_files", "knowledge_hits") if ctx.get(k)}}
         return plan, [{"tool": key, "output": out.summary, "duration_ms": int((time.time() - started) * 1000)}]
     return _mock_plan(repo, intent, ctx)
 
@@ -234,7 +256,7 @@ async def revise_payload(repo: Path, kind: str, current: dict, instruction: str,
     """修订：输入当前草案全文 + 门禁/审稿意见 + 用户意见，不许只凭对话记忆重写。"""
     if ai_mode() == "real":
         captured = {}
-        key = "fc_writer" if kind == "functional_case" else "ac_writer"
+        key = {"functional_case": "fc_writer", "knowledge": "knowledge_writer"}.get(kind, "ac_writer")
         prompt = json.dumps({"current_draft": current, "instruction": instruction,
                              "gate_items": gate_items, "review_findings": findings}, ensure_ascii=False)
         out = await _run_agent(repo, key, "修订草案并调 create_draft 提交：" + prompt, captured)
@@ -247,7 +269,7 @@ async def review_draft(repo: Path, kind: str, payload: dict) -> list[dict]:
     if "审稿失败测试" in str(payload.get("title") or ""):
         raise RuntimeError("reviewer 模拟失败（标题含审稿失败测试）")
     if ai_mode() == "real":
-        key = "fc_reviewer" if kind in ("functional_case", "custom_function") else "ac_reviewer"
+        key = "fc_reviewer" if kind in ("functional_case", "custom_function", "knowledge") else "ac_reviewer"
         ctx = {"draft": payload}
         if kind == "api_case":
             ctx["contracts"] = [o["api_key"] for o in contract.scan_contracts(repo)]
@@ -258,7 +280,40 @@ async def review_draft(repo: Path, kind: str, payload: dict) -> list[dict]:
 
 
 def _plan_ctx(ctx):
-    return {k: ctx[k] for k in ("requirement_file", "fc_id", "instruction") if ctx.get(k)}
+    return {k: ctx[k] for k in ("requirement_file", "fc_id", "instruction", "context",
+                                "conflicts", "references", "referenced_files",
+                                "knowledge_hits") if ctx.get(k)}
+
+
+async def answer_knowledge(repo: Path, question: str) -> tuple[dict, list]:
+    """知识问答（M6）：真实模式走知识问答 Agent，mock 走检索+出处组装。"""
+    started = time.time()
+    if ai_mode() == "real":
+        out = await _run_agent(repo, "knowledge_qa", question, {})
+        result = {"answer": out.answer, "citations": out.citations, "ai_mode": "real"}
+        tool_calls = [{"tool": "knowledge_qa", "input": question[:50],
+                       "output": f"引用 {len(out.citations)} 处出处",
+                       "duration_ms": int((time.time() - started) * 1000)}]
+        return result, tool_calls
+    terms = knowledge.extract_terms(question)
+    query = " ".join(terms) if terms else question
+    kb_hits = knowledge.search_knowledge(repo, query, limit=5)
+    req_hits = knowledge.search_requirements(repo, query, limit=5)
+    lines, citations = [], []
+    for h in kb_hits:
+        lines.append(f"- {h['paragraph']}（出处 {h['file']}，{h['kb_id']}，"
+                     f"来源 {h['source_type']}，生效 {h['effective_date'] or '-'}）")
+        citations.append(h["file"])
+    for h in req_hits:
+        lines.append(f"- {h['paragraph']}（出处 {h['file']}，{h['date']}）")
+        citations.append(h["file"])
+    answer = ("根据知识库/历史需求：\n" + "\n".join(lines)) if lines else \
+        "未在知识库（active 条目）/历史需求中命中相关规则。可以换个关键词，或把规则存入知识库后再问。"
+    tool_calls = [
+        {"tool": "search_knowledge", "input": query, "output": f"命中 {len(kb_hits)} 段 active 知识"},
+        {"tool": "search_requirements", "input": query, "output": f"命中 {len(req_hits)} 段历史需求"}]
+    return {"answer": answer, "citations": list(dict.fromkeys(citations)),
+            "ai_mode": "mock"}, tool_calls
 
 
 async def analyze_failure(repo: Path, report: dict) -> tuple[dict, list]:
@@ -388,14 +443,33 @@ def _mock_plan(repo, intent, ctx):
     tools = []
     if intent == "functional_case":
         text = ctx.get("requirement_text", "")
-        tools.append({"tool": "search_requirements", "input": "委托",
-                      "output": f"命中 {len(_search_md(repo / 'requirements', '委托'))} 段历史需求"})
+        kb_hits = (ctx.get("context") or {}).get("knowledge_hits") or \
+            knowledge.search_knowledge(repo, " ".join(knowledge.extract_terms(text)) or "委托")
+        req_hits = (ctx.get("context") or {}).get("requirement_hits") or \
+            knowledge.search_requirements(repo, " ".join(knowledge.extract_terms(text)) or "委托",
+                                          exclude_file=ctx.get("requirement_file", ""))
+        tools.append({"tool": "search_knowledge", "input": " ".join(knowledge.extract_terms(text)),
+                      "output": f"命中 {len(kb_hits)} 段 active 知识"
+                                + ("：" + "、".join(h["file"] for h in kb_hits[:3]) if kb_hits else "")})
+        tools.append({"tool": "search_requirements", "input": " ".join(knowledge.extract_terms(text)),
+                      "output": f"命中 {len(req_hits)} 段历史需求"
+                                + ("：" + "、".join(h["file"] for h in req_hits[:3]) if req_hits else "")})
+        if ctx.get("referenced_files"):
+            tools.append({"tool": "referenced_files", "input": "、".join(ctx["referenced_files"]),
+                          "output": "引用文件全文已进本轮上下文（优先级仅次于本轮需求）"})
+        if (ctx.get("context") or {}).get("truncated"):
+            tools.append({"tool": "context_assemble", "output": "上下文超预算已截断："
+                          + "；".join(ctx["context"]["truncated"])})
         items = ["限价买入成功（验证点：返回委托编号、状态已报且冻结资金增加）"]
         if any(k in text for k in ("资金不足", "余额不足")):
             items.append("资金不足委托失败（验证点：拒绝下单、资金未冻结）")
         if "撤单" in text:
             items.append("委托撤单成功（验证点：状态已撤、冻结资金释放）")
         clarifications = [] if "冻结" in text else ["需求未写明冻结资金口径，默认按委托金额冻结，待确认"]
+        for c in ctx.get("conflicts") or []:
+            clarifications.append(
+                f"口径冲突待裁决（{c['topic']}）：新口径「{c['new_claim']}」（{c['new_source']}）"
+                f" vs 旧口径「{c['existing_claim']}」（{c['existing_source']}），不自行选边，请裁决")
         plan = {"intent": intent, "summary": f"根据需求生成 {len(items)} 条功能用例草案",
                 "items": items, "apis": [], "clarifications": clarifications, **_plan_ctx(ctx)}
     else:
@@ -413,17 +487,21 @@ def _mock_plan(repo, intent, ctx):
 
 def _mock_generate(repo, plan):
     if plan["intent"] == "functional_case":
+        refs = plan.get("references") or ([plan["requirement_file"]] if plan.get("requirement_file") else [])
+        cite_pre = [f"参考知识：{h['paragraph']}（出处 {h['file']}）"
+                    for h in (plan.get("knowledge_hits") or [])[:2]]
+        cite_pre += [f"参考引用文件：{f}" for f in plan.get("referenced_files") or []]
         payloads = [{
-            "title": "限价买入成功", "requirement": plan.get("requirement_file", ""), "references": [],
+            "title": "限价买入成功", "requirement": plan.get("requirement_file", ""), "references": refs,
             "status": "active", "tags": ["交易核心"],
-            "preconditions": ["客户已开户且状态正常，资金账户可用余额大于委托金额"],
+            "preconditions": ["客户已开户且状态正常，资金账户可用余额大于委托金额"] + cite_pre,
             "steps": ["选择证券 600519，限价 1800.00，数量 100，提交买入委托"],
             "verification_points": [
                 {"expect": "委托提交成功，返回非空委托编号"},
                 {"expect": "委托查询中该委托状态为已报，资金账户冻结金额增加 180000.00"}]}]
         if any("资金不足" in i for i in plan["items"]):
             payloads.append({
-                "title": "资金不足委托失败", "requirement": plan.get("requirement_file", ""), "references": [],
+                "title": "资金不足委托失败", "requirement": plan.get("requirement_file", ""), "references": refs,
                 "status": "active", "tags": ["交易核心"],
                 "preconditions": ["客户已开户且状态正常，资金账户可用余额小于委托金额"],
                 "steps": ["选择证券 600519，限价 1800.00，数量 100，提交买入委托"],
@@ -432,7 +510,7 @@ def _mock_generate(repo, plan):
                     {"expect": "资金账户冻结金额不增加"}]})
         if any("撤单" in i for i in plan["items"]):
             payloads.append({
-                "title": "委托撤单成功", "requirement": plan.get("requirement_file", ""), "references": [],
+                "title": "委托撤单成功", "requirement": plan.get("requirement_file", ""), "references": refs,
                 "status": "active", "tags": ["交易核心"],
                 "preconditions": ["客户已有一笔状态为已报的委托"],
                 "steps": ["对该委托提交撤单"],
@@ -449,6 +527,7 @@ def _mock_generate(repo, plan):
     amount = 100000 if insufficient else 100
     payload = {
         "title": fc.get("title", "接口用例"), "status": "active", "tags": ["交易核心", "回归集"],
+        "references": plan.get("references") or fc.get("references") or [],
         "covers": [{"point": vp["id"], "fc_version": fc.get("version", 1),
                     "point_hash": vp.get("point_hash", ""), "type": "full"} for vp in vps],
         "setup": [{"name": "确认账户状态", "api": acct,
@@ -544,6 +623,8 @@ def _mock_revise(kind, current, instruction):
         if not (qty or price or "市价" in instruction or "撤单" in instruction):
             p["steps"][0].setdefault("assert", []).append(
                 {"type": "duration_ms", "op": "lt", "value": 3000})
+    elif kind == "knowledge":
+        p["content"] = str(p.get("content") or "") + f"\n\n修订补充：{instruction}"
     else:
         new_vp = re.search(r"(?:新增|加上|补充)验证点[:：]?\s*(.+)", instruction)
         if new_vp:
@@ -562,6 +643,16 @@ def _mock_review(kind, payload):
             findings.append({"category": "clarification", "target": payload.get("filename", ""),
                              "action": "给函数补 docstring 说明用途与参数",
                              "reason": "list_functions 靠 docstring 展示函数说明"})
+        return findings
+    if kind == "knowledge":
+        if not payload.get("source_ref"):
+            findings.append({"category": "clarification", "target": "source_ref",
+                             "action": "补来源出处（需求文件/对话/执行/契约）",
+                             "reason": "知识条目必须可追溯出处"})
+        if "CONFLICT" in str(payload.get("content") or ""):
+            findings.append({"category": "clarification", "target": "content",
+                             "action": "存在 CONFLICT 标注，采纳前请先裁决冲突",
+                             "reason": "冲突未裁决的知识不应作为生成依据"})
         return findings
     if kind == "functional_case":
         if not payload.get("preconditions"):
@@ -604,6 +695,12 @@ async def heal_payload(repo, kind, payload, errors, attempt):
     p = copy.deepcopy(payload)
     if kind == "custom_function":
         return p  # G10 白名单问题不自动改代码，交人/AI 修订
+    if kind == "knowledge":
+        from datetime import date as _date
+        p.setdefault("source_type", "manual")
+        p.setdefault("status", "active")
+        p.setdefault("effective_date", _date.today().isoformat())
+        return p
     if kind == "functional_case":
         if any(e["gate"] == "G7" and "标题重复" in e["message"] for e in errors):
             p["title"] = p["title"] + "（新需求）"

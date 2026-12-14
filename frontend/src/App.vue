@@ -12,6 +12,7 @@
         <el-menu-item index="/api-cases">接口用例</el-menu-item>
         <el-menu-item index="/contracts">契约</el-menu-item>
         <el-menu-item index="/environments">环境</el-menu-item>
+        <el-menu-item index="/knowledge">知识库</el-menu-item>
       </el-menu>
     </el-header>
     <el-main><router-view :key="pid" :pid="pid" /></el-main>

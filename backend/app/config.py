@@ -26,6 +26,8 @@ class Settings:
     ai_base_url = os.environ.get("MAGPIE_BASE_URL", _get("ai.base_url", ""))
     ai_api_key = os.environ.get("MAGPIE_API_KEY", _get("ai.api_key", ""))
     ai_model = os.environ.get("MAGPIE_MODEL", _get("ai.model", ""))
+    # M6 上下文组装预算（字符）：本轮需求>@引用>知识检索>历史需求，超限从低优先级截断
+    context_budget_chars = int(os.environ.get("QA_WORK_CONTEXT_BUDGET", _get("context.budget_chars", 12000)))
     ai_reviewer_model = os.environ.get("MAGPIE_REVIEWER_MODEL", _get("ai.reviewer_model", ""))
 
 

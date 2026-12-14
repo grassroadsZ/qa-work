@@ -25,6 +25,70 @@
       </el-table-column>
     </el-table>
 
+    <h3 style="margin:24px 0 8px">定时回归（cron 或间隔秒，后台调度触发批次；失败发环境 Webhook）</h3>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+      <el-button type="primary" @click="openSchedule">新建定时任务</el-button>
+      <span style="color:#909399">CI 触发：POST /api/projects/{pid}/execution-batches
+        带 trigger_type=ci 与 callback_url，完成后回调结果摘要</span>
+    </div>
+    <el-table :data="schedules">
+      <el-table-column prop="id" label="ID" width="60" />
+      <el-table-column prop="name" label="名称" width="160" />
+      <el-table-column label="计划" width="200">
+        <template #default="{ row }">{{ row.cron_expr || ('每 ' + row.interval_seconds + ' 秒') }}</template>
+      </el-table-column>
+      <el-table-column label="筛选" width="220">
+        <template #default="{ row }">
+          {{ [row.tags?.join(','), row.ac_ids?.join(','), row.fc_ids?.join(',')].filter(Boolean).join(' / ') || '全部用例' }}
+          · 并发 {{ row.concurrency }}</template>
+      </el-table-column>
+      <el-table-column label="下次运行" width="200">
+        <template #default="{ row }">{{ row.enabled ? row.next_run_at : '已停用' }}</template>
+      </el-table-column>
+      <el-table-column label="上次批次" width="110">
+        <template #default="{ row }">{{ row.last_batch_id ? '#' + row.last_batch_id : '-' }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="220">
+        <template #default="{ row }">
+          <el-button size="small" @click="runNow(row)">立即运行</el-button>
+          <el-button size="small" @click="toggleSchedule(row)">{{ row.enabled ? '停用' : '启用' }}</el-button>
+          <el-button size="small" type="danger" @click="removeSchedule(row)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-dialog v-model="showSchedule" title="新建定时回归" width="560px">
+      <el-form label-width="120px">
+        <el-form-item label="名称"><el-input v-model="schedForm.name" /></el-form-item>
+        <el-form-item label="环境">
+          <el-select v-model="schedForm.environment_id" style="width:100%">
+            <el-option v-for="e in rows" :key="e.id" :label="e.name" :value="e.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="计划类型">
+          <el-radio-group v-model="schedForm.mode">
+            <el-radio value="cron">cron 表达式</el-radio>
+            <el-radio value="interval">间隔秒数</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="schedForm.mode === 'cron'" label="cron">
+          <el-input v-model="schedForm.cron_expr" placeholder="0 2 * * *（每天凌晨2点，分 时 日 月 周）" />
+        </el-form-item>
+        <el-form-item v-else label="间隔（秒）">
+          <el-input-number v-model="schedForm.interval_seconds" :min="3" />
+        </el-form-item>
+        <el-form-item label="标签筛选">
+          <el-input v-model="schedForm.tags" placeholder="逗号分隔，如 回归集；留空跑全部" />
+        </el-form-item>
+        <el-form-item label="并发数">
+          <el-input-number v-model="schedForm.concurrency" :min="1" :max="20" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button type="primary" :loading="busy" @click="saveSchedule">创建</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="show" :title="form.id ? '编辑环境' : '新建环境'" width="680px">
       <el-form label-width="130px">
         <el-form-item label="名称"><el-input v-model="form.name" placeholder="如 dev-mock 本地" /></el-form-item>
@@ -48,7 +112,8 @@
             placeholder='{"funded": ["100001", "100002"]}' />
         </el-form-item>
         <el-form-item label="webhook_url">
-          <el-input v-model="form.webhook_url" placeholder="执行结果摘要回调（可选）" />
+          <el-input v-model="form.webhook_url"
+                    placeholder="失败通知：企微 qyapi.weixin.qq.com / 飞书 open.feishu.cn 自动区分格式，只发摘要" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -64,8 +129,43 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 const props = defineProps({ pid: Number })
 const rows = ref([]), show = ref(false), busy = ref(false)
+const schedules = ref([]), showSchedule = ref(false), schedForm = ref({})
 const form = ref({})
-async function load() { if (props.pid) rows.value = await api.environments(props.pid) }
+async function load() {
+  if (!props.pid) return
+  rows.value = await api.environments(props.pid)
+  schedules.value = await api.schedules(props.pid)
+}
+function openSchedule() {
+  schedForm.value = { name: '定时回归', environment_id: rows.value[0]?.id, mode: 'cron',
+    cron_expr: '0 2 * * *', interval_seconds: 3600, tags: '', concurrency: 2 }
+  showSchedule.value = true
+}
+async function saveSchedule() {
+  busy.value = true
+  try {
+    const f = schedForm.value
+    await api.createSchedule(props.pid, {
+      name: f.name, environment_id: f.environment_id,
+      cron_expr: f.mode === 'cron' ? f.cron_expr : null,
+      interval_seconds: f.mode === 'interval' ? f.interval_seconds : null,
+      tags: f.tags.split(/[,，]/).map(x => x.trim()).filter(Boolean),
+      concurrency: f.concurrency })
+    showSchedule.value = false; ElMessage.success('定时任务已创建'); await load()
+  } catch (e) { ElMessage.error(e.response?.data?.detail || e.message) }
+  busy.value = false
+}
+async function runNow(row) {
+  const b = await api.runScheduleNow(props.pid, row.id)
+  ElMessage.success(`批次 #${b.id} 已触发（${b.total_count} 条）`); await load()
+}
+async function toggleSchedule(row) {
+  await api.updateSchedule(props.pid, row.id, { enabled: !row.enabled }); await load()
+}
+async function removeSchedule(row) {
+  await ElMessageBox.confirm(`删除定时任务「${row.name}」？`, '确认', { type: 'warning' })
+  await api.deleteSchedule(props.pid, row.id); await load()
+}
 function openCreate() {
   form.value = { name: '', base_urls: '{\n  "vonci": "http://127.0.0.1:9001"\n}', headers: '{}',
     login_config: '', db_config: '', account_pool: '{\n  "funded": ["100001", "100002"]\n}', webhook_url: '' }

@@ -1,6 +1,6 @@
 # qa-work 平台
 
-对话驱动的测试用例平台。方案见 ../platform-plan-2026-12-14.md，当前进度 M5（include 复用+账号池租约+自定义函数+批量并发）。
+对话驱动的测试用例平台。方案见 ../platform-plan-2026-12-14.md，M1-M6 已完成（资产/对话生成/执行报告/变更同步/include+账号池+自定义函数+批量并发/知识库+存量导入+CI通知+MCP）。
 
 ## 启动
 ```bash
@@ -65,3 +65,52 @@ constant（可 ref 父步骤/pick_account）、`extract` 把子变量映射回�
 批量执行。功能用例可导出 Markdown/CSV（功能用例页按钮），各操作记 `audit_logs`
 （`GET /projects/{id}/audit-logs`），平台数据库每日自动备份到 `data/backups/`
 （`GET /api/backups`）。dev-mock 含开户/入金接口供开户入金子流程验收。
+
+## 知识库 / 存量导入 / CI 通知 / MCP（M6）
+知识条目存资产仓库 `knowledge/KB-0001.md`（frontmatter：id/title/source_type/
+source_ref/effective_date/status/supersedes），六种来源全部走草案→人工采纳→落 Git：
+`requirement_distill`（功能用例采纳时自动蒸馏，也可知识库页手动）、
+`conflict_ruling`（新需求与知识/历史口径冲突列待确认，双方口径+出处，用户裁决生成
+草案，采纳后旧条目 deprecated、supersedes 记录）、`chat_note`（对话消息「存入知识库」）、
+`contract_extract`（契约同步/本地检测后自动提取码值字典，去重）、
+`failure_lesson`（报告页确认 AI 分流后沉淀）、`manual`（知识库页人工编写/编辑）。
+`search_knowledge` 只返回 active 条目带出处，`search_requirements` 返回历史需求命中
+段落+出处日期；正文 `CONFLICT:` 标注在知识库页聚合展示；对话里问「查知识库：…」
+走知识问答 Agent 带出处回答（mock 为检索组装）。
+对话输入 `@` 联想引用 requirements/functional-cases/knowledge 文件（referenced_files
+落库），上下文按 本轮需求>@引用>知识检索>历史需求 优先级组装，超
+`context.budget_chars`（默认 12000）从低优先级截断并在计划里提示；生成的功能用例
+`references` 记录引用出处。
+Excel 存量导入：功能用例页「Excel 存量导入」上传 .xlsx（标题/前置/步骤/预期列映射
+容错、表头在前 5 行内找、无表头按顺序兜底），批量生成草案逐条采纳。
+CI 触发：`POST /api/projects/{id}/execution-batches` 带 `trigger_type:"ci"` 与
+`callback_url`，批次完成后回调结果摘要 JSON（counts/失败用例/报告链接），
+`callback_status` 与通知记录可查。定时回归：环境页配置（cron 5 段或间隔秒，
+项目+环境级、标签/用例筛选、并发），后台调度线程到点触发批次。
+失败通知：环境 `webhook_url` 按域名区分企业微信（qyapi.weixin.qq.com，markdown）/
+飞书（open.feishu.cn，interactive 卡片）格式，批次/单条失败发摘要（不含敏感数据），
+发送失败记 `GET /projects/{id}/notifications` 不阻塞执行。
+
+### MCP Server（外部 Agent 接入）
+只读工具 list_projects/list_contracts/get_contract/list_functional_cases/
+get_functional_case/list_api_cases/get_api_case/list_functions/search_knowledge/
+search_requirements + create_draft（强制门禁：Error 拦截不产草案；通过也只是草案，
+人工在平台采纳才写 Git，外部 Agent 不能直接写资产仓库）。stdio JSON-RPC 最小实现，
+无额外依赖。启动：
+```bash
+cd backend && .venv/bin/python -m app.mcp_server
+# 可选环境变量 QA_WORK_DATA_DIR（平台数据目录，默认 ./data）、QA_WORK_PROJECT_ID（默认项目）
+```
+客户端配置示例（Claude Code `.mcp.json` / 通用 mcpServers）：
+```json
+{
+  "mcpServers": {
+    "qa-work": {
+      "command": "/path/to/qa-work/platform/backend/.venv/bin/python",
+      "args": ["-m", "app.mcp_server"],
+      "cwd": "/path/to/qa-work/platform/backend",
+      "env": { "QA_WORK_PROJECT_ID": "1" }
+    }
+  }
+}
+```

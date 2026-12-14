@@ -29,6 +29,9 @@
       <ul><li v-for="e in analysis.evidence" :key="e">{{ e }}</li></ul>
       <p v-if="analysis.suggestions?.length">建议：</p>
       <ul><li v-for="s in analysis.suggestions" :key="s">{{ s }}</li></ul>
+      <el-button type="warning" :loading="savingLesson" @click="saveLesson">
+        确认分流并存入知识库（失败教训）</el-button>
+      <DraftCard v-if="lessonDraftId" :draft-id="lessonDraftId" :refresh-key="0" />
     </el-card>
 
     <el-collapse v-model="openSteps">
@@ -85,8 +88,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
+import DraftCard from './DraftCard.vue'
 const route = useRoute(), router = useRouter()
 const exec = ref(null), analysis = ref(null), analyzing = ref(false), error = ref('')
+const savingLesson = ref(false), lessonDraftId = ref(null)
 const openSteps = ref([])
 const report = computed(() => exec.value?.report || {})
 const flatSteps = computed(() => {
@@ -116,6 +121,15 @@ async function analyze() {
   try { analysis.value = await api.analyzeExecution(exec.value.id) }
   catch (e) { ElMessage.error(e.response?.data?.detail || e.message) }
   analyzing.value = false
+}
+async function saveLesson() {
+  savingLesson.value = true
+  try {
+    const d = await api.failureLesson(exec.value.id, { confirm: true })
+    lessonDraftId.value = d.id
+    ElMessage.success('失败教训知识草案已生成，采纳后落入知识库')
+  } catch (e) { ElMessage.error(e.response?.data?.detail || e.message) }
+  savingLesson.value = false
 }
 function toChat() {
   router.push({ path: '/chat', query: {

@@ -9,7 +9,7 @@ G11 前置条件未落 setup（Warning）。
 import re
 from pathlib import Path
 
-from . import cases, contract, dependencies, functions
+from . import cases, contract, dependencies, functions, knowledge
 
 PARAM_CONTAINERS = ("body", "params", "query", "path_params", "headers")
 SOURCES = {"constant", "func", "ref", "sql", "file"}
@@ -95,6 +95,8 @@ def run_gates(repo: Path, kind: str, payload: dict) -> GateResult:
         _gates_ac(repo, payload, g)
     elif kind == "custom_function":
         _gates_custom_function(repo, payload, g)
+    elif kind == "knowledge":
+        _gates_knowledge(repo, payload, g)
     else:
         g.error("G1", f"未知草案类型 {kind}")
     return g
@@ -350,3 +352,26 @@ def _check_ref(g, ref, extracted, loc):
         g.error("G4", f"{loc} 引用 {ref} 不存在，步骤 {step_name} 不在前面")
     elif var not in extracted[step_name]:
         g.error("G4", f"{loc} 引用 {ref} 不存在，该步骤未提取此变量")
+
+
+def _gates_knowledge(repo, p, g):
+    """knowledge 草案门禁（M6）：标题/正文/来源六选一/状态/生效日期；重名 Warning。"""
+    if not str(p.get("title") or "").strip():
+        g.error("G1", "title 必填")
+    content = str(p.get("content") or p.get("body") or "").strip()
+    if len(content) < 10:
+        g.error("G1", "content 正文必填且不少于 10 字（写清规则与出处）")
+    if p.get("source_type") not in knowledge.SOURCE_TYPES:
+        g.error("G1", f"source_type 必须是六来源之一 {knowledge.SOURCE_TYPES}，当前 {p.get('source_type')}")
+    if p.get("status", "active") not in knowledge.STATUSES:
+        g.error("G1", f"status 必须是 {knowledge.STATUSES}，当前 {p.get('status')}")
+    eff = str(p.get("effective_date") or "")
+    if eff and not re.match(r"^\d{4}-\d{2}-\d{2}$", eff):
+        g.error("G1", f"effective_date 必须是 YYYY-MM-DD，当前 {eff}")
+    for sup in p.get("supersedes") or []:
+        if not knowledge.get_kb(repo, sup):
+            g.error("G1", f"supersedes 引用的知识条目 {sup} 不存在")
+    for kb in knowledge.scan_knowledge(repo):
+        if (kb.get("title") == p.get("title") and kb["id"] != p.get("id")
+                and kb.get("status") == "active"):
+            g.warning("G7", f"与 {kb['id']} 标题重复，确认是修订还是新条目")

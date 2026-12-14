@@ -3,7 +3,7 @@
     <template #header>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <strong>{{ draft.target_asset_id }} {{ draft.payload.title }}</strong>
-        <el-tag size="small">{{ { functional_case: '功能用例', api_case: '接口用例', custom_function: '自定义函数' }[draft.kind] || draft.kind }}</el-tag>
+        <el-tag size="small">{{ { functional_case: '功能用例', api_case: '接口用例', custom_function: '自定义函数', knowledge: '知识条目' }[draft.kind] || draft.kind }}</el-tag>
         <el-tag size="small" :type="draft.gate_result.passed ? 'success' : 'danger'">
           门禁{{ draft.gate_result.passed ? '通过' : draft.gate_result.errors.length + ' 项 Error' }}
         </el-tag>
@@ -27,7 +27,17 @@
     <el-tabs>
       <el-tab-pane label="内容">
         <template v-if="!editing">
-          <template v-if="draft.kind === 'functional_case'">
+          <template v-if="draft.kind === 'knowledge'">
+            <p>
+              <el-tag size="small">{{ draft.payload.source_type }}</el-tag>
+              <span style="margin-left:6px;color:#909399">出处 {{ draft.payload.source_ref || '-' }} ·
+                生效 {{ draft.payload.effective_date }} · 状态 {{ draft.payload.status }}
+                <template v-if="draft.payload.supersedes?.length">
+                  · 取代 {{ draft.payload.supersedes.join(', ') }}</template></span>
+            </p>
+            <pre class="mono">{{ draft.payload.content }}</pre>
+          </template>
+          <template v-else-if="draft.kind === 'functional_case'">
             <p><b>前置条件</b></p>
             <ol><li v-for="p in draft.payload.preconditions" :key="p">{{ p }}</li></ol>
             <p><b>操作步骤</b></p>
@@ -36,6 +46,13 @@
             <p v-for="vp in draft.payload.verification_points" :key="vp.id"><b>{{ vp.id }}</b>：{{ vp.expect }}</p>
           </template>
           <pre v-else class="mono">{{ draft.payload_text }}</pre>
+        </template>
+        <template v-else-if="draft.kind === 'knowledge'">
+          <el-form label-width="90px">
+            <el-form-item label="标题"><el-input v-model="form.title" /></el-form-item>
+            <el-form-item label="正文"><el-input v-model="form.content" type="textarea" :rows="8" /></el-form-item>
+            <el-form-item label="出处"><el-input v-model="form.source_ref" /></el-form-item>
+          </el-form>
         </template>
         <template v-else-if="draft.kind === 'functional_case'">
           <el-form label-width="90px">
@@ -110,7 +127,7 @@ watch(() => [props.draftId, props.refreshKey], () => load(), { immediate: true }
 function startEdit() {
   const p = draft.value.payload
   form.value = {
-    title: p.title,
+    title: p.title, content: p.content || '', source_ref: p.source_ref || '',
     preconditions: (p.preconditions || []).join('\n'),
     steps: (p.steps || []).join('\n'),
     verification_points: (p.verification_points || []).map(v => v.expect).join('\n'),
@@ -121,7 +138,10 @@ function startEdit() {
 async function saveEdit() {
   try {
     let body
-    if (draft.value.kind === 'functional_case') {
+    if (draft.value.kind === 'knowledge') {
+      body = { payload: { ...draft.value.payload, title: form.value.title,
+        content: form.value.content, source_ref: form.value.source_ref } }
+    } else if (draft.value.kind === 'functional_case') {
       const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean)
       body = { payload: { ...draft.value.payload, title: form.value.title,
         preconditions: lines(form.value.preconditions), steps: lines(form.value.steps),

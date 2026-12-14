@@ -139,6 +139,9 @@ class ExecutionBatch(Base):
     skipped_count: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(50), default="running")
     callback_url: Mapped[str] = mapped_column(String(500), nullable=True)
+    callback_status: Mapped[str] = mapped_column(String(50), nullable=True)  # sent/failed（M6 CI 回调）
+    callback_error: Mapped[str] = mapped_column(Text, nullable=True)
+    schedule_id: Mapped[int] = mapped_column(Integer, nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
 
@@ -195,4 +198,55 @@ class AuditLog(Base):
     file_path: Mapped[str] = mapped_column(String(500), nullable=True)
     commit_hash: Mapped[str] = mapped_column(String(100), nullable=True)
     detail_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class Conflict(Base):
+    """冲突待确认项（M6）：新需求与知识/历史口径矛盾，双方口径+出处，用户裁决后生成知识草案。"""
+    __tablename__ = "conflicts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    conversation_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    topic: Mapped[str] = mapped_column(String(200), default="")
+    new_claim: Mapped[str] = mapped_column(Text)
+    new_source: Mapped[str] = mapped_column(String(500), default="")
+    existing_claim: Mapped[str] = mapped_column(Text)
+    existing_source: Mapped[str] = mapped_column(String(500), default="")
+    existing_kb_id: Mapped[str] = mapped_column(String(50), nullable=True)
+    status: Mapped[str] = mapped_column(String(50), default="pending")  # pending/ruled/dismissed
+    ruling: Mapped[str] = mapped_column(Text, nullable=True)
+    ruling_draft_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    ruled_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+
+
+class Schedule(Base):
+    """定时回归（M6）：项目+环境级，cron 表达式或 interval 秒，后台调度线程触发批次。"""
+    __tablename__ = "schedules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    environment_id: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(100), default="定时回归")
+    cron_expr: Mapped[str] = mapped_column(String(100), nullable=True)
+    interval_seconds: Mapped[int] = mapped_column(Integer, nullable=True)
+    filter_json: Mapped[str] = mapped_column(Text, default="{}")  # ac_ids/fc_ids/tags/concurrency
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_run_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    last_batch_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class NotificationLog(Base):
+    """通知/回调发送记录（M6）：企微/飞书 Webhook 与 CI callback，失败记录不阻塞执行。"""
+    __tablename__ = "notification_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    batch_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    execution_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    channel: Mapped[str] = mapped_column(String(50))  # wecom/feishu/generic/callback
+    url_masked: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(50))  # sent/failed
+    error: Mapped[str] = mapped_column(Text, nullable=True)
+    summary: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)

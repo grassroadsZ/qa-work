@@ -68,3 +68,33 @@ class ExecutionBatchCreate(BaseModel):
     ac_ids: list[str] = []
     fc_ids: list[str] = []
     tags: list[str] = []
+    callback_url: str | None = None  # M6 CI：批次完成后 POST 结果摘要到此地址
+    trigger_type: str = "manual"  # manual/ci/schedule
+
+
+class MessageCreateV2(MessageCreate):
+    referenced_files: list[str] = []  # @ 引用的资产文件（requirements/functional-cases/knowledge）
+    context_budget: int | None = None  # 上下文预算字符数覆盖（默认 config context.budget_chars）
+
+
+class ScheduleCreate(BaseModel):
+    environment_id: int
+    name: str = "定时回归"
+    cron_expr: str | None = None  # 5 段 cron（分 时 日 月 周），与 interval_seconds 二选一
+    interval_seconds: int | None = None
+    concurrency: int = 2
+    ac_ids: list[str] = []
+    fc_ids: list[str] = []
+    tags: list[str] = []
+    enabled: bool = True
+
+
+class ScheduleUpdate(BaseModel):
+    name: str | None = None
+    cron_expr: str | None = None
+    interval_seconds: int | None = None
+    concurrency: int | None = None
+    ac_ids: list[str] | None = None
+    fc_ids: list[str] | None = None
+    tags: list[str] | None = None
+    enabled: bool | None = None

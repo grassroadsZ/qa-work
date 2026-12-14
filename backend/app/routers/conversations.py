@@ -17,7 +17,10 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..db import get_db
-from ..services import ai, audit, cases, drafts as draft_svc, git_repo, report as report_svc
+from ..services import (ai, audit, cases, context as context_svc,
+                        drafts as draft_svc, git_repo, knowledge,
+                        report as report_svc)
+from .knowledge import record_conflicts, conflict_out
 
 router = APIRouter(prefix="/api", tags=["conversations"])
 
@@ -47,14 +50,16 @@ def _conv_out(c):
 def _msg_out(db, m):
     run = db.get(models.AgentRun, m.agent_run_id) if m.agent_run_id else None
     return {"id": m.id, "role": m.role, "content": m.content, "draft_id": m.draft_id,
+            "referenced_files": json.loads(m.referenced_files_json or "[]"),
             "tool_calls": json.loads(run.tool_calls_json or "[]") if run else [],
             "model_name": run.model_name if run else None,
             "created_at": m.created_at.isoformat() if m.created_at else None}
 
 
-def _add_msg(db, conv, role, content, draft_id=None, agent_run_id=None):
+def _add_msg(db, conv, role, content, draft_id=None, agent_run_id=None, referenced_files=None):
     m = models.Message(conversation_id=conv.id, role=role, content=content,
-                       draft_id=draft_id, agent_run_id=agent_run_id)
+                       draft_id=draft_id, agent_run_id=agent_run_id,
+                       referenced_files_json=json.dumps(referenced_files or [], ensure_ascii=False))
     db.add(m)
     db.commit()
     db.refresh(m)
@@ -175,6 +180,13 @@ async def _make_plan(db, conv, project, intent, ctx):
     db.commit()
     run = _record_run(db, conv, "需求分析" if intent == "functional_case" else "接口规划", tool_calls, started)
     text = plan["summary"] + "\n" + "\n".join(f"- {i}" for i in plan["items"])
+    if plan.get("referenced_files"):
+        text += "\n引用文件：" + "、".join(plan["referenced_files"])
+    if plan.get("knowledge_hits"):
+        text += "\n知识出处：" + "、".join(
+            f"{h['kb_id']}({h['file']})" for h in plan["knowledge_hits"][:3])
+    if (plan.get("context") or {}).get("truncated"):
+        text += "\n上下文超预算已截断：" + "；".join(plan["context"]["truncated"])
     if plan.get("clarifications"):
         text += "\n待确认：" + "；".join(plan["clarifications"])
     msgs = [_add_msg(db, conv, "assistant", text + "\n（确认后生成草案）", agent_run_id=run.id)]
@@ -206,10 +218,36 @@ async def _generate(db, conv, project):
     return msgs
 
 
-async def _handle_message(db, conv, text):
+async def _handle_message(db, conv, text, referenced_files=None, context_budget=None):
     project = _project(db, conv.project_id)
     repo = Path(project.asset_repo_path)
-    msgs = [_add_msg(db, conv, "user", text)]
+    referenced_files = list(dict.fromkeys(
+        (referenced_files or []) + context_svc.parse_at_mentions(text)))
+    referenced_files = [f for f in referenced_files if context_svc.read_asset(repo, f) is not None]
+    msgs = [_add_msg(db, conv, "user", text, referenced_files=referenced_files)]
+
+    # 对话沉淀：「存入知识库：xxx」直接生成 chat_note 草案
+    save_match = re.match(r"存入知识库[:：]?\s*(.+)", text, re.S)
+    if save_match and conv.stage == "idle":
+        content = save_match.group(1).strip()
+        draft = await draft_svc.create_draft(
+            db, project, "knowledge",
+            {"title": content.splitlines()[0][:30], "content": content,
+             "source_type": "chat_note", "source_ref": f"conversation:{conv.id}"},
+            conversation_id=conv.id)
+        msgs.append(_add_msg(db, conv, "assistant",
+                             f"已生成知识草案 {draft.target_asset_id}（对话沉淀），采纳后落入知识库。",
+                             draft_id=draft.id))
+        return msgs
+
+    # 知识问答：带出处回答（知识问答 Agent / mock 检索组装）
+    if conv.stage == "idle" and re.search(r"知识库|查知识|业务规则是什么|规则是什么|什么是|问一下", text) \
+            and "生成" not in text:
+        started = time.time()
+        result, tool_calls = await ai.answer_knowledge(repo, text)
+        run = _record_run(db, conv, "知识问答", tool_calls, started)
+        msgs.append(_add_msg(db, conv, "assistant", result["answer"], agent_run_id=run.id))
+        return msgs
 
     # 失败分析联动：报告页「AI 分析失败」跳对话预填「分析执行报告 #<id> …」
     exec_match = re.search(r"(?:执行报告|执行|exec)\s*#?(\d+)", text)
@@ -307,20 +345,36 @@ async def _handle_message(db, conv, text):
                 return msgs
             req_file = f"requirements/{files[-1].name}"
             req_text = files[-1].read_text(encoding="utf-8")
+        assembled = context_svc.assemble(repo, req_text, referenced_files,
+                                         requirement_file=req_file, budget=context_budget)
+        conflicts = knowledge.detect_conflicts(repo, req_text, req_file or "本轮需求")
+        conflict_rows = record_conflicts(db, project.id, conflicts, conversation_id=conv.id)
         msgs += await _make_plan(db, conv, project, "functional_case",
-                                 {"requirement_text": req_text, "requirement_file": req_file, "instruction": text})
+                                 {"requirement_text": req_text, "requirement_file": req_file,
+                                  "instruction": text,
+                                  "context": {k: assembled[k] for k in
+                                              ("sections", "truncated", "budget", "total_chars", "text")},
+                                  "conflicts": [conflict_out(c) for c in conflict_rows],
+                                  "references": assembled["references"],
+                                  "referenced_files": referenced_files,
+                                  "knowledge_hits": assembled["knowledge_hits"]})
         return msgs
-    hits = ai._search_md(repo / "knowledge", text[:10]) + ai._search_md(repo / "requirements", text[:10])
-    answer = "知识库/需求中命中：\n" + "\n".join(f"- {h['line']}（{h['file']}）" for h in hits) if hits else \
-        "未在知识库/历史需求中命中。可以粘贴需求生成用例，或说「为 FC-0001 生成接口用例」。"
-    msgs.append(_add_msg(db, conv, "assistant", answer))
+    started = time.time()
+    result, tool_calls = await ai.answer_knowledge(repo, text)
+    run = _record_run(db, conv, "知识问答", tool_calls, started)
+    answer = result["answer"]
+    if not result["citations"]:
+        answer += "\n可以粘贴需求生成用例，或说「为 FC-0001 生成接口用例」。"
+    msgs.append(_add_msg(db, conv, "assistant", answer, agent_run_id=run.id))
     return msgs
 
 
 @router.post("/conversations/{cid}/messages")
-async def send_message(cid: int, body: schemas.MessageCreate, request: Request, db: Session = Depends(get_db)):
+async def send_message(cid: int, body: schemas.MessageCreateV2, request: Request, db: Session = Depends(get_db)):
     conv = _conv(db, cid)
-    msgs = await _handle_message(db, conv, body.content.strip())
+    msgs = await _handle_message(db, conv, body.content.strip(),
+                                 referenced_files=body.referenced_files,
+                                 context_budget=body.context_budget)
     db.refresh(conv)
     payload = {"conversation": _conv_out(conv), "messages": [_msg_out(db, m) for m in msgs]}
     if "text/event-stream" in request.headers.get("accept", ""):  # §8 SSE：逐条推消息与状态
@@ -381,6 +435,8 @@ async def edit_draft(did: int, body: schemas.DraftEdit, db: Session = Depends(ge
         raise HTTPException(409, f"草案状态 {draft.status} 不可编辑")
     if body.yaml_text is not None and draft.kind == "custom_function":
         payload = {**json.loads(draft.payload_json), "code": body.yaml_text}
+    elif body.yaml_text is not None and draft.kind == "knowledge":
+        payload = {**json.loads(draft.payload_json), "content": body.yaml_text}
     elif body.yaml_text is not None:
         try:
             payload = yaml.safe_load(body.yaml_text)

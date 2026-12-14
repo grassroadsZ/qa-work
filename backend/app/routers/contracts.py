@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from .. import models
 from ..db import get_db
 from ..services import ai, apifox, audit, cases, contract, drafts as draft_svc, git_repo, impacts as impact_svc
+from .knowledge import maybe_contract_extract
 
 router = APIRouter(prefix="/api", tags=["contracts"])
 
@@ -48,7 +49,7 @@ def put_apifox_services(pid: int, body: ApifoxServicesIn, db: Session = Depends(
 
 
 # ---------- 同步 / 检测 ----------
-def _finish_sync(db, project, repo, service, old_ops, new_ops, commit_msg):
+async def _finish_sync(db, project, repo, service, old_ops, new_ops, commit_msg):
     """diff → commit → contract_syncs 落库 → impacts。返回变更清单。"""
     changes = impact_svc.diff_contracts(old_ops, new_ops)
     commit = git_repo.commit_all(repo, commit_msg)
@@ -71,9 +72,12 @@ def _finish_sync(db, project, repo, service, old_ops, new_ops, commit_msg):
                                                    "impacts": [i.id for i in created]},
                                                   ensure_ascii=False)))
     db.commit()
+    # M6 契约提取：同步后自动生成码值字典知识草案（去重，人工采纳落 Git）
+    kb_draft = await maybe_contract_extract(db, project, service)
     return {"sync_id": sync.id, "service": service, "commit_hash": commit,
             "changes": changes, "change_texts": [impact_svc.change_text(c) for c in changes],
-            "impacts": [impact_svc.impact_out(i) for i in created]}
+            "impacts": [impact_svc.impact_out(i) for i in created],
+            "knowledge_draft_id": kb_draft.id if kb_draft else None}
 
 
 @router.post("/projects/{pid}/contracts/sync")
@@ -102,7 +106,7 @@ async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Dep
             except ValueError as e:
                 raise HTTPException(502, str(e))
             new_ops = [o for o in contract.scan_contracts(repo) if o["service"] == service]
-            r = _finish_sync(db, project, repo, service, old_ops, new_ops,
+            r = await _finish_sync(db, project, repo, service, old_ops, new_ops,
                              f"sync: Apifox 契约同步 {service}")
             r.update(fetched)
             results.append(r)
@@ -175,7 +179,7 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
             old_ops, new_ops = _head_contract_ops(repo), contract.scan_contracts(repo)
             services = sorted({f.split("/")[1] for f in contract_dirty if len(f.split("/")) > 1})
             for service in services or ["local"]:
-                results.append(_finish_sync(
+                results.append(await _finish_sync(
                     db, project, repo, service,
                     [o for o in old_ops if o["service"] == service],
                     [o for o in new_ops if o["service"] == service],

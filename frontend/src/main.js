@@ -9,6 +9,7 @@ import ApiCases from './views/ApiCases.vue'
 import Contracts from './views/Contracts.vue'
 import Environments from './views/Environments.vue'
 import Report from './views/Report.vue'
+import Knowledge from './views/Knowledge.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -20,6 +21,7 @@ const router = createRouter({
     { path: '/contracts', component: Contracts },
     { path: '/environments', component: Environments },
     { path: '/reports/:id', component: Report },
+    { path: '/knowledge', component: Knowledge },
   ],
 })
 createApp(App).use(router).use(ElementPlus).mount('#app')

@@ -1,10 +1,12 @@
 server:
-  host: "127.0.0.1"
+  host: "127.0.0.1"          # 默认只监听本机；对外暴露需自行加反向代理鉴权
   port: 8000
-data_dir: "./data"
+data_dir: "./data"           # 平台数据库/报告/备份（资产仓库路径在建项目时填）
+context:
+  budget_chars: 12000        # M6 上下文组装预算：本轮需求>@引用>知识检索>历史需求，超限截断并提示
 ai:
-  base_url: "http://127.0.0.1:8080/v1"   # Magpie 网关，只写到 /v1
-  api_key: ""                            # 或用环境变量 MAGPIE_API_KEY
-  model: ""
-  reviewer_model: ""
+  base_url: "http://127.0.0.1:8080/v1"   # Magpie 网关，只写到 /v1；留空走 mock
+  api_key: ""                            # 或环境变量 MAGPIE_API_KEY
+  model: ""                              # 或 MAGPIE_MODEL；base_url/api_key/model 齐全才走真实模型
+  reviewer_model: ""                     # 可与 model 相同，或 MAGPIE_REVIEWER_MODEL
 # Apifox 密码加密密钥只走环境变量 QA_WORK_SECRET_KEY，不写进任何文件
