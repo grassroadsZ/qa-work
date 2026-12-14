@@ -255,7 +255,7 @@ async def ack_impact(db: Session, project, repo: Path, imp: models.Impact) -> di
         async with git_repo.repo_lock(str(repo)):
             (repo / rel).write_text(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False),
                                     encoding="utf-8")
-            commit = git_repo.commit_all(repo, f"chore: ack-sync {payload['id']} 确认无需修改（impact #{imp.id}）")
+            commit = git_repo.commit_paths(repo, f"chore: ack-sync {payload['id']} 确认无需修改（impact #{imp.id}）", [rel])
     imp.status = "resolved"
     imp.resolved_by_commit = commit
     db.add(models.AuditLog(project_id=project.id, action="ack_impact", target_type=imp.affected_asset_type,

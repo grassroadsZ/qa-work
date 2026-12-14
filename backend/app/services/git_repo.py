@@ -48,3 +48,12 @@ def commit_all(repo: Path, message: str) -> str:
         return _git(repo, "rev-parse", "HEAD") if (repo / ".git/HEAD").exists() else ""
     _git(repo, "commit", "-q", "-m", message)
     return _git(repo, "rev-parse", "HEAD")
+
+def commit_paths(repo: Path, message: str, paths: list[str]) -> str:
+    """只提交指定路径，避免把工作区无关脏文件一起提交。"""
+    _git(repo, "add", "--", *paths)
+    staged = _git(repo, "diff", "--cached", "--name-only")
+    if not staged:
+        return _git(repo, "rev-parse", "HEAD")
+    _git(repo, "commit", "-q", "-m", message, "--", *paths)
+    return _git(repo, "rev-parse", "HEAD")

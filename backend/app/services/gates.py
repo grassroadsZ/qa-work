@@ -142,8 +142,9 @@ def _check_param_spec(g, repo, spec, extracted, loc):
         check_sql(g, spec.get("sql"), loc, spec.get("params"))
     elif src == "file":
         f = spec.get("file") or spec.get("value") or ""
-        if not f or not (repo / "files" / f).exists():
-            g.error("G4", f"{loc} 引用文件 files/{f} 不存在")
+        target = (repo / "files" / f).resolve()
+        if not f or (repo / "files").resolve() not in target.parents or not target.is_file():
+            g.error("G4", f"{loc} 引用文件 files/{f} 不存在或越界")
 
 
 def _gates_custom_function(repo, p, g):
@@ -233,7 +234,7 @@ def _gates_ac(repo, p, g):
     if not p.get("steps"):
         g.error("G1", "steps 不能为空")
     if not p.get("covers"):
-        g.warning("G6", "covers 为空，未声明覆盖的验证点")
+        g.error("G6", "covers 为空，未声明覆盖的验证点")
 
     extracted = {}  # 步骤名 -> set(变量)，按执行顺序累积（G4 只许引用前面的步骤）
     verifies = set()
@@ -273,8 +274,9 @@ def _gates_ac(repo, p, g):
                 check_sql(g, spec.get("sql"), loc, spec.get("params"))
             if src == "file":
                 f = spec.get("file") or spec.get("value") or ""
-                if not f or not (repo / "files" / f).exists():
-                    g.error("G4", f"{loc} 引用文件 files/{f} 不存在")
+                target = (repo / "files" / f).resolve()
+                if not f or (repo / "files").resolve() not in target.parents or not target.is_file():
+                    g.error("G4", f"{loc} 引用文件 files/{f} 不存在或越界")
             if op and container in ("body", "params"):
                 allowed = {f["path"] for f in op["body_fields"]}
                 if field not in allowed:

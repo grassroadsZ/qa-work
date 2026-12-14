@@ -16,17 +16,18 @@ _KIND_DIR = {"functional_case": ("FC", "functional-cases"),
              "api_case": ("AC", "api-cases"), "knowledge": ("KB", "knowledge")}
 
 
-def next_asset_id(db: Session, repo: Path, kind: str) -> str:
+def next_asset_id(db: Session, repo: Path, kind: str, project_id: int | None = None) -> str:
     prefix, dirname = _KIND_DIR.get(kind, ("AC", "api-cases"))
     nums = [int(m.group(1)) for f in (repo / dirname).glob(f"{prefix}-*")
             if (m := re.match(rf"{prefix}-(\d+)", f.name))]
-    for d in db.query(models.Draft).filter(models.Draft.target_asset_id.like(f"{prefix}-%")):
+    for d in db.query(models.Draft).filter(models.Draft.target_asset_id.like(f"{prefix}-%"),
+            models.Draft.project_id == project_id):
         if m := re.match(rf"{prefix}-(\d+)", d.target_asset_id or ""):
             nums.append(int(m.group(1)))
     return f"{prefix}-{(max(nums) + 1) if nums else 1:04d}"
 
 
-def _normalize(db, repo, kind, payload, parent=None):
+def _normalize(db, repo, kind, payload, parent=None, project_id=None):
     p = copy.deepcopy(payload)
     if kind == "custom_function":
         filename = str(p.get("filename") or p.get("file") or "project_funcs.py")
@@ -41,7 +42,7 @@ def _normalize(db, repo, kind, payload, parent=None):
     if parent is not None:  # 新版沿用编号
         p["id"] = parent.target_asset_id
     elif not p.get("id"):
-        p["id"] = next_asset_id(db, repo, kind)
+        p["id"] = next_asset_id(db, repo, kind, project_id)
     if kind == "knowledge":
         from datetime import date as _date
         p["content"] = str(p.get("content") or p.get("body") or "")
@@ -113,13 +114,13 @@ async def create_draft(db: Session, project, kind: str, payload: dict, conversat
                        parent: models.Draft | None = None, heal: bool = False) -> models.Draft:
     """AI 产出唯一入口：门禁 Error 时（AI 路径）自动自愈最多 2 次，再跑 reviewer 审稿。"""
     repo = Path(project.asset_repo_path)
-    payload = _normalize(db, repo, kind, payload, parent)
+    payload = _normalize(db, repo, kind, payload, parent, project.id)
     heal_history, result = [], gates.run_gates(repo, kind, payload)
     attempt = 0
     while heal and result.errors and attempt < 2:
         attempt += 1
         errors_before = [e["message"] for e in result.errors]
-        payload = _normalize(db, repo, kind, await ai.heal_payload(repo, kind, payload, result.errors, attempt), parent)
+        payload = _normalize(db, repo, kind, await ai.heal_payload(repo, kind, payload, result.errors, attempt), parent, project.id)
         result = gates.run_gates(repo, kind, payload)
         heal_history.append({"attempt": attempt, "errors_before": errors_before,
                              "errors_after": [e["message"] for e in result.errors]})
@@ -204,6 +205,7 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
                 "message": "有 Warning，确认后采纳"}
     old_fc = None
     old_ac = None
+    commit_paths_list = []
     async with git_repo.repo_lock(str(repo)):
         if draft.kind == "functional_case":
             rel = f"functional-cases/{payload['id']}.md"
@@ -253,7 +255,7 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
         label = {"functional_case": "功能用例", "custom_function": "自定义函数",
                  "knowledge": "知识条目"}.get(
             draft.kind, "接口用例")
-        commit = git_repo.commit_all(repo, f"feat: 采纳{label} {payload['id']} {payload.get('title', '')}")
+        commit = git_repo.commit_paths(repo, f"feat: 采纳{label} {payload['id']} {payload.get('title', '')}", commit_paths_list or [rel])
     draft.status = "adopted"
     draft.payload_json = json.dumps(payload, ensure_ascii=False)
     draft.adopted_commit_hash = commit

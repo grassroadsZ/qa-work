@@ -88,7 +88,7 @@ async def save_requirement(db, project, title, content):
         n += 1
     async with git_repo.repo_lock(str(repo)):
         (repo / rel).write_text(f"# {title}\n\n{content}\n", encoding="utf-8")
-        commit = git_repo.commit_all(repo, f"docs: 需求落盘 {rel}")
+        commit = git_repo.commit_paths(repo, f"docs: 需求落盘 {rel}", [rel])
     db.add(models.AuditLog(project_id=project.id, action="save_requirement", target_type="requirement",
                            target_id=rel, file_path=rel, commit_hash=commit))
     db.commit()

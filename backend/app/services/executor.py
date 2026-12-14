@@ -417,7 +417,7 @@ class Runner:
                 for field, spec in file_fields.items():
                     rel = spec["__file__"]
                     fpath = (ctx.repo / "files" / rel).resolve()
-                    if ctx.repo.resolve() not in fpath.parents or not fpath.is_file():
+                    if (ctx.repo / "files").resolve() not in fpath.parents or not fpath.is_file():
                         raise StepError(f"文件参数 {field} 引用的 files/{rel} 不存在")
                     files[field] = (fpath.name, fpath.read_bytes(),
                                     mimetypes.guess_type(fpath.name)[0] or "application/octet-stream")
