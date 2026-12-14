@@ -10,6 +10,8 @@ cd ../backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --por
 ```
 打开 http://127.0.0.1:8000
 
+顶栏「删除项目」只删平台运行时数据（对话/草案/执行/审计等），资产 Git 仓库保留在磁盘上；要彻底清除再手动删资产目录。
+
 ## dev-mock（模拟券商服务，M1-M5 自测）
 ```bash
 cd dev-mock && ../backend/.venv/bin/python -m uvicorn app:app --port 9001

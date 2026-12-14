@@ -50,6 +50,37 @@ async def create_project(body: schemas.ProjectCreate, db: Session = Depends(get_
     return _project_out(p)
 
 
+@router.delete("/projects/{pid}")
+def delete_project(pid: int, db: Session = Depends(get_db)):
+    """删除项目运行时数据；资产 Git 仓库保留在磁盘上，不删正式资产。"""
+    p = _project(db, pid)
+    conv_ids = [c.id for c in db.query(models.Conversation).filter_by(project_id=pid)]
+    draft_ids = [d.id for d in db.query(models.Draft).filter_by(project_id=pid)]
+    env_ids = [e.id for e in db.query(models.Environment).filter_by(project_id=pid)]
+    deleted = {}
+    if draft_ids:
+        deleted["review_findings"] = db.query(models.ReviewFinding).filter(
+            models.ReviewFinding.draft_id.in_(draft_ids)).delete(synchronize_session=False)
+    if conv_ids:
+        deleted["messages"] = db.query(models.Message).filter(
+            models.Message.conversation_id.in_(conv_ids)).delete(synchronize_session=False)
+        deleted["agent_runs"] = db.query(models.AgentRun).filter(
+            models.AgentRun.conversation_id.in_(conv_ids)).delete(synchronize_session=False)
+    if env_ids:
+        deleted["account_leases"] = db.query(models.AccountLease).filter(
+            models.AccountLease.environment_id.in_(env_ids)).delete(synchronize_session=False)
+    for model in (models.NotificationLog, models.Schedule, models.Conflict,
+                  models.Impact, models.ContractSync, models.Execution,
+                  models.ExecutionBatch, models.Draft, models.Conversation,
+                  models.Environment, models.AuditLog):
+        deleted[model.__tablename__] = db.query(model).filter_by(
+            project_id=pid).delete(synchronize_session=False)
+    name, repo = p.name, p.asset_repo_path
+    db.delete(p)
+    db.commit()
+    return {"deleted_project": name, "asset_repo_retained": repo, "deleted_rows": deleted}
+
+
 @router.get("/projects/{pid}/functional-cases")
 def list_fcs(pid: int, db: Session = Depends(get_db)):
     repo = Path(_project(db, pid).asset_repo_path)

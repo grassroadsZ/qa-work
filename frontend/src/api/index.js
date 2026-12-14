@@ -4,6 +4,7 @@ export const api = {
   health: () => http.get('/health').then(r => r.data),
   projects: () => http.get('/projects').then(r => r.data),
   createProject: (body) => http.post('/projects', body).then(r => r.data),
+  deleteProject: (pid) => http.delete(`/projects/${pid}`).then(r => r.data),
   functionalCases: (pid) => http.get(`/projects/${pid}/functional-cases`).then(r => r.data),
   functionalCase: (pid, id) => http.get(`/projects/${pid}/functional-cases/${id}`).then(r => r.data),
   apiCases: (pid) => http.get(`/projects/${pid}/api-cases`).then(r => r.data),

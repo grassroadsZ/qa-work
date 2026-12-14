@@ -6,6 +6,7 @@
         <el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id" />
       </el-select>
       <el-button @click="showCreate = true">新建项目</el-button>
+      <el-button type="danger" plain :disabled="!pid" @click="removeProject">删除项目</el-button>
       <el-menu mode="horizontal" :default-active="$route.path" router style="border:none;flex:1">
         <el-menu-item index="/chat">对话</el-menu-item>
         <el-menu-item index="/functional-cases">功能用例</el-menu-item>
@@ -27,13 +28,24 @@
 </template>
 <script setup>
 import { ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from './api'
 const projects = ref([]), pid = ref(null), showCreate = ref(false)
 const form = ref({ name: '', asset_repo_path: '' })
 async function load() {
   projects.value = await api.projects()
-  pid.value = Number(localStorage.getItem('pid')) || projects.value[0]?.id || null
+  const saved = Number(localStorage.getItem('pid'))
+  pid.value = projects.value.some(p => p.id === saved) ? saved : (projects.value[0]?.id || null)
+  if (pid.value) localStorage.setItem('pid', pid.value)
+}
+async function removeProject() {
+  const p = projects.value.find(x => x.id === pid.value)
+  await ElMessageBox.confirm(
+    `删除项目「${p?.name}」？只删平台运行时数据（对话/草案/执行记录），资产仓库 ${p?.asset_repo_path} 保留在磁盘上。`,
+    '确认删除', { type: 'warning' })
+  const r = await api.deleteProject(pid.value)
+  ElMessage.success(`项目已删除，资产仓库保留：${r.asset_repo_retained}`)
+  localStorage.removeItem('pid'); pid.value = null; await load()
 }
 function onProject(v) { localStorage.setItem('pid', v) }
 async function create() {
