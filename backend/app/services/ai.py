@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from ..config import settings
 from . import cases, contract, functions, gates
 
-PROMPT_VERSION = "m3-1"
+PROMPT_VERSION = "m4-1"
 SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
                 "断言必须对应验证点的判定标准并带 verifies；SQL 只允许单条只读 SELECT + 绑定变量。")
 
@@ -176,6 +176,14 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
             name="接口用例reviewer", model=reviewer_model, output_type=ReviewOut,
             instructions="你是接口用例 reviewer，独立审稿：断言强度、假覆盖、编造字段。只给结构化意见，不改稿。",
             tools=_tools(repo, ["get_contract"], captured)),
+        "change_sync": Agent(
+            name="变更同步", model=model, output_type=DraftOut,
+            instructions=("你是变更同步 Agent。输入是变更影响（契约字段 diff 或功能用例验证点变更）"
+                          "+原接口用例 YAML 全文。只做最小修订：字段改名按映射改参数/断言/提取路径，"
+                          "新增必填字段补合理参数，删除字段移除引用，验证点预期变化同步调整断言期望；"
+                          "不许改无关步骤、不许编造字段，改完调 create_draft 提交完整草案。"
+                          f"{SYSTEM_RULES}"),
+            tools=_tools(repo, ["get_contract", "get_functional_case", "create_draft"], captured)),
         "failure_analyst": Agent(
             name="失败分析", model=model, output_type=FailureAnalysisOut,
             instructions=("你是失败分析 Agent。先调 get_report 读执行报告（已脱敏），必要时调 get_contract "
@@ -618,3 +626,161 @@ async def heal_payload(repo, kind, payload, errors, attempt):
                     biz[0].setdefault("verifies", []).append(c["point"])
                     break
     return p
+
+
+# ---------- 变更同步（M4）：impact → 修订草案 payload ----------
+async def sync_payload(repo: Path, current: dict, impact_detail: dict,
+                       source_type: str, source_id: str) -> tuple[dict, list]:
+    """真实模式走变更同步 Agent；mock 走规则修订（字段改名映射、必填补参、预期同步）。"""
+    if ai_mode() == "real":
+        captured = {}
+        prompt = json.dumps({"source_type": source_type, "source_id": source_id,
+                             "impact": impact_detail, "current_api_case": current},
+                            ensure_ascii=False, default=str)
+        out = await _run_agent(repo, "change_sync",
+                               "按变更影响最小修订接口用例并调 create_draft 提交：" + prompt, captured)
+        return captured.get("payload") or json.loads(out.payload_json), \
+            [{"tool": "create_draft", "output": out.summary}]
+    return _mock_sync(current, impact_detail, source_type)
+
+
+def _default_value(field: str, ftype: str):
+    name = field.rsplit(".", 1)[-1]
+    if "price" in name:
+        return "0.00"
+    if any(k in name for k in ("amount", "qty", "quantity", "count", "num")):
+        return 1
+    if name.endswith("_bs") or "direction" in name:
+        return "1"
+    if "channel" in name:
+        return "PC"
+    return {"integer": 0, "number": 0, "boolean": False, "array": []}.get(ftype, "")
+
+
+def _rename_key(node: dict, old_path: str, new_path: str) -> bool:
+    """嵌套参数 dict 里按点路径改名叶子键（ext_info.channel 这类）。"""
+    parts_old, parts_new = old_path.split("."), new_path.split(".")
+    cur = node
+    for p in parts_old[:-1]:
+        if not isinstance(cur.get(p), dict):
+            return False
+        cur = cur[p]
+    if parts_old[-1] not in cur:
+        return False
+    cur[parts_new[-1]] = cur.pop(parts_old[-1])
+    return True
+
+
+def _delete_key(node: dict, path: str) -> bool:
+    parts, stack, cur = path.split("."), [], node
+    for p in parts[:-1]:
+        if not isinstance(cur.get(p), dict):
+            return False
+        stack.append((cur, p))
+        cur = cur[p]
+    if cur.pop(parts[-1], None) is None:
+        return False
+    for parent, key in reversed(stack):  # 剪掉删空的父对象，避免门禁误判缺少 source
+        if isinstance(parent.get(key), dict) and not parent[key]:
+            del parent[key]
+    return True
+
+
+def _set_key(node: dict, path: str, value) -> None:
+    parts, cur = path.split("."), node
+    for p in parts[:-1]:
+        cur = cur.setdefault(p, {})
+    cur.setdefault(parts[-1], value)
+
+
+def _mock_sync(current: dict, detail: dict, source_type: str):
+    import copy
+    p = copy.deepcopy(current)
+    p.pop("file", None)
+    p.pop("raw_yaml", None)
+    notes = []
+    if source_type == "contract":
+        for c in detail.get("changes") or []:
+            api_key, loc = c["api_key"], c.get("location")
+            container = {"body_fields": ("body", "params"), "query": ("query",),
+                         "path_params": ("path_params",), "headers": ("headers",)}.get(loc, ())
+            for _, step in gates.all_steps(p):
+                if step.get("api") != api_key:
+                    continue
+                if c["change_type"] == "field_renamed":
+                    if loc == "response_fields":
+                        for a in step.get("assert") or []:
+                            if a.get("path", "").endswith("." + c["field"].rsplit(".", 1)[-1]) or \
+                                    a.get("path") == c["field"]:
+                                a["path"] = a["path"][: -len(c["field"].rsplit(".", 1)[-1])] + \
+                                    c["renamed_to"].rsplit(".", 1)[-1]
+                        for var, path in (step.get("extract") or {}).items():
+                            if str(path).endswith("." + c["field"].rsplit(".", 1)[-1]):
+                                step["extract"][var] = str(path)[: -len(c["field"].rsplit(".", 1)[-1])] + \
+                                    c["renamed_to"].rsplit(".", 1)[-1]
+                    else:
+                        for cont in container:
+                            if isinstance(step.get(cont), dict) and \
+                                    _rename_key(step[cont], c["field"], c["renamed_to"]):
+                                notes.append(f"{step['name']}.{cont} {c['field']}→{c['renamed_to']}")
+                elif c["change_type"] == "field_removed":
+                    if loc == "response_fields":
+                        before = len(step.get("assert") or [])
+                        step["assert"] = [a for a in step.get("assert") or []
+                                          if not str(a.get("path", "")).endswith(
+                                              "." + c["field"].rsplit(".", 1)[-1])]
+                        if len(step["assert"]) < before:
+                            notes.append(f"{step['name']} 移除已删响应字段 {c['field']} 的断言")
+                    else:
+                        for cont in container:
+                            if isinstance(step.get(cont), dict) and _delete_key(step[cont], c["field"]):
+                                notes.append(f"{step['name']}.{cont} 移除已删字段 {c['field']}")
+                elif c["change_type"] in ("field_added", "field_required_changed") and \
+                        (c.get("after") or {}).get("required") and container:
+                    cont = next((x for x in container if isinstance(step.get(x), dict)), container[0])
+                    node = step.setdefault(cont, {})
+                    if c["field"].rsplit(".", 1)[-1] not in str(node):
+                        _set_key(node, c["field"], {"source": "constant", "value":
+                                 _default_value(c["field"], (c.get("after") or {}).get("type", "string"))})
+                        notes.append(f"{step['name']}.{cont} 补必填参数 {c['field']}")
+                elif c["change_type"] == "field_type_changed" and container:
+                    for cont in container:
+                        node = step.get(cont) or {}
+                        spec = node.get(c["field"].rsplit(".", 1)[-1])
+                        if isinstance(spec, dict) and spec.get("source") == "constant":
+                            v, t = spec.get("value"), (c.get("after") or {}).get("type")
+                            spec["value"] = str(v) if t == "string" else \
+                                int(float(v)) if t == "integer" else float(v) if t == "number" else v
+                            notes.append(f"{step['name']}.{cont}.{c['field']} 类型转换→{t}")
+    elif source_type == "functional_case":
+        for cp in detail.get("changed_points") or []:
+            expect = cp.get("after_expect") or ""
+            if cp["change"] == "removed":
+                p["covers"] = [cv for cv in p.get("covers") or [] if cv.get("point") != cp["point"]]
+                for _, step in gates.all_steps(p):
+                    for a in step.get("assert") or []:
+                        a["verifies"] = [v for v in a.get("verifies") or [] if v != cp["point"]]
+                notes.append(f"验证点 {cp['point']} 已删除，移除 covers/verifies")
+                continue
+            # 预期里的状态词同步到 data.status 断言
+            status = next((w for w in ("已成交", "部成", "已撤", "已报", "废单") if w in expect), None)
+            # 预期里的大额数字同步到 DB eq_delta 期望
+            amounts = [float(x) for x in re.findall(r"\d{4,}(?:\.\d+)?", expect.replace(",", ""))]
+            for _, step in gates.all_steps(p):
+                for a in step.get("assert") or []:
+                    if cp["point"] not in (a.get("verifies") or []):
+                        continue
+                    if status and a.get("type") == "jsonpath" and str(a.get("path", "")).endswith("status") \
+                            and a.get("op") == "eq" and a.get("value") != status:
+                        a["value"] = status
+                        notes.append(f"{step['name']} 状态断言→{status}（{cp['point']} 预期变更）")
+                    if amounts and a.get("type") == "db" and a.get("op") == "eq_delta":
+                        try:
+                            if abs(float(a.get("value")) - amounts[-1]) > 0.001:
+                                a["value"] = f"{amounts[-1]:.2f}"
+                                notes.append(f"{step['name']} DB 增量断言→{a['value']}（{cp['point']} 预期变更）")
+                        except (TypeError, ValueError):
+                            pass
+            if not notes:
+                notes.append(f"{cp['point']} 预期变更，断言无需改（采纳时刷 point_hash）")
+    return p, [{"tool": "change_sync", "output": "；".join(notes) or "无字段级修订（采纳刷齐 covers）"}]

@@ -9,7 +9,7 @@ import yaml
 from sqlalchemy.orm import Session
 
 from .. import models
-from . import ai, cases, gates, git_repo
+from . import ai, cases, gates, git_repo, impacts as impact_svc
 
 
 def next_asset_id(db: Session, repo: Path, kind: str) -> str:
@@ -166,10 +166,12 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
     if result.warnings and not confirm_warnings:
         return {"ok": False, "code": 409, "gate_result": result.to_dict(),
                 "message": "有 Warning，确认后采纳"}
+    old_fc = None
     async with git_repo.repo_lock(str(repo)):
         if draft.kind == "functional_case":
             rel = f"functional-cases/{payload['id']}.md"
             existing = next((f for f in cases.scan_functional_cases(repo) if f["id"] == payload["id"]), None)
+            old_fc = copy.deepcopy(existing) if existing else None
             payload["version"] = (existing["version"] + 1) if existing else 1
             payload.setdefault("status", "active")
             (repo / rel).write_text(cases.render_functional_case(copy.deepcopy(payload)), encoding="utf-8")
@@ -197,8 +199,14 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
                            detail_json=json.dumps({"draft_id": draft.id, "version": draft.version},
                                                   ensure_ascii=False)))
     db.commit()
+    # M4 变更传导：功能用例修订生成 impacts；采纳关闭受影响资产的 pending impact
+    created_impacts = []
+    if draft.kind == "functional_case" and old_fc:
+        created_impacts = [i.id for i in impact_svc.create_fc_impacts(db, project, repo, old_fc, payload)]
+    resolved_impacts = impact_svc.resolve_after_adopt(db, project, repo, draft.kind, payload["id"], commit)
     _advance_conversation(db, draft)
-    return {"ok": True, "file_path": rel, "commit_hash": commit, "draft": draft_out(db, draft)}
+    return {"ok": True, "file_path": rel, "commit_hash": commit, "draft": draft_out(db, draft),
+            "created_impacts": created_impacts, "resolved_impacts": resolved_impacts}
 
 
 def discard_draft(db: Session, project, draft: models.Draft) -> dict:

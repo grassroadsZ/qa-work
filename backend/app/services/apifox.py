@@ -1,0 +1,209 @@
+"""Apifox 分享页同步（§4.2）：按用户脚本逻辑集成，去掉 aomaker 依赖。
+
+流程：分享页认证（POST shared-doc-auth）→ 抓分享页提取 api-\\d+ 链接 →
+并发下载每个接口的 .md → 提取内嵌 OpenAPI YAML 代码块 →
+落 contracts/<服务>/markdown|openapi|api-index.json（+manifest.json/接口索引.md，
+含时间戳，靠资产仓库 .gitignore 忽略，不进 diff）。
+配置从 projects.apifox_services_json 读 share_url/password_enc；
+密码用 QA_WORK_SECRET_KEY 加密，无密钥时明文兼容（调用方负责提示）。
+"""
+import asyncio
+import base64
+import hashlib
+import json
+import re
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+import httpx
+
+from ..config import settings
+from . import contract
+
+# ---------- 密码加密（QA_WORK_SECRET_KEY 只走环境变量，§16） ----------
+_ENC_PREFIX = "enc:v1:"
+
+
+def _fernet():
+    from cryptography.fernet import Fernet
+    key = base64.urlsafe_b64encode(hashlib.sha256(settings.secret_key.encode()).digest())
+    return Fernet(key)
+
+
+def encrypt_password(password: str) -> str:
+    """有密钥加密存储；无密钥明文兼容（原样返回，界面/API 提示风险）。"""
+    if not password:
+        return ""
+    if not settings.secret_key:
+        return password
+    return _ENC_PREFIX + _fernet().encrypt(password.encode()).decode()
+
+
+def decrypt_password(stored: str) -> str:
+    if not stored:
+        return ""
+    if stored.startswith(_ENC_PREFIX):
+        if not settings.secret_key:
+            raise ValueError("Apifox 密码已加密存储，但未设置环境变量 QA_WORK_SECRET_KEY，无法解密")
+        return _fernet().decrypt(stored[len(_ENC_PREFIX):].encode()).decode()
+    return stored  # 明文兼容
+
+
+def is_encrypted(stored: str) -> bool:
+    return bool(stored) and stored.startswith(_ENC_PREFIX)
+
+
+def load_services(project) -> dict:
+    return json.loads(project.apifox_services_json or "{}")
+
+
+def services_out(project) -> dict:
+    """脱敏返回：只给 share_url + 是否已设密码/是否加密，绝不回密码原文。"""
+    out = {}
+    for name, cfg in load_services(project).items():
+        stored = cfg.get("password_enc") or cfg.get("password") or ""
+        out[name] = {"share_url": cfg.get("share_url", ""), "password_set": bool(stored),
+                     "password_masked": "***" if stored else "", "encrypted": is_encrypted(stored)}
+    return {"services": out, "secret_key_configured": bool(settings.secret_key),
+            "warning": "" if settings.secret_key else
+            "未设置 QA_WORK_SECRET_KEY，Apifox 密码将明文存入平台数据库（不进 Git），建议设置后重新保存"}
+
+
+def save_services(project, services: dict) -> None:
+    """写入配置；password 传 *** 或空表示保留原密码。"""
+    old = load_services(project)
+    new = {}
+    for name, cfg in (services or {}).items():
+        name = str(name).strip()
+        if not name:
+            continue
+        pwd = cfg.get("password") or ""
+        if pwd in ("", "***"):
+            stored = (old.get(name) or {}).get("password_enc") or (old.get(name) or {}).get("password") or ""
+        else:
+            stored = encrypt_password(pwd)
+        new[name] = {"share_url": (cfg.get("share_url") or "").strip(), "password_enc": stored}
+    project.apifox_services_json = json.dumps(new, ensure_ascii=False)
+
+
+# ---------- 分享页抓取 ----------
+_API_LINK = re.compile(r"api-\d+")
+_YAML_BLOCK = re.compile(r"```(?:yaml|yml)\s*\n(.*?)```", re.S)
+
+
+def _shared_id(share_url: str) -> str:
+    path = urlparse(share_url).path.strip("/")
+    parts = [p for p in path.split("/") if p]
+    for p in parts:
+        if p.startswith("shared-"):
+            return p
+    return parts[-1] if parts else ""
+
+
+async def _auth(client: httpx.AsyncClient, share_url: str, password: str) -> dict:
+    """分享页认证：POST {origin}/api/v1/shared-doc-auth，返回要带上的请求头。
+
+    Apifox 分享页靠 cookie/token 放行；两种都收：响应 cookie 由 client 自动保存，
+    响应体里的 token 转 Authorization 头。无密码的公开分享跳过认证。
+    """
+    if not password:
+        return {}
+    origin = f"{urlparse(share_url).scheme}://{urlparse(share_url).netloc}"
+    sid = _shared_id(share_url)
+    resp = await client.post(f"{origin}/api/v1/shared-doc-auth",
+                             json={"id": sid, "shared_id": sid, "password": password})
+    if resp.status_code >= 400:
+        raise ValueError(f"Apifox 分享页认证失败 HTTP {resp.status_code}（检查分享链接/密码）: "
+                         f"{resp.text[:200]}")
+    headers = {}
+    try:
+        data = resp.json()
+    except ValueError:
+        data = {}
+    token = (data.get("data") or {}).get("token") or data.get("token") or ""
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def extract_openapi_yaml(md_text: str) -> str:
+    """提取 md 内嵌的 OpenAPI YAML 代码块（含 openapi: 的那块）。"""
+    for block in _YAML_BLOCK.findall(md_text):
+        if re.search(r"^openapi\s*:", block, re.M):
+            return block.strip() + "\n"
+    return ""
+
+
+async def fetch_service(service: str, share_url: str, password: str, dest: Path) -> dict:
+    """全量同步一个服务到 dest（contracts/<服务>）：先下临时目录，成功再整体替换。
+
+    返回 {service, api_count, operation_count, files:[...]}。
+    """
+    if not share_url:
+        raise ValueError(f"服务 {service} 未配置 Apifox 分享链接")
+    tmp = dest.parent / f".{service}.tmp"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    (tmp / "markdown").mkdir(parents=True)
+    (tmp / "openapi").mkdir(parents=True)
+    async with httpx.AsyncClient(timeout=60, follow_redirects=True, trust_env=False) as client:
+        headers = await _auth(client, share_url, password)
+        page = await client.get(share_url, headers=headers)
+        if page.status_code >= 400:
+            raise ValueError(f"打开 Apifox 分享页失败 HTTP {page.status_code}: {share_url}")
+        api_ids = sorted(set(_API_LINK.findall(page.text)), key=lambda s: int(s.split("-")[1]))
+        if not api_ids:  # 分享页是 SPA 时正文可能没链接，退到 llms.txt 索引
+            llms = await client.get(urljoin(share_url.rstrip("/") + "/", "llms.txt"), headers=headers)
+            if llms.status_code < 400:
+                api_ids = sorted(set(_API_LINK.findall(llms.text)), key=lambda s: int(s.split("-")[1]))
+        if not api_ids:
+            raise ValueError(f"分享页未提取到 api-* 接口链接（{share_url}），"
+                             "确认链接是 Apifox 分享链接且密码正确")
+
+        sem = asyncio.Semaphore(8)
+
+        async def download(api_id: str) -> tuple[str, str]:
+            async with sem:
+                url = urljoin(share_url.rstrip("/") + "/", f"{api_id}.md")
+                r = await client.get(url, headers=headers)
+                if r.status_code >= 400:
+                    raise ValueError(f"下载 {api_id}.md 失败 HTTP {r.status_code}")
+                return api_id, r.text
+
+        results = await asyncio.gather(*(download(a) for a in api_ids))
+
+    index, op_count = [], 0
+    for api_id, md_text in results:
+        (tmp / "markdown" / f"{api_id}.md").write_text(md_text, encoding="utf-8")
+        title_m = re.search(r"^#\s+(.+)$", md_text, re.M)
+        entry = {"id": api_id, "title": title_m.group(1).strip() if title_m else api_id,
+                 "markdown_file": f"markdown/{api_id}.md", "openapi_file": None, "operations": []}
+        yaml_text = extract_openapi_yaml(md_text)
+        if yaml_text:
+            yf = tmp / "openapi" / f"{api_id}.yaml"
+            yf.write_text(yaml_text, encoding="utf-8")
+            entry["openapi_file"] = f"openapi/{api_id}.yaml"
+            for op in contract.parse_openapi_file(yf, service):
+                entry["operations"].append({"method": op["method"], "path": op["path"],
+                                            "summary": op["summary"], "api_key": op["api_key"]})
+            op_count += len(entry["operations"])
+        index.append(entry)
+    (tmp / "api-index.json").write_text(
+        json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    fetched_at = datetime.now(timezone.utc).isoformat()
+    (tmp / "manifest.json").write_text(json.dumps(
+        {"service": service, "share_url": share_url, "fetched_at": fetched_at,
+         "api_count": len(index), "operation_count": op_count}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8")
+    lines = [f"# {service} 接口索引", "", f"同步时间：{fetched_at}", ""]
+    lines += [f"- {e['id']} {e['title']}：" +
+              "、".join(f"{o['method']} {o['path']}" for o in e["operations"]) for e in index]
+    (tmp / "接口索引.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    if dest.exists():
+        shutil.rmtree(dest)
+    tmp.rename(dest)
+    return {"service": service, "api_count": len(index), "operation_count": op_count,
+            "fetched_at": fetched_at}

@@ -38,4 +38,14 @@ export const api = {
   execution: (eid) => http.get(`/executions/${eid}`).then(r => r.data),
   analyzeExecution: (eid) => http.post(`/executions/${eid}/analyze`).then(r => r.data),
   functions: () => http.get('/functions').then(r => r.data),
+  // M4 契约同步 / 变更传导
+  apifoxServices: (pid) => http.get(`/projects/${pid}/apifox-services`).then(r => r.data),
+  saveApifoxServices: (pid, services) => http.put(`/projects/${pid}/apifox-services`, { services }).then(r => r.data),
+  syncContracts: (pid, service) => http.post(`/projects/${pid}/contracts/sync`, { service: service || null }).then(r => r.data),
+  detectContracts: (pid) => http.post(`/projects/${pid}/contracts/detect`).then(r => r.data),
+  contractSyncs: (pid) => http.get(`/projects/${pid}/contract-syncs`).then(r => r.data),
+  impacts: (pid, status) => http.get(`/projects/${pid}/impacts`, { params: status ? { status } : {} }).then(r => r.data),
+  impactSyncDraft: (pid, iid) => http.post(`/projects/${pid}/impacts/${iid}/sync-draft`).then(r => r.data),
+  impactAck: (pid, iid) => http.post(`/projects/${pid}/impacts/${iid}/ack`).then(r => r.data),
+  impactIgnore: (pid, iid) => http.post(`/projects/${pid}/impacts/${iid}/ignore`).then(r => r.data),
 }

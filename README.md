@@ -1,6 +1,6 @@
 # qa-work 平台
 
-对话驱动的测试用例平台。方案见 ../platform-plan-2026-12-14.md，当前进度 M3（执行引擎+脱敏报告+AI 失败分流）。
+对话驱动的测试用例平台。方案见 ../platform-plan-2026-12-14.md，当前进度 M4（契约同步+变更传导）。
 
 ## 启动
 ```bash
@@ -30,3 +30,19 @@ cd dev-mock && ../backend/.venv/bin/python -m uvicorn app:app --port 9001
 接口用例页选环境点「执行」，报告在 `data/reports/<project_id>/<时间>-<AC>-exec<id>/`
 （report.json/report.html，不进 Git，密码/token/身份证/银行卡脱敏），报告页可展开步骤明细、
 失败标红、点「AI 分析失败」分流缺陷/用例问题/环境问题（mock 规则替身，配置网关走失败分析 Agent）。
+
+## 契约同步与变更传导（M4）
+契约页「Apifox 服务配置」填每服务的分享链接+分享密码（密码用环境变量
+`QA_WORK_SECRET_KEY` 加密存平台数据库、无密钥明文兼容并提示，返回一律脱敏）。
+「同步 Apifox」走分享页认证（shared-doc-auth）→提取 api-* 链接→并发下载 .md→
+提取内嵌 OpenAPI YAML，全量替换 `contracts/<服务>/markdown|openapi|api-index.json`
+（manifest/接口索引含时间戳，.gitignore 忽略），工作区不干净中止；
+同步后做结构化 diff（接口新增/删除、字段新增/删除/改名/类型/必填变化，
+删除接口标破坏性），`contract_syncs` 落库并自动 git commit。
+引用了变更接口的接口用例、验证点变更（point_hash/fc_version）波及的接口用例、
+references 引用文件变更波及的功能用例进 impacts 影响清单（只存事件，
+覆盖状态实时计算）。影响面板可「AI 同步」生成修订草案（变更同步 Agent，
+mock 规则做改名映射/必填补参/预期同步）过门禁采纳后关闭、
+「确认无需修改」刷齐 covers 并 commit 关闭、「忽略」；
+删除接口只提示不生成草案。直接改了资产仓库契约/需求/功能用例文件时用
+「本地变更检测」走同一套 diff+impacts。接口用例页带已过期/待同步徽标。

@@ -6,11 +6,12 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .db import init_db
-from .routers import conversations, environments, executions, projects
+from .routers import contracts, conversations, environments, executions, projects
 from .services import ai
 
 app = FastAPI(title="qa-work")
 app.include_router(projects.router)
+app.include_router(contracts.router)
 app.include_router(conversations.router)
 app.include_router(environments.router)
 app.include_router(executions.router)

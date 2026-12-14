@@ -14,6 +14,15 @@
       <el-table-column prop="title" label="标题" />
       <el-table-column prop="version" label="版本" width="70" />
       <el-table-column prop="status" label="状态" width="100" />
+      <el-table-column label="同步状态" width="150">
+        <template #default="{ row }">
+          <el-tag v-if="row.coverage_status === 'stale'" size="small" type="danger">已过期</el-tag>
+          <el-tag v-else-if="row.coverage_status === 'uncovered'" size="small" type="info">未覆盖</el-tag>
+          <el-tag v-else size="small" type="success">已同步</el-tag>
+          <el-tag v-if="row.pending_impacts" size="small" type="warning" style="margin-left:4px">
+            待同步 {{ row.pending_impacts }}</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="覆盖验证点">
         <template #default="{ row }">{{ (row.covers || []).map(c => c.point).join(', ') }}</template>
       </el-table-column>

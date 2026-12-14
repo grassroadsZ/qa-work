@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..db import get_db
-from ..services import cases, contract, git_repo
+from ..services import apifox, cases, contract, git_repo
+from .. import models as _m
 
 router = APIRouter(prefix="/api", tags=["projects"])
 
@@ -35,8 +36,8 @@ async def create_project(body: schemas.ProjectCreate, db: Session = Depends(get_
         raise HTTPException(409, "项目名已存在")
     async with git_repo.repo_lock(body.asset_repo_path):
         repo = git_repo.init_asset_repo(body.asset_repo_path)
-    p = models.Project(name=body.name, asset_repo_path=str(repo),
-                       apifox_services_json=json.dumps(body.apifox_services, ensure_ascii=False))
+    p = models.Project(name=body.name, asset_repo_path=str(repo), apifox_services_json="{}")
+    apifox.save_services(p, body.apifox_services)  # 密码加密存（无密钥明文兼容）
     db.add(p)
     db.commit()
     db.refresh(p)
@@ -69,8 +70,17 @@ def get_fc(pid: int, fc_id: str, db: Session = Depends(get_db)):
 def list_acs(pid: int, db: Session = Depends(get_db)):
     repo = Path(_project(db, pid).asset_repo_path)
     acs = cases.scan_api_cases(repo)
+    cov = {pt["point"]: pt["status"] for pt in cases.compute_coverage(
+        cases.scan_functional_cases(repo), acs)["points"]}
+    pending = {}
+    for imp in db.query(_m.Impact).filter_by(project_id=pid, status="pending"):
+        pending[imp.affected_asset_id] = pending.get(imp.affected_asset_id, 0) + 1
     for ac in acs:
         ac.pop("raw_yaml", None)
+        statuses = [cov.get(c.get("point"), "uncovered") for c in ac.get("covers") or []]
+        ac["coverage_status"] = "stale" if "stale" in statuses else \
+            "uncovered" if statuses and all(s == "uncovered" for s in statuses) else "synced"
+        ac["pending_impacts"] = pending.get(ac["id"], 0)
     return acs
 
 
