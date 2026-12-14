@@ -281,7 +281,7 @@ def _gates_ac(repo, p, g):
                 allowed = {f["path"] for f in op["body_fields"]}
                 if field not in allowed:
                     g.error("G3", f"{where} 接口 {api_key} 没有字段 {field}")
-            elif op and container in ("query", "path_params", "headers"):
+            elif op and container in ("query", "path_params"):  # headers 允许自定义头（trace/签名等），不按契约拦截
                 allowed = {f["path"] for f in op[container]}
                 if field not in allowed:
                     g.error("G3", f"{where} 接口 {api_key} 的 {container} 没有字段 {field}")
