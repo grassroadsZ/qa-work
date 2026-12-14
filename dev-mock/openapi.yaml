@@ -18,6 +18,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LoginOut'
+  /api/account/open:
+    post:
+      summary: 开户（幂等）
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cust_id]
+              properties:
+                cust_id: {type: string, description: 客户号}
+                init_amount: {type: string, description: 初始资金}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          cust_id: {type: string}
+                          status: {type: string}
+                          created: {type: boolean}
+                          available_balance: {type: number}
+                          frozen_amount: {type: number}
+  /api/account/fund:
+    post:
+      summary: 入金
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cust_id]
+              properties:
+                cust_id: {type: string, description: 客户号}
+                amount: {type: string, description: 入金金额}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          cust_id: {type: string}
+                          status: {type: string}
+                          available_balance: {type: number}
+                          frozen_amount: {type: number}
   /api/account/query:
     post:
       summary: 账户查询
@@ -160,3 +219,4 @@ components:
           type: object
           properties:
             channel: {type: string}
+            delay_ms: {type: integer, description: 模拟延迟毫秒（并发验收）}

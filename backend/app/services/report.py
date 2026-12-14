@@ -41,11 +41,22 @@ def _pre(value) -> str:
     return f"<pre>{html.escape(str(text))}</pre>"
 
 
+def _flatten_steps(steps, prefix=""):
+    """include 子步骤展开：父步骤一行汇总，子步骤缩进跟随（报告定位到具体子步骤）。"""
+    out = []
+    for step in steps or []:
+        out.append((step, prefix))
+        if step.get("sub_steps"):
+            label = f"{step.get('name', '')}（include {step.get('include', '')}）"
+            out += _flatten_steps(step["sub_steps"], f"{prefix}{label} / ")
+    return out
+
+
 def render_html(report: dict) -> str:
     status = report.get("status", "")
     summary = report.get("summary") or {}
     rows = []
-    for step in report.get("steps") or []:
+    for step, prefix in _flatten_steps(report.get("steps")):
         st = step.get("status", "")
         asserts = "".join(
             f'<tr class="{"ok" if a.get("passed") else "bad"}"><td>{html.escape(str(a.get("type", "")))}</td>'
@@ -62,10 +73,13 @@ def render_html(report: dict) -> str:
   <details {"open" if st in ("failed", "error") else ""}>
     <summary><span class="tag {st}">{_STATUS_LABEL.get(st, st)}</span>
       [{_PHASE_LABEL.get(step.get("phase"), step.get("phase", ""))}]
-      {html.escape(str(step.get("name", "")))}
+      {html.escape(prefix + str(step.get("name", "")))}
+      {f'· 子用例 {html.escape(str(step.get("child_case_id")))}' if step.get("include") else ""}
+      {f'· defer 清理（来自 {html.escape(str(step.get("deferred_from")))}）' if step.get("deferred_from") else ""}
       <span class="muted">{html.escape(str(step.get("api", "")))} · {step.get("duration_ms", 0)}ms
       {f'· 轮询 {step["attempts"]} 次' if step.get("attempts", 1) > 1 else ""}</span></summary>
     {f'<p class="err">{html.escape(str(step["error"]))}</p>' if step.get("error") else ""}
+    {f'<h4>include 参数覆盖</h4>{_pre(step["params_override"])}' if step.get("params_override") else ""}
     <h4>请求 {html.escape(str(req.get("method", "")))} {html.escape(str(req.get("url", "")))}</h4>
     {_pre({k: req[k] for k in ("headers", "query", "body", "files") if req.get(k) not in (None, {}, [])})}
     <h4>响应 {resp.get("status_code", "")}</h4>

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from ..db import get_db
-from ..services import ai, apifox, cases, contract, drafts as draft_svc, git_repo, impacts as impact_svc
+from ..services import ai, apifox, audit, cases, contract, drafts as draft_svc, git_repo, impacts as impact_svc
 
 router = APIRouter(prefix="/api", tags=["contracts"])
 
@@ -141,13 +141,15 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
                                  "status", "--porcelain"],
                                 capture_output=True, text=True).stdout
         dirty = [line[3:].strip('"') for line in status.splitlines() if line.strip()]
-        allowed = ("contracts/", "requirements/", "knowledge/", "functional-cases/")
+        allowed = ("contracts/", "requirements/", "knowledge/", "functional-cases/",
+                   "api-cases/", "functions/")
         other = [f for f in dirty if not f.startswith(allowed)]
         if other:
             raise HTTPException(409, f"工作区有其他未提交变更，先处理再检测：{other}")
         contract_dirty = [f for f in dirty if f.startswith("contracts/")]
         ref_dirty = [f for f in dirty if f.startswith(("requirements/", "knowledge/"))]
         fc_dirty = [f for f in dirty if f.startswith("functional-cases/")]
+        ac_dirty = [f for f in dirty if f.startswith("api-cases/") and f.endswith(".yaml")]
         # commit 前先取 HEAD 旧版功能用例，commit 后做验证点对比
         old_fcs = {}
         for rel in fc_dirty:
@@ -158,6 +160,16 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
                                                  encoding="utf-8") as tf:
                     tf.write(content)
                 old_fcs[rel] = cases.parse_functional_case(Path(tf.name))
+        # commit 前取 HEAD 旧版接口用例，commit 后做 include 依赖传导
+        old_acs = {}
+        for rel in ac_dirty:
+            content = subprocess.run(["git", "-C", str(repo), "show", f"HEAD:{rel}"],
+                                     capture_output=True, text=True).stdout
+            if content:
+                import yaml as _yaml
+                old = _yaml.safe_load(content) or {}
+                if old.get("id"):
+                    old_acs[old["id"]] = old
         results = []
         if contract_dirty:
             old_ops, new_ops = _head_contract_ops(repo), contract.scan_contracts(repo)
@@ -177,6 +189,14 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
         if ref_dirty:
             extra += impact_svc.create_reference_impacts(
                 db, project, repo, ref_dirty, reason=f"引用文件变更：{'、'.join(ref_dirty)}")
+        for ac_id, old_ac in old_acs.items():
+            new_ac = next((a for a in cases.scan_api_cases(repo) if a["id"] == ac_id), None)
+            if new_ac is None or {k: v for k, v in new_ac.items()
+                                  if k not in ("file", "raw_yaml")} != old_ac:
+                extra += impact_svc.create_include_impacts(
+                    db, project, repo, ac_id, old_ac,
+                    {k: v for k, v in new_ac.items() if k not in ("file", "raw_yaml")}
+                    if new_ac else None)
         for rel, old_fc in old_fcs.items():
             new_fc = next((f for f in cases.scan_functional_cases(repo)
                            if f["id"] == old_fc["id"]), None)
@@ -184,6 +204,9 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
                 extra += impact_svc.create_fc_impacts(db, project, repo, old_fc, new_fc)
         if extra and results:
             results[-1]["impacts"] += [impact_svc.impact_out(i) for i in extra]
+        audit.add(db, pid, "detect_local_changes", "project", pid,
+                  detail={"dirty_files": dirty, "impacts": [i.id for i in extra]})
+        db.commit()
     return {"ok": True, "results": results}
 
 
@@ -246,6 +269,8 @@ async def impact_sync_draft(pid: int, iid: int, db: Session = Depends(get_db)):
                                                   if k not in ("file", "raw_yaml")},
                                            json.loads(draft.payload_json))
     draft.references_json = json.dumps({"impact_id": imp.id}, ensure_ascii=False)
+    audit.add(db, pid, "impact_sync_draft", imp.affected_asset_type,
+              imp.affected_asset_id, detail={"impact_id": imp.id, "draft_id": draft.id})
     db.commit()
     return {"ok": True, "impact_id": imp.id, "tool_calls": tool_calls,
             "draft": draft_svc.draft_out(db, draft)}

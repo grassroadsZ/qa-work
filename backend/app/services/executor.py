@@ -1,12 +1,16 @@
-"""YAML 接口用例执行引擎（M3，§4.3/§15/§16）。
+"""YAML 接口用例执行引擎（M3+M5，§4.3/§15/§16）。
 
 setup/steps/teardown 三段，teardown 必执行；五种参数来源
 constant/func/ref/sql/file(multipart)；嵌套 body 叶子解析；
 params（方案格式）与 body（M2 生成格式）兼容，另支持 query/path_params/headers；
 断言 status_code/duration_ms/jsonpath/db（retry、eq_delta+base_ref 增量）；
 poll 轮询、requires_trading_hours 跳过、自动登录 + 401 重登一次（token 只存内存）。
+M5 include 子流程：params 覆盖子用例 constant、extract 映射回父用例、
+teardown_policy defer（延迟到父用例末尾逆序）/skip、报告 sub_steps 展开明细、
+子用例失败定位到具体子步骤；账号池正式租约与项目函数见 functions.py。
 报告与返回一律脱敏，原始 token/密码不落盘。
 """
+import copy
 import json
 import mimetypes
 import os
@@ -20,7 +24,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from . import functions, mask
+from . import cases, dependencies, functions, mask
 from .gates import GateResult, check_sql
 
 _ENV_REF = re.compile(r"\$\{ENV_([A-Za-z0-9_]+)\}")
@@ -177,7 +181,7 @@ class Context:
     def __init__(self, repo: Path, env: dict, execution_id: int):
         self.repo, self.env = repo, env
         self.vars: dict[str, dict] = {}  # 步骤名 -> {变量: 值}
-        self.fn_ctx = {"account_pool": env.get("account_pool") or {},
+        self.fn_ctx = {"account_pool": env.get("account_pool") or {}, "repo": str(repo),
                        "environment_id": env.get("id"), "execution_id": execution_id}
         self.token_header: tuple[str, str] | None = None  # (header 名, 值)，只存内存
 
@@ -338,6 +342,14 @@ class Runner:
         self.env = env
         self.client = httpx.Client(timeout=30, transport=transport, follow_redirects=True, trust_env=False)
         self.login_record = None
+        self.repo = repo
+        self._case_map = None
+        self.deferred = []  # include 子用例延迟 teardown 栈（LIFO 逆序执行）
+
+    def case_map(self):
+        if self._case_map is None:
+            self._case_map = dependencies.case_map(self.repo)
+        return self._case_map
 
     def close(self):
         self.client.close()
@@ -452,11 +464,13 @@ class Runner:
             record["relogin"] = True
         return record
 
-    def run_step(self, step: dict, phase: str) -> dict:
+    def run_step(self, step: dict, phase: str, depth: int = 0,
+                 include_path: list | None = None) -> dict:
+        include_path = include_path or []
+        if step.get("include"):
+            return self._run_include(step, phase, depth, include_path)
         started = time.time()
         try:
-            if step.get("include"):
-                raise StepError(f"include 引用 {step['include']} 在 M5 支持，本期请展开为普通步骤")
             poll = step.get("poll") or {}
             if poll:
                 record = self._run_poll(step, phase, poll)
@@ -481,18 +495,167 @@ class Runner:
             self.ctx.vars[step.get("name", "")] = extracted
             record["extract"] = mask.mask_value(extracted)
             record["duration_ms"] = int((time.time() - started) * 1000) or record["duration_ms"]
+            record.update(depth=depth, include_path=include_path,
+                          case_id=include_path[-1] if include_path else None)
             return record
         except _LoginFailed as e:
             record = e.record
             record.pop("_raw_body", None)
             record["phase"], record["name"] = phase, step.get("name", "")
             record["error"] = f"401 重登失败：{record.get('error')}"
+            record.update(depth=depth, include_path=include_path,
+                          case_id=include_path[-1] if include_path else None)
             return record
         except StepError as e:
             return {"phase": phase, "name": step.get("name", ""), "api": step.get("api", ""),
                     "status": "error", "duration_ms": int((time.time() - started) * 1000),
                     "attempts": 1, "request": {}, "response": {}, "assertions": [],
-                    "extract": {}, "error": mask.mask_text(str(e))}
+                    "extract": {}, "error": mask.mask_text(str(e)),
+                    "depth": depth, "include_path": include_path,
+                    "case_id": include_path[-1] if include_path else None}
+
+    # ---------- M5 include 子流程 ----------
+    def _run_sections(self, case: dict, phases, depth: int, include_path: list):
+        """按段执行 setup/steps/teardown；失败后跳过非 teardown 段，teardown 必执行。
+        返回 (records, failed_phase)。"""
+        records, failed_phase = [], None
+        for phase in phases:
+            for step in case.get(phase) or []:
+                if failed_phase and phase != "teardown":
+                    rec = _skipped(step, phase, f"{failed_phase} 阶段已失败，未执行")
+                    rec.update(depth=depth, include_path=include_path,
+                               case_id=include_path[-1] if include_path else None)
+                    records.append(rec)
+                    continue
+                record = self.run_step(step, phase, depth, include_path)
+                if phase == "teardown" and record["status"] in ("failed", "error"):
+                    if (step.get("on_failure") or "fail") == "ignore":
+                        record["ignored"] = True
+                        if record["status"] == "error" and "不存在" in (record.get("error") or ""):
+                            record["status"] = "skipped"  # 前置没产出变量，清理无从做起
+                    elif not failed_phase:
+                        failed_phase = "teardown"
+                records.append(record)
+                if phase != "teardown" and record["status"] in ("failed", "error") \
+                        and not failed_phase:
+                    failed_phase = phase
+        return records, failed_phase
+
+    def _run_include(self, step: dict, phase: str, depth: int, include_path: list) -> dict:
+        started = time.time()
+        child_id = step["include"]
+        policy = step.get("teardown_policy") or "defer"
+        record = {"phase": phase, "name": step.get("name", ""), "api": f"include {child_id}",
+                  "include": child_id, "child_case_id": child_id, "teardown_policy": policy,
+                  "status": "passed", "duration_ms": 0, "attempts": 1, "request": {},
+                  "response": {}, "assertions": [], "extract": {}, "error": None,
+                  "sub_steps": [], "depth": depth, "include_path": include_path,
+                  "case_id": include_path[-1] if include_path else None}
+
+        def fail(message):
+            record.update(status="error", error=mask.mask_text(message),
+                          duration_ms=int((time.time() - started) * 1000))
+            self.ctx.vars[step.get("name", "")] = {}
+            return record
+
+        if depth + 1 > 3:
+            return fail(f"include 深度超过 3 层: {' -> '.join(include_path + [child_id])}")
+        if child_id in include_path:
+            return fail(f"include 循环引用: {' -> '.join(include_path + [child_id])}")
+        child = self.case_map().get(child_id)
+        if not child:
+            return fail(f"include 子用例 {child_id} 不存在")
+        if child.get("status") == "deprecated":
+            return fail(f"include 子用例 {child_id} 已 deprecated，不能引用")
+        if policy not in ("defer", "skip"):
+            return fail(f"teardown_policy={policy} 不合法（defer/skip）")
+        # params 覆盖值在父上下文解析（可 ref 父步骤 / pick_account / func）
+        try:
+            overrides = {}
+            for name, spec in (step.get("params") or {}).items():
+                overrides[name] = expand_env(resolve(self.ctx, spec)) \
+                    if isinstance(spec, dict) and "source" in spec else spec
+        except StepError as e:
+            return fail(f"include {child_id} params 解析失败: {e}")
+        child = copy.deepcopy({k: v for k, v in child.items()
+                               if k not in ("file", "raw_yaml")})
+        _apply_overrides(child, overrides)
+        record["params_override"] = mask.mask_value(overrides)
+        record["child_title"] = child.get("title", "")
+
+        parent_vars = self.ctx.vars
+        param_vars = {}
+        for name, spec in dependencies.declared_params(child).items():
+            param_vars[name] = spec.get("value") if isinstance(spec, dict) \
+                and spec.get("source") == "constant" else spec
+        param_vars.update(overrides)
+        self.ctx.vars = {"params": param_vars}
+        try:
+            sub_records, failed_phase = self._run_sections(
+                child, ("setup", "steps"), depth + 1, include_path + [child_id])
+            record["sub_steps"] = sub_records
+            if policy == "defer" and child.get("teardown"):
+                self.deferred.append({"case": child, "vars": copy.deepcopy(self.ctx.vars),
+                                      "include_step": step.get("name", ""),
+                                      "child_id": child_id, "depth": depth + 1,
+                                      "include_path": include_path + [child_id]})
+                record["teardown_deferred"] = True
+            elif policy == "skip":
+                record["teardown_skipped"] = True
+            # extract 映射：子变量（扁平或 步骤.变量）-> 父用例变量
+            flat = {}
+            for step_vars in self.ctx.vars.values():
+                flat.update(step_vars)
+            mapped, missing = {}, []
+            for var, src in (step.get("extract") or {}).items():
+                src = str(src)
+                if "." in src:
+                    s_name, s_var = src.rsplit(".", 1)
+                    if s_var in self.ctx.vars.get(s_name, {}):
+                        mapped[var] = self.ctx.vars[s_name][s_var]
+                    else:
+                        missing.append(src)
+                elif src in flat:
+                    mapped[var] = flat[src]
+                else:
+                    missing.append(src)
+        finally:
+            self.ctx.vars = parent_vars
+        self.ctx.vars[step.get("name", "")] = mapped
+        record["extract"] = mask.mask_value(mapped)
+        record["duration_ms"] = int((time.time() - started) * 1000)
+        if failed_phase:
+            bad = _first_bad(sub_records)
+            record["status"] = bad["status"] if bad else "failed"
+            record["failure_phase"] = failed_phase
+            record["error"] = mask.mask_text(
+                f"子用例 {child_id}《{child.get('title', '')}》失败定位："
+                f"{bad['phase'] if bad else failed_phase} 步骤「{bad['name'] if bad else '?'}」"
+                f"{(bad.get('error') if bad else '') or '断言未通过'}")
+        elif missing:
+            record["status"] = "error"
+            record["error"] = f"include {child_id} extract 映射变量不存在: {', '.join(missing)}"
+        return record
+
+    def run_deferred(self):
+        """父用例末尾逆序执行 defer 的子用例 teardown。返回 (records, 是否失败)。"""
+        records, failed = [], False
+        while self.deferred:
+            item = self.deferred.pop()  # LIFO：后 include 的先清理
+            parent_vars = self.ctx.vars
+            self.ctx.vars = copy.deepcopy(item["vars"])
+            try:
+                sub, failed_phase = self._run_sections(
+                    item["case"], ("teardown",), item["depth"], item["include_path"])
+            finally:
+                self.ctx.vars = parent_vars
+            for rec in sub:
+                rec.update(deferred_from=item["include_step"],
+                           child_case_id=item["child_id"], teardown_policy="defer")
+            records += sub
+            failed = failed or bool(failed_phase)
+        return records, failed
+
 
     def _run_poll(self, step: dict, phase: str, poll: dict) -> dict:
         interval = float(poll.get("interval") or 1)
@@ -532,10 +695,62 @@ class _LoginFailed(Exception):
         self.record = record
 
 
+def _apply_overrides(child: dict, overrides: dict):
+    """params 覆盖子用例 constant：顶层声明 + 各步骤参数叶子同名字段。"""
+    if not overrides:
+        return
+    for key in ("params", "variables", "defaults"):
+        if isinstance(child.get(key), dict):
+            for name in overrides:
+                if name in child[key]:
+                    child[key][name] = {"source": "constant",
+                                        "value": copy.deepcopy(overrides[name])}
+
+    def walk(node):
+        if isinstance(node, dict):
+            for k, v in list(node.items()):
+                if k in overrides and isinstance(v, dict) and v.get("source") == "constant":
+                    node[k] = {"source": "constant", "value": copy.deepcopy(overrides[k])}
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    for _phase, step in dependencies.all_steps(child):
+        if step.get("include"):
+            walk(step.get("params") or {})
+        else:
+            for container in dependencies.PARAM_CONTAINERS:
+                walk(step.get(container) or {})
+
+
+def _leaf_steps(records):
+    """展开 sub_steps 到叶子步骤（include 汇总记录本身不重复计数）。"""
+    out = []
+    for r in records:
+        if r.get("sub_steps"):
+            out += _leaf_steps(r["sub_steps"])
+        else:
+            out.append(r)
+    return out
+
+
+def _first_bad(records):
+    for r in _leaf_steps(records):
+        if r["status"] in ("failed", "error") and not r.get("ignored"):
+            return r
+    return None
+
+
 def _skipped(step: dict, phase: str, reason: str) -> dict:
-    return {"phase": phase, "name": step.get("name", ""), "api": step.get("api", ""),
-            "status": "skipped", "duration_ms": 0, "attempts": 0, "request": {},
-            "response": {}, "assertions": [], "extract": {}, "error": reason}
+    rec = {"phase": phase, "name": step.get("name", ""), "api": step.get("api", ""),
+           "status": "skipped", "duration_ms": 0, "attempts": 0, "request": {},
+           "response": {}, "assertions": [], "extract": {}, "error": reason}
+    if step.get("include"):
+        rec.update(api=f"include {step['include']}", include=step["include"],
+                   child_case_id=step["include"], sub_steps=[])
+    return rec
 
 
 def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=None) -> dict:
@@ -579,30 +794,21 @@ def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=Non
                                     for phase, steps in sections for s in steps]
                 return _finish(report, started)
 
-        failed_phase = None
-        for phase, steps in sections:
-            for step in steps:
-                if failed_phase and phase != "teardown":
-                    report["steps"].append(_skipped(step, phase, f"{failed_phase} 阶段已失败，未执行"))
-                    continue
-                record = runner.run_step(step, phase)
-                if phase == "teardown" and record["status"] in ("failed", "error"):
-                    if (step.get("on_failure") or "fail") == "ignore":
-                        record["ignored"] = True
-                        if record["status"] == "error" and "不存在" in (record.get("error") or ""):
-                            record["status"] = "skipped"  # 前置没产出变量，清理无从做起
-                    elif not failed_phase:
-                        failed_phase = "teardown"
-                report["steps"].append(record)
-                if phase != "teardown" and record["status"] in ("failed", "error") and not failed_phase:
-                    failed_phase = phase
+        records, failed_phase = runner._run_sections(
+            case, ("setup", "steps", "teardown"), 0, [case.get("id")])
+        report["steps"] += records
+        deferred_records, deferred_failed = runner.run_deferred()
+        report["steps"] += deferred_records
+        if deferred_failed and not failed_phase:
+            failed_phase = "teardown"
         if failed_phase:
-            bad = next(s for s in report["steps"]
-                       if s["phase"] == failed_phase and s["status"] in ("failed", "error"))
+            bad = _first_bad(report["steps"])
             report["status"] = "error" if bad["status"] == "error" else "failed"
             report["failure_phase"] = failed_phase
+            where = " -> ".join(x for x in (bad.get("include_path") or []) if x)
             report["message"] = (f"{'前置条件不满足' if failed_phase == 'setup' else '执行失败'}："
-                                 f"步骤「{bad['name']}」{bad.get('error') or '断言未通过'}")
+                                 f"{where + ' ' if where else ''}步骤「{bad['name']}」"
+                                 f"{bad.get('error') or '断言未通过'}")
         else:
             report["status"] = "passed"
         if runner.ctx.fn_ctx.get("picked_accounts"):
@@ -615,8 +821,8 @@ def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=Non
 
 
 def _finish(report: dict, started: float) -> dict:
-    steps = [s for s in report["steps"] if s["phase"] != "login"]
-    asserts = [a for s in report["steps"] for a in s.get("assertions") or []]
+    steps = [s for s in _leaf_steps(report["steps"]) if s["phase"] != "login"]
+    asserts = [a for s in _leaf_steps(report["steps"]) for a in s.get("assertions") or []]
     report["summary"] = {
         "total_steps": len(steps),
         "passed_steps": sum(s["status"] == "passed" for s in steps),
@@ -628,6 +834,6 @@ def _finish(report: dict, started: float) -> dict:
     }
     report["duration_ms"] = int((time.time() - started) * 1000)
     report["finished_at"] = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
-    for s in report["steps"]:
+    for s in _leaf_steps(report["steps"]) + report["steps"]:
         s.pop("_raw_body", None)
     return mask.mask_value(report)

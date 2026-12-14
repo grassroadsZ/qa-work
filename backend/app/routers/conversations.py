@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..db import get_db
-from ..services import ai, cases, drafts as draft_svc, git_repo, report as report_svc
+from ..services import ai, audit, cases, drafts as draft_svc, git_repo, report as report_svc
 
 router = APIRouter(prefix="/api", tags=["conversations"])
 
@@ -137,6 +137,8 @@ def create_conversation(body: schemas.ConversationCreate, db: Session = Depends(
     db.add(c)
     db.commit()
     db.refresh(c)
+    audit.add(db, body.project_id, "create_conversation", "conversation", c.id)
+    db.commit()
     return _conv_out(c)
 
 
@@ -355,6 +357,9 @@ async def create_draft_direct(pid: int, body: schemas.DraftCreate, db: Session =
     """人工/外部直接建草案：跑门禁+审稿，不自愈（人改的内容如实暴露门禁结果）。"""
     draft = await draft_svc.create_draft(db, _project(db, pid), body.kind, body.payload,
                                          conversation_id=body.conversation_id, heal=False)
+    audit.add(db, pid, "create_draft", body.kind, draft.target_asset_id,
+              detail={"draft_id": draft.id, "version": draft.version})
+    db.commit()
     return draft_svc.draft_out(db, draft)
 
 
@@ -374,7 +379,9 @@ async def edit_draft(did: int, body: schemas.DraftEdit, db: Session = Depends(ge
         raise HTTPException(404, "草案不存在")
     if draft.status != "pending":
         raise HTTPException(409, f"草案状态 {draft.status} 不可编辑")
-    if body.yaml_text is not None:
+    if body.yaml_text is not None and draft.kind == "custom_function":
+        payload = {**json.loads(draft.payload_json), "code": body.yaml_text}
+    elif body.yaml_text is not None:
         try:
             payload = yaml.safe_load(body.yaml_text)
         except yaml.YAMLError as e:
@@ -383,6 +390,9 @@ async def edit_draft(did: int, body: schemas.DraftEdit, db: Session = Depends(ge
         payload = body.payload or {}
     new = await draft_svc.create_draft(db, _project(db, draft.project_id), draft.kind, payload,
                                        conversation_id=draft.conversation_id, parent=draft, heal=False)
+    audit.add(db, draft.project_id, "edit_draft", draft.kind, new.target_asset_id,
+              detail={"draft_id": new.id, "version": new.version, "parent_draft_id": draft.id})
+    db.commit()
     if draft.conversation_id:
         conv = db.get(models.Conversation, draft.conversation_id)
         if conv and conv.active_draft_id == draft.id:

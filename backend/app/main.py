@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import settings
 from .db import init_db
 from .routers import contracts, conversations, environments, executions, projects
-from .services import ai
+from .services import ai, backup
 
 app = FastAPI(title="qa-work")
 app.include_router(projects.router)
@@ -20,13 +20,16 @@ app.include_router(executions.router)
 @app.on_event("startup")
 def _startup():
     init_db()
+    backup.start_daily_backup()  # M5：SQLite 每日自动备份到 data/backups
     ai.init_sdk()  # set_tracing_disabled + chat_completions + Magpie client（§6）
 
 
 @app.get("/api/health")
 def health():
+    backups = backup.list_backups()
     return {"status": "ok", "ai_mode": ai.ai_mode(),
-            "model": settings.ai_model if ai.ai_mode() == "real" else "mock"}
+            "model": settings.ai_model if ai.ai_mode() == "real" else "mock",
+            "latest_backup": backups[0] if backups else None}
 
 
 _dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"

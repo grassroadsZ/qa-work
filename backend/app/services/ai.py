@@ -14,9 +14,11 @@ from pydantic import BaseModel
 from ..config import settings
 from . import cases, contract, functions, gates
 
-PROMPT_VERSION = "m4-1"
+PROMPT_VERSION = "m5-1"
 SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
-                "断言必须对应验证点的判定标准并带 verifies；SQL 只允许单条只读 SELECT + 绑定变量。")
+                "断言必须对应验证点的判定标准并带 verifies；SQL 只允许单条只读 SELECT + 绑定变量；"
+                "前置子流程用 include 引用已有接口用例不复制；参数函数先查 list_functions"
+                "（含项目函数），没有合适的才提议 custom_function 草案（纯计算、AST 白名单）。")
 
 try:
     from agents import Agent, Runner, function_tool, set_default_openai_api, set_default_openai_client, set_tracing_disabled
@@ -117,8 +119,8 @@ def _tools(repo: Path, names: list[str], captured: dict, report: dict | None = N
         return json.dumps(result.to_dict(), ensure_ascii=False)
 
     def list_functions() -> str:
-        """可用内置函数清单（参数 source=func 时先查这里，没有合适的才提议新增）。"""
-        return json.dumps(functions.list_functions(), ensure_ascii=False)
+        """可用函数清单（内置+项目 functions/，重名项目优先；source=func 时先查这里）。"""
+        return json.dumps(functions.list_functions(repo), ensure_ascii=False)
 
     def get_report(execution_id: int) -> str:
         """读执行报告摘要（失败步骤、请求响应、断言结果，已脱敏），失败分析用。"""
@@ -169,7 +171,7 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
         "ac_writer": Agent(
             name="接口用例writer", model=model, output_type=DraftOut,
             instructions=(f"你是接口用例 writer。根据功能用例+契约生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
-                          f"前置条件必须落 setup 或账号池；covers 带 point/fc_version/point_hash/type。{SYSTEM_RULES}"),
+                          f"前置条件必须落 setup、账号池 pick_account 或 include 已有子用例（params 覆盖 constant、extract 映射、teardown_policy defer/skip）；covers 带 point/fc_version/point_hash/type。{SYSTEM_RULES}"),
             tools=_tools(repo, ["list_contracts", "get_contract", "search_knowledge",
                                 "list_functions", "create_draft"], captured)),
         "ac_reviewer": Agent(
@@ -245,7 +247,7 @@ async def review_draft(repo: Path, kind: str, payload: dict) -> list[dict]:
     if "审稿失败测试" in str(payload.get("title") or ""):
         raise RuntimeError("reviewer 模拟失败（标题含审稿失败测试）")
     if ai_mode() == "real":
-        key = "fc_reviewer" if kind == "functional_case" else "ac_reviewer"
+        key = "fc_reviewer" if kind in ("functional_case", "custom_function") else "ac_reviewer"
         ctx = {"draft": payload}
         if kind == "api_case":
             ctx["contracts"] = [o["api_key"] for o in contract.scan_contracts(repo)]
@@ -327,7 +329,7 @@ def _mock_triage(report: dict) -> dict:
                    ["检查账号池账号状态与资金，必要时换账号或先入金。",
                     "确认 setup 断言阈值与当前数据匹配。"])
     # 用例问题：引用/参数/函数/SQL 写法
-    if re.search(r"引用 .* 不存在|提取变量 .* 失败|函数 .* (不存在|执行失败)|"
+    if re.search(r"引用 .* 不存在|提取变量 .* 失败|函数 .* (不存在|执行失败|执行超时)|自定义函数 .* 超时|"
                  r"文件参数 .* 不存在|路径参数 .* 未在|api 格式|source=.* 不合法|"
                  r"SQL (必须是|只允许|参数必须|绑定变量|为空)|include 引用", text):
         return out("case_issue", "用例问题", "high",
@@ -555,6 +557,12 @@ def _mock_revise(kind, current, instruction):
 
 def _mock_review(kind, payload):
     findings = []
+    if kind == "custom_function":
+        if '"""' not in str(payload.get("code") or ""):
+            findings.append({"category": "clarification", "target": payload.get("filename", ""),
+                             "action": "给函数补 docstring 说明用途与参数",
+                             "reason": "list_functions 靠 docstring 展示函数说明"})
+        return findings
     if kind == "functional_case":
         if not payload.get("preconditions"):
             findings.append({"category": "logic", "target": "preconditions",
@@ -594,6 +602,8 @@ async def heal_payload(repo, kind, payload, errors, attempt):
         return captured.get("payload") or json.loads(out.payload_json)
     import copy
     p = copy.deepcopy(payload)
+    if kind == "custom_function":
+        return p  # G10 白名单问题不自动改代码，交人/AI 修订
     if kind == "functional_case":
         if any(e["gate"] == "G7" and "标题重复" in e["message"] for e in errors):
             p["title"] = p["title"] + "（新需求）"
@@ -752,6 +762,8 @@ def _mock_sync(current: dict, detail: dict, source_type: str):
                             spec["value"] = str(v) if t == "string" else \
                                 int(float(v)) if t == "integer" else float(v) if t == "number" else v
                             notes.append(f"{step['name']}.{cont}.{c['field']} 类型转换→{t}")
+    elif source_type == "api_case_include":
+        notes.append(f"子用例 {detail.get('child_id')} 变更，复核 include 的 params/extract 后采纳关闭 impact")
     elif source_type == "functional_case":
         for cp in detail.get("changed_points") or []:
             expect = cp.get("after_expect") or ""

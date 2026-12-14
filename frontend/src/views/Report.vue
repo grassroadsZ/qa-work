@@ -32,18 +32,23 @@
     </el-card>
 
     <el-collapse v-model="openSteps">
-      <el-collapse-item v-for="(step, i) in report.steps" :key="i" :name="i"
+      <el-collapse-item v-for="(step, i) in flatSteps" :key="i" :name="i"
         :class="{ 'step-failed': ['failed', 'error'].includes(step.status) }">
         <template #title>
           <el-tag size="small" :type="tagType(step.status)" style="margin-right:8px">{{ label(step.status) }}</el-tag>
           <span :style="{ color: ['failed', 'error'].includes(step.status) ? '#f56c6c' : '' }">
-            [{{ phaseLabel(step.phase) }}] {{ step.name }}</span>
+            [{{ phaseLabel(step.phase) }}] {{ step._prefix }}{{ step.name }}
+            <template v-if="step.include">（子用例 {{ step.child_case_id }}）</template>
+            <template v-if="step.deferred_from">（defer 清理，来自 {{ step.deferred_from }}）</template></span>
           <span style="color:#909399;margin-left:8px">{{ step.api }} · {{ step.duration_ms }}ms
             <template v-if="step.attempts > 1">· 轮询 {{ step.attempts }} 次</template>
             <template v-if="step.relogin">· 401 已重登</template>
             <template v-if="step.ignored">· 清理失败已忽略</template></span>
         </template>
         <el-alert v-if="step.error" :title="step.error" type="error" :closable="false" style="margin-bottom:8px" />
+        <template v-if="step.params_override && Object.keys(step.params_override).length">
+          <h4>include 参数覆盖</h4><pre>{{ pretty(step.params_override) }}</pre>
+        </template>
         <h4>请求 {{ step.request?.method }} {{ step.request?.url }}</h4>
         <pre>{{ pretty(pick(step.request, ['headers', 'query', 'body', 'files'])) }}</pre>
         <h4>响应 {{ step.response?.status_code }}</h4>
@@ -84,6 +89,17 @@ const route = useRoute(), router = useRouter()
 const exec = ref(null), analysis = ref(null), analyzing = ref(false), error = ref('')
 const openSteps = ref([])
 const report = computed(() => exec.value?.report || {})
+const flatSteps = computed(() => {
+  const out = []
+  const walk = (steps, prefix) => {
+    for (const step of steps || []) {
+      out.push({ ...step, _prefix: prefix })
+      if (step.sub_steps?.length) walk(step.sub_steps, `${prefix}${step.name}（include ${step.include}）/ `)
+    }
+  }
+  walk(report.value.steps, '')
+  return out
+})
 const label = (s) => ({ passed: '通过', failed: '失败', error: '错误', skipped: '跳过', running: '运行中' }[s] || s)
 const tagType = (s) => ({ passed: 'success', failed: 'danger', error: 'danger', skipped: 'info' }[s] || 'info')
 const phaseLabel = (p) => ({ login: '自动登录', setup: '前置准备', steps: '正式步骤', teardown: '清理' }[p] || p)
@@ -110,7 +126,7 @@ onMounted(async () => {
   try {
     exec.value = await api.execution(route.params.id)
     analysis.value = exec.value.summary?.analysis || report.value.analysis || null
-    openSteps.value = (report.value.steps || [])
+    openSteps.value = flatSteps.value
       .map((s, i) => ['failed', 'error'].includes(s.status) ? i : -1).filter(i => i >= 0)
   } catch (e) { error.value = e.response?.data?.detail || e.message }
 })

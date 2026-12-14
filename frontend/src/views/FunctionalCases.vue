@@ -1,7 +1,12 @@
 <template>
   <el-alert v-if="!pid" title="请先选择或新建项目" type="info" />
   <template v-else>
-    <p>覆盖率：已同步 {{ cov.summary?.synced ?? 0 }} / 已过期 {{ cov.summary?.stale ?? 0 }} / 未覆盖 {{ cov.summary?.uncovered ?? 0 }}</p>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+      <span>覆盖率：已同步 {{ cov.summary?.synced ?? 0 }} / 已过期 {{ cov.summary?.stale ?? 0 }} / 未覆盖 {{ cov.summary?.uncovered ?? 0 }}</span>
+      <span style="flex:1" />
+      <a :href="api.exportFunctionalCases(pid, 'markdown')"><el-button>导出 Markdown</el-button></a>
+      <a :href="api.exportFunctionalCases(pid, 'csv')"><el-button>导出 CSV</el-button></a>
+    </div>
     <el-table :data="rows" @row-click="open" style="cursor:pointer">
       <el-table-column prop="id" label="编号" width="110" />
       <el-table-column prop="title" label="标题" />

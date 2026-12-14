@@ -37,7 +37,15 @@ export const api = {
   executions: (pid, acId) => http.get(`/projects/${pid}/executions`, { params: acId ? { api_case_id: acId } : {} }).then(r => r.data),
   execution: (eid) => http.get(`/executions/${eid}`).then(r => r.data),
   analyzeExecution: (eid) => http.post(`/executions/${eid}/analyze`).then(r => r.data),
-  functions: () => http.get('/functions').then(r => r.data),
+  functions: (pid) => http.get(pid ? `/projects/${pid}/functions` : '/functions').then(r => r.data),
+  // M5 批量并发 / 导出 / 审计 / 备份 / 依赖图
+  createBatch: (pid, body) => http.post(`/projects/${pid}/execution-batches`, body).then(r => r.data),
+  batches: (pid) => http.get(`/projects/${pid}/execution-batches`).then(r => r.data),
+  batch: (pid, bid) => http.get(`/projects/${pid}/execution-batches/${bid}`).then(r => r.data),
+  exportFunctionalCases: (pid, format) => `/api/projects/${pid}/functional-cases/export?format=${format}`,
+  auditLogs: (pid) => http.get(`/projects/${pid}/audit-logs`).then(r => r.data),
+  dependencies: (pid) => http.get(`/projects/${pid}/dependencies`).then(r => r.data),
+  backups: () => http.get('/backups').then(r => r.data),
   // M4 契约同步 / 变更传导
   apifoxServices: (pid) => http.get(`/projects/${pid}/apifox-services`).then(r => r.data),
   saveApifoxServices: (pid, services) => http.put(`/projects/${pid}/apifox-services`, { services }).then(r => r.data),

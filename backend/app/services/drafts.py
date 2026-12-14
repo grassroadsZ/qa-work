@@ -24,6 +24,14 @@ def next_asset_id(db: Session, repo: Path, kind: str) -> str:
 
 def _normalize(db, repo, kind, payload, parent=None):
     p = copy.deepcopy(payload)
+    if kind == "custom_function":
+        filename = str(p.get("filename") or p.get("file") or "project_funcs.py")
+        p["filename"] = filename
+        p["code"] = str(p.get("code") or p.get("source") or "")
+        p.pop("source", None)
+        p.setdefault("title", filename)
+        p["id"] = parent.target_asset_id if parent is not None else filename
+        return p
     p.pop("file", None)
     p.pop("raw_yaml", None)
     if parent is not None:  # 新版沿用编号
@@ -60,6 +68,8 @@ def _render_text(kind, payload) -> str:
         p = copy.deepcopy(payload)
         p.setdefault("version", 1)
         return cases.render_functional_case(p)
+    if kind == "custom_function":
+        return str(payload.get("code") or "")
     return yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
 
 
@@ -167,6 +177,7 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
         return {"ok": False, "code": 409, "gate_result": result.to_dict(),
                 "message": "有 Warning，确认后采纳"}
     old_fc = None
+    old_ac = None
     async with git_repo.repo_lock(str(repo)):
         if draft.kind == "functional_case":
             rel = f"functional-cases/{payload['id']}.md"
@@ -175,9 +186,19 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
             payload["version"] = (existing["version"] + 1) if existing else 1
             payload.setdefault("status", "active")
             (repo / rel).write_text(cases.render_functional_case(copy.deepcopy(payload)), encoding="utf-8")
+        elif draft.kind == "custom_function":
+            rel = f"functions/{payload['filename']}"
+            target = repo / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            code = str(payload.get("code") or "")
+            if payload.get("append") and target.exists():
+                existing_code = target.read_text(encoding="utf-8")
+                code = existing_code.rstrip() + "\n\n\n" + code.lstrip()
+            target.write_text(code if code.endswith("\n") else code + "\n", encoding="utf-8")
         else:
             rel = f"api-cases/{payload['id']}.yaml"
             existing = next((a for a in cases.scan_api_cases(repo) if a["id"] == payload["id"]), None)
+            old_ac = copy.deepcopy(existing) if existing else None
             payload["version"] = (existing["version"] + 1) if existing else 1
             payload.setdefault("status", "active")
             fcs = {vp["id"]: (fc, vp) for fc in cases.scan_functional_cases(repo)
@@ -187,7 +208,8 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
                     c["fc_version"] = fcs[c["point"]][0].get("version", 1)
                     c["point_hash"] = fcs[c["point"]][1]["point_hash"]
             (repo / rel).write_text(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False), encoding="utf-8")
-        label = "功能用例" if draft.kind == "functional_case" else "接口用例"
+        label = {"functional_case": "功能用例", "custom_function": "自定义函数"}.get(
+            draft.kind, "接口用例")
         commit = git_repo.commit_all(repo, f"feat: 采纳{label} {payload['id']} {payload.get('title', '')}")
     draft.status = "adopted"
     draft.payload_json = json.dumps(payload, ensure_ascii=False)
@@ -203,6 +225,10 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
     created_impacts = []
     if draft.kind == "functional_case" and old_fc:
         created_impacts = [i.id for i in impact_svc.create_fc_impacts(db, project, repo, old_fc, payload)]
+    if draft.kind == "api_case" and old_ac:
+        # M5 子用例变更/deprecated 传导到 include 它的父用例
+        created_impacts += [i.id for i in impact_svc.create_include_impacts(
+            db, project, repo, payload["id"], old_ac, payload)]
     resolved_impacts = impact_svc.resolve_after_adopt(db, project, repo, draft.kind, payload["id"], commit)
     _advance_conversation(db, draft)
     return {"ok": True, "file_path": rel, "commit_hash": commit, "draft": draft_out(db, draft),

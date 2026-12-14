@@ -1,13 +1,15 @@
-"""门禁 G1-G8、G11（§7/§16）：纯代码检查，不调模型。Error 不许采纳，Warning 可确认后采纳。
+"""门禁 G1-G11（§7/§16）：纯代码检查，不调模型。Error 不许采纳，Warning 可确认后采纳。
 
 G1 schema / G2 接口存在 / G3 字段存在 / G4 ref·file 引用 / G5 断言非空非恒真 /
 G6 验证点覆盖 / G7 功能用例完整性 / G8 SQL 只读单条 SELECT + 绑定变量 /
+G9 include 无环·深度≤3·子用例存在且 active·params/extract 变量存在 /
+G10 函数存在且参数匹配 + 自定义函数 AST 白名单 /
 G11 前置条件未落 setup（Warning）。
 """
 import re
 from pathlib import Path
 
-from . import cases, contract
+from . import cases, contract, dependencies, functions
 
 PARAM_CONTAINERS = ("body", "params", "query", "path_params", "headers")
 SOURCES = {"constant", "func", "ref", "sql", "file"}
@@ -91,9 +93,103 @@ def run_gates(repo: Path, kind: str, payload: dict) -> GateResult:
         _gates_fc(repo, payload, g)
     elif kind == "api_case":
         _gates_ac(repo, payload, g)
+    elif kind == "custom_function":
+        _gates_custom_function(repo, payload, g)
     else:
         g.error("G1", f"未知草案类型 {kind}")
     return g
+
+
+def _check_func(g, repo, spec, loc):
+    """G10：函数存在（内置或项目函数）且 args 与签名匹配。"""
+    name = spec.get("func")
+    if not name:
+        g.error("G1", f"{loc} func 缺少函数名")
+        return
+    info = functions.function_specs(repo).get(name)
+    if not info:
+        g.error("G10", f"{loc} 函数 {name} 不存在（内置与 functions/ 项目函数均无，先查 list_functions）")
+        return
+    args = spec.get("args") or {}
+    if not isinstance(args, dict):
+        g.error("G10", f"{loc} 函数 {name} args 必须是对象")
+        return
+    params = info.get("params") or {}
+    if "**" not in params.values():
+        for k in sorted(set(args) - set(params)):
+            g.error("G10", f"{loc} 函数 {name} 没有参数 {k}（可用: {', '.join(params) or '无'}）")
+    for k in info.get("required") or []:
+        if k not in args:
+            g.error("G10", f"{loc} 函数 {name} 缺少必填参数 {k}")
+
+
+def _check_param_spec(g, repo, spec, extracted, loc):
+    """include params 覆盖值等独立参数规格的来源检查（G1/G4/G8/G10）。"""
+    if not isinstance(spec, dict) or "source" not in spec:
+        return  # 裸值按 constant 处理（兼容手写 YAML）
+    src = spec["source"]
+    if src not in SOURCES:
+        g.error("G1", f"{loc} source={src} 不合法")
+    elif src == "constant" and "value" not in spec:
+        g.error("G1", f"{loc} constant 缺少 value")
+    elif src == "ref":
+        _check_ref(g, spec.get("ref"), extracted, loc)
+    elif src == "func":
+        _check_func(g, repo, spec, loc)
+    elif src == "sql":
+        check_sql(g, spec.get("sql"), loc, spec.get("params"))
+    elif src == "file":
+        f = spec.get("file") or spec.get("value") or ""
+        if not f or not (repo / "files" / f).exists():
+            g.error("G4", f"{loc} 引用文件 files/{f} 不存在")
+
+
+def _gates_custom_function(repo, p, g):
+    """custom_function 草案：{filename, code, append?}，G10 AST 白名单。"""
+    filename = str(p.get("filename") or p.get("file") or "project_funcs.py")
+    if "/" in filename or "\\" in filename or not filename.endswith(".py") or filename.startswith("."):
+        g.error("G1", f"filename 必须是 functions/ 下的 .py 文件名: {filename}")
+    code = p.get("code") or p.get("source") or ""
+    if not str(code).strip():
+        g.error("G1", "code 必填（自定义函数 Python 代码）")
+        return
+    for msg in functions.validate_function_code(str(code), filename):
+        g.error("G10", msg)
+
+
+def _gates_include(g, repo, p, section, step, extracted, ac_map):
+    """G9：子用例存在且 active、params 覆盖变量存在、extract 映射变量存在、teardown_policy 合法。"""
+    where = f"{section}[{step.get('name', '?')}]"
+    child_id = step.get("include")
+    policy = step.get("teardown_policy") or "defer"
+    if policy not in ("defer", "skip"):
+        g.error("G9", f"{where} teardown_policy={policy} 不合法（defer 延迟逆序 / skip 跳过）")
+    child = ac_map.get(child_id)
+    if child_id == p.get("id"):
+        g.error("G9", f"{where} include 循环引用: {child_id} -> {child_id}")
+        return
+    if not child:
+        g.error("G9", f"{where} include 子用例 {child_id} 不存在")
+        return
+    if child.get("status") == "deprecated":
+        g.error("G9", f"{where} include 子用例 {child_id} 已 deprecated，不能引用")
+    constants = dependencies.child_constant_names(child)
+    for name, spec in (step.get("params") or {}).items():
+        if name not in constants:
+            g.error("G9", f"{where} params 覆盖变量 {name} 在子用例 {child_id} 不存在"
+                          f"（可覆盖的 constant: {', '.join(sorted(constants)) or '无'}）")
+        _check_param_spec(g, repo, spec, extracted, f"{where}.params.{name}")
+    extract_names = dependencies.child_extract_names(child)
+    by_step = dependencies.child_extract_by_step(child)
+    for var, src in (step.get("extract") or {}).items():
+        src = str(src)
+        if "." in src:
+            step_name, child_var = src.rsplit(".", 1)
+            if child_var not in by_step.get(step_name, set()):
+                g.error("G9", f"{where} extract 映射 {var}: {src} 在子用例 {child_id} 不存在")
+        elif src not in extract_names:
+            g.error("G9", f"{where} extract 映射变量 {src} 在子用例 {child_id} 不存在"
+                          f"（子用例提取: {', '.join(sorted(extract_names)) or '无'}）")
 
 
 def _gates_fc(repo, p, g):
@@ -126,6 +222,9 @@ def _gates_ac(repo, p, g):
     ops = {o["api_key"]: o for o in contract.scan_contracts(repo)}
     fcs = cases.scan_functional_cases(repo)
     points = {vp["id"]: (fc, vp) for fc in fcs for vp in fc.get("verification_points") or []}
+    ac_map = dependencies.case_map(repo)
+    for msg in dependencies.include_chain_errors(repo, p):  # G9 循环/深度
+        g.error("G9", msg)
     # G1 顶层
     if not str(p.get("title") or "").strip():
         g.error("G1", "title 必填")
@@ -142,6 +241,7 @@ def _gates_ac(repo, p, g):
             g.error("G1", f"{section} 步骤缺少 name")
             continue
         if step.get("include"):
+            _gates_include(g, repo, p, section, step, extracted, ac_map)
             extracted[step["name"]] = set((step.get("extract") or {}).keys())
             continue
         # G2
@@ -163,8 +263,8 @@ def _gates_ac(repo, p, g):
                 continue
             if src == "constant" and "value" not in spec:
                 g.error("G1", f"{loc} constant 缺少 value")
-            if src == "func" and not spec.get("func"):
-                g.error("G1", f"{loc} func 缺少函数名")
+            if src == "func":
+                _check_func(g, repo, spec, loc)  # G10
             if src == "ref":
                 _check_ref(g, spec.get("ref"), extracted, loc)
             if src == "sql":

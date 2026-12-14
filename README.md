@@ -1,6 +1,6 @@
 # qa-work 平台
 
-对话驱动的测试用例平台。方案见 ../platform-plan-2026-12-14.md，当前进度 M4（契约同步+变更传导）。
+对话驱动的测试用例平台。方案见 ../platform-plan-2026-12-14.md，当前进度 M5（include 复用+账号池租约+自定义函数+批量并发）。
 
 ## 启动
 ```bash
@@ -10,7 +10,7 @@ cd ../backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --por
 ```
 打开 http://127.0.0.1:8000
 
-## dev-mock（模拟券商服务，M1-M4 自测）
+## dev-mock（模拟券商服务，M1-M5 自测）
 ```bash
 cd dev-mock && ../backend/.venv/bin/python -m uvicorn app:app --port 9001
 ```
@@ -46,3 +46,22 @@ mock 规则做改名映射/必填补参/预期同步）过门禁采纳后关闭�
 「确认无需修改」刷齐 covers 并 commit 关闭、「忽略」；
 删除接口只提示不生成草案。直接改了资产仓库契约/需求/功能用例文件时用
 「本地变更检测」走同一套 diff+impacts。接口用例页带已过期/待同步徽标。
+
+## 复用 / 账号池 / 自定义函数 / 批量并发（M5）
+接口用例 setup 可 `include: AC-0000` 引用子流程（不复制）：`params` 覆盖子用例
+constant（可 ref 父步骤/pick_account）、`extract` 把子变量映射回父用例、
+`teardown_policy: defer`（默认，子 teardown 延迟到父用例末尾逆序执行）/`skip`；
+报告展开子步骤明细（sub_steps），子用例失败定位到具体子步骤。门禁 G9 查循环引用、
+深度 ≤3、子用例存在且 active、params/extract 变量存在；子用例变更/deprecated
+自动传导 impacts 到所有引用它的父用例（依赖图 `GET /projects/{id}/dependencies`）。
+`pick_account` 走 `account_leases` 正式租约（环境+池+账号唯一约束、TTL 600 秒过期
+释放、执行结束释放、池空等待 30 秒报环境资源不足），并发不串号。
+项目自定义函数放资产仓库 `functions/*.py`（importlib 动态加载、重名项目优先并标注，
+`GET /projects/{id}/functions` 与 AI `list_functions` 同源），AST 白名单门禁 G10
+禁文件/网络/OS/动态执行，子进程执行 5 秒超时强杀死循环；AI 新增函数走
+`custom_function` 草案（`{filename, code}`）采纳落盘。
+批量执行 `POST /projects/{id}/execution-batches`（202 后台并发，`ac_ids`/`fc_ids`/
+`tags` 筛选、并发数可配），`GET` 批次查进度与按功能用例汇总；接口用例页可勾选
+批量执行。功能用例可导出 Markdown/CSV（功能用例页按钮），各操作记 `audit_logs`
+（`GET /projects/{id}/audit-logs`），平台数据库每日自动备份到 `data/backups/`
+（`GET /api/backups`）。dev-mock 含开户/入金接口供开户入金子流程验收。

@@ -7,7 +7,7 @@ import yaml
 from sqlalchemy.orm import Session
 
 from .. import models
-from . import cases, gates, git_repo
+from . import cases, dependencies, gates, git_repo
 
 LOCATIONS = ("path_params", "query", "headers", "body_fields", "response_fields")
 LOC_LABEL = {"path_params": "路径参数", "query": "Query 参数", "headers": "请求头",
@@ -200,6 +200,32 @@ def create_reference_impacts(db: Session, project, repo: Path, changed_files: li
     return out
 
 
+def create_include_impacts(db: Session, project, repo: Path, child_id: str,
+                           old_child: dict | None, new_child: dict | None) -> list[models.Impact]:
+    """子用例变更/deprecated/删除传导：所有（传递）include 它的父用例进影响清单。"""
+    deprecated = bool(new_child and new_child.get("status") == "deprecated")
+    removed = new_child is None
+    out = []
+    for parent_id in dependencies.dependents(repo, child_id):
+        parent = next((a for a in cases.scan_api_cases(repo) if a["id"] == parent_id), None)
+        if parent and parent.get("status") == "deprecated":
+            continue
+        summary = (f"子用例 {child_id} 已删除，include 它的 {parent_id} 无法执行" if removed else
+                   f"子用例 {child_id} 已 deprecated，include 它的 {parent_id} 需改引用或恢复子用例"
+                   if deprecated else
+                   f"子用例 {child_id} 已修订（v{(old_child or {}).get('version')} -> "
+                   f"v{(new_child or {}).get('version')}），include 它的 {parent_id} 需复核")
+        out.append(_upsert(db, project.id, "api_case_include", child_id,
+                           "api_case", parent_id, deprecated or removed,
+                           {"child_id": child_id,
+                            "child_version_before": (old_child or {}).get("version"),
+                            "child_version_after": (new_child or {}).get("version"),
+                            "child_status": (new_child or {}).get("status", "removed"),
+                            "summary": summary}))
+    db.commit()
+    return out
+
+
 def impact_out(imp: models.Impact) -> dict:
     detail = json.loads(imp.change_detail_json or "{}")
     return {"id": imp.id, "project_id": imp.project_id, "source_type": imp.source_type,
@@ -244,7 +270,7 @@ def resolve_after_adopt(db: Session, project, repo: Path, kind: str, asset_id: s
                         commit: str) -> list[int]:
     """草案采纳后关闭对应 impact：接口用例采纳时已按当前契约重跑门禁且 covers 已刷齐，
     其 pending 契约/功能用例 impact 视为已同步；功能用例采纳关闭引用类 impact。"""
-    source_types = ("contract", "functional_case") if kind == "api_case" else ("reference",)
+    source_types = ("contract", "functional_case", "api_case_include") if kind == "api_case" else ("reference",)
     rows = (db.query(models.Impact)
             .filter_by(project_id=project.id, affected_asset_id=asset_id, status="pending")
             .filter(models.Impact.source_type.in_(source_types)).all())

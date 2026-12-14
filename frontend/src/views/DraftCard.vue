@@ -3,7 +3,7 @@
     <template #header>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <strong>{{ draft.target_asset_id }} {{ draft.payload.title }}</strong>
-        <el-tag size="small">{{ draft.kind === 'functional_case' ? '功能用例' : '接口用例' }}</el-tag>
+        <el-tag size="small">{{ { functional_case: '功能用例', api_case: '接口用例', custom_function: '自定义函数' }[draft.kind] || draft.kind }}</el-tag>
         <el-tag size="small" :type="draft.gate_result.passed ? 'success' : 'danger'">
           门禁{{ draft.gate_result.passed ? '通过' : draft.gate_result.errors.length + ' 项 Error' }}
         </el-tag>
@@ -48,7 +48,7 @@
         <el-input v-else v-model="yamlText" type="textarea" :rows="18" class="mono" />
       </el-tab-pane>
       <el-tab-pane :label="`门禁 (${draft.gate_result.items?.length || 0})`">
-        <el-alert v-if="draft.gate_result.passed && !draft.gate_result.warnings?.length" title="G1-G8/G11 全部通过" type="success" :closable="false" />
+        <el-alert v-if="draft.gate_result.passed && !draft.gate_result.warnings?.length" title="G1-G11 全部通过" type="success" :closable="false" />
         <p v-for="(i, idx) in draft.gate_result.items" :key="idx">
           <el-tag size="small" :type="i.level === 'error' ? 'danger' : 'warning'">{{ i.gate }}</el-tag> {{ i.message }}
         </p>

@@ -1,12 +1,15 @@
+import csv
+import io
 import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..db import get_db
-from ..services import apifox, cases, contract, git_repo
+from ..services import apifox, audit, cases, contract, dependencies, git_repo
 from .. import models as _m
 
 router = APIRouter(prefix="/api", tags=["projects"])
@@ -41,6 +44,9 @@ async def create_project(body: schemas.ProjectCreate, db: Session = Depends(get_
     db.add(p)
     db.commit()
     db.refresh(p)
+    audit.add(db, p.id, "create_project", "project", p.id,
+              detail={"name": p.name, "asset_repo_path": p.asset_repo_path})
+    db.commit()
     return _project_out(p)
 
 
@@ -53,6 +59,79 @@ def list_fcs(pid: int, db: Session = Depends(get_db)):
         for vp in fc.get("verification_points") or []:
             vp["coverage_status"] = cov.get(vp["id"], "uncovered")
     return fcs
+
+
+@router.get("/projects/{pid}/functional-cases/export")
+def export_functional_cases(pid: int, format: str = "markdown",
+                            db: Session = Depends(get_db)):
+    """功能用例导出 Markdown/CSV 供评审（§15）。"""
+    project = _project(db, pid)
+    repo = Path(project.asset_repo_path)
+    fcs, acs = cases.scan_functional_cases(repo), cases.scan_api_cases(repo)
+    cov = {pt["point"]: pt["status"]
+           for pt in cases.compute_coverage(fcs, acs)["points"]}
+    fmt = format.lower()
+    if fmt in ("md", "markdown"):
+        lines = [f"# {project.name} 功能用例导出", ""]
+        for fc in fcs:
+            lines += [f"## {fc['id']} {fc.get('title', '')}", "",
+                      f"- 状态：{fc.get('status', '')}；版本：{fc.get('version', '')}；"
+                      f"标签：{', '.join(fc.get('tags') or [])}",
+                      f"- 需求：{fc.get('requirement', '')}", "", "### 前置条件"]
+            lines += [f"{i}. {x}" for i, x in enumerate(fc.get("preconditions") or [], 1)]
+            lines += ["", "### 操作步骤"]
+            lines += [f"{i}. {x}" for i, x in enumerate(fc.get("steps") or [], 1)]
+            lines += ["", "### 验证点", "",
+                      "| 编号 | 预期 | 覆盖状态 |", "|---|---|---|"]
+            for vp in fc.get("verification_points") or []:
+                expect = str(vp.get("expect", "")).replace("|", "\\|")
+                lines.append(f"| {vp['id']} | {expect} | {cov.get(vp['id'], 'uncovered')} |")
+            lines.append("")
+        content, media, ext = "\n".join(lines) + "\n", "text/markdown; charset=utf-8", "md"
+    elif fmt == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["id", "title", "status", "version", "tags", "requirement",
+                         "references", "preconditions", "steps", "verification_points",
+                         "coverage"])
+        for fc in fcs:
+            vps = fc.get("verification_points") or []
+            writer.writerow([
+                fc["id"], fc.get("title", ""), fc.get("status", ""), fc.get("version", ""),
+                ";".join(fc.get("tags") or []), fc.get("requirement", ""),
+                ";".join(fc.get("references") or []),
+                "\n".join(fc.get("preconditions") or []),
+                "\n".join(fc.get("steps") or []),
+                "\n".join(f"{vp['id']}: {vp.get('expect', '')}" for vp in vps),
+                ";".join(f"{vp['id']}={cov.get(vp['id'], 'uncovered')}" for vp in vps)])
+        content = "\ufeff" + buf.getvalue()  # BOM 让 Excel 正确识别 UTF-8
+        media, ext = "text/csv; charset=utf-8", "csv"
+    else:
+        raise HTTPException(422, "format 只支持 markdown / csv")
+    audit.add(db, pid, "export_functional_cases", "functional_case", "all",
+              detail={"format": fmt, "count": len(fcs)})
+    db.commit()
+    return Response(content=content, media_type=media, headers={
+        "Content-Disposition": f'attachment; filename="functional-cases.{ext}"'})
+
+
+@router.get("/projects/{pid}/audit-logs")
+def list_audit_logs(pid: int, action: str = "", db: Session = Depends(get_db)):
+    _project(db, pid)
+    q = db.query(models.AuditLog).filter_by(project_id=pid)
+    if action:
+        q = q.filter_by(action=action)
+    return [audit.out(r) for r in q.order_by(models.AuditLog.id.desc()).limit(200)]
+
+
+@router.get("/projects/{pid}/dependencies")
+def dependency_graph(pid: int, db: Session = Depends(get_db)):
+    """include 依赖图：每条接口用例直接 include 的子用例 + 被谁引用。"""
+    repo = Path(_project(db, pid).asset_repo_path)
+    graph = dependencies.dependency_graph(repo)
+    return [{"api_case_id": cid, "includes": children,
+             "included_by": dependencies.dependents(repo, cid)}
+            for cid, children in sorted(graph.items())]
 
 
 @router.get("/projects/{pid}/functional-cases/{fc_id}")
@@ -81,6 +160,8 @@ def list_acs(pid: int, db: Session = Depends(get_db)):
         ac["coverage_status"] = "stale" if "stale" in statuses else \
             "uncovered" if statuses and all(s == "uncovered" for s in statuses) else "synced"
         ac["pending_impacts"] = pending.get(ac["id"], 0)
+        ac["includes"] = [d["child_id"] for d in dependencies.direct_includes(ac)]
+        ac["included_by"] = dependencies.dependents(repo, ac["id"])
     return acs
 
 

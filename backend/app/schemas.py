@@ -60,3 +60,11 @@ class DraftEdit(BaseModel):
 
 class AdoptRequest(BaseModel):
     confirm_warnings: bool = False
+
+
+class ExecutionBatchCreate(BaseModel):
+    environment_id: int
+    concurrency: int = 2
+    ac_ids: list[str] = []
+    fc_ids: list[str] = []
+    tags: list[str] = []

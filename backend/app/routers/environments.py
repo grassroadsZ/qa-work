@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..db import get_db
-from ..services import mask
+from ..services import audit, mask
 
 router = APIRouter(prefix="/api", tags=["environments"])
 
@@ -88,6 +88,9 @@ def create_environment(pid: int, body: schemas.EnvironmentCreate, db: Session = 
     db.add(e)
     db.commit()
     db.refresh(e)
+    audit.add(db, pid, "create_environment", "environment", e.id,
+              detail={"name": e.name, "base_urls": body.base_urls})
+    db.commit()
     return env_out(e)
 
 
@@ -129,6 +132,7 @@ def update_environment(pid: int, eid: int, body: schemas.EnvironmentUpdate,
     _validate(json.loads(e.base_urls_json or "{}"),
               json.loads(e.login_config_json) if e.login_config_json else None,
               json.loads(e.db_config_json) if e.db_config_json else None)
+    audit.add(db, pid, "update_environment", "environment", e.id, detail={"name": e.name})
     db.commit()
     db.refresh(e)
     return env_out(e)
@@ -139,6 +143,23 @@ def delete_environment(pid: int, eid: int, db: Session = Depends(get_db)):
     e = db.get(models.Environment, eid)
     if not e or e.project_id != pid:
         raise HTTPException(404, "环境不存在")
+    audit.add(db, pid, "delete_environment", "environment", eid, detail={"name": e.name})
     db.delete(e)
     db.commit()
     return {"ok": True, "id": eid}
+
+
+@router.get("/projects/{pid}/environments/{eid}/account-leases")
+def list_account_leases(pid: int, eid: int, db: Session = Depends(get_db)):
+    """当前账号租约（account_leases 表，过期租约下次取号时清理）。"""
+    _project(db, pid)
+    e = db.get(models.Environment, eid)
+    if not e or e.project_id != pid:
+        raise HTTPException(404, "环境不存在")
+    rows = db.query(models.AccountLease).filter_by(environment_id=eid) \
+        .order_by(models.AccountLease.id)
+    return [{"id": r.id, "environment_id": r.environment_id, "pool_name": r.pool_name,
+             "account_key": r.account_key, "execution_id": r.execution_id,
+             "leased_at": r.leased_at.isoformat() if r.leased_at else None,
+             "expires_at": r.expires_at.isoformat() if r.expires_at else None}
+            for r in rows]
