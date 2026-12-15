@@ -301,6 +301,10 @@ async def _fetch_service(service: str, share_url: str, password: str, dest: Path
         lines.append("")
     (tmp / "接口索引.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
+    # 手动接口不在 Apifox 里，同步整体替换服务目录时必须原样保留 manual/
+    manual = dest / "manual"
+    if manual.exists():
+        shutil.copytree(manual, tmp / "manual")
     if dest.exists():
         shutil.rmtree(dest)
     tmp.rename(dest)

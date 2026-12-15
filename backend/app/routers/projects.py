@@ -359,8 +359,10 @@ def list_contracts(pid: int, service: str = "", keyword: str = "", module: str =
     page = max(1, page)
     total = len(filtered)
     items = filtered[(page - 1) * page_size: page * page_size]
-    return {"items": [{k: o.get(k, "") for k in
-                       ("api_key", "service", "method", "path", "summary", "module")}
+    return {"items": [{**{k: o.get(k, "") for k in
+                          ("api_key", "service", "method", "path", "summary", "module", "source")},
+                       "manual": bool(o.get("manual")),
+                       "source_conflict": bool(o.get("source_conflict"))}
                       for o in items],
             "total": total, "all_total": len(ops), "page": page, "page_size": page_size,
             "modules": [_tree_out(tree[s]) for s in sorted(tree)]}

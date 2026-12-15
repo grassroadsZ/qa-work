@@ -71,6 +71,11 @@ export const api = {
   syncContracts: (pid, services) => http.post(`/projects/${pid}/contracts/sync`,
     { services: services?.length ? services : null }).then(r => r.data),
   detectContracts: (pid) => http.post(`/projects/${pid}/contracts/detect`).then(r => r.data),
+  createManualContract: (pid, body) => http.post(`/projects/${pid}/contracts/manual`, body).then(r => r.data),
+  updateManualContract: (pid, body) => http.put(`/projects/${pid}/contracts/manual`, body).then(r => r.data),
+  deleteManualContract: (pid, key) => http.delete(`/projects/${pid}/contracts/manual`, { params: { api_key: key } }).then(r => r.data),
+  resolveManualConflict: (pid, api_key, resolution) =>
+    http.post(`/projects/${pid}/contracts/manual/resolve-conflict`, { api_key, resolution }).then(r => r.data),
   contractSyncs: (pid) => http.get(`/projects/${pid}/contract-syncs`).then(r => r.data),
   impacts: (pid, params) => http.get(`/projects/${pid}/impacts`, { params }).then(r => r.data),
   impactSyncDraft: (pid, iid) => http.post(`/projects/${pid}/impacts/${iid}/sync-draft`).then(r => r.data),

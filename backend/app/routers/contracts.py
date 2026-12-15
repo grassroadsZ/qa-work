@@ -1,9 +1,12 @@
 from __future__ import annotations
 """接口库同步与变更传导 API（M4）：Apifox 配置、同步、本地变更检测、impacts 处理。"""
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
+
+import yaml
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -138,12 +141,15 @@ async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Dep
                 r = await _finish_sync(db, project, repo, service, old_ops, new_ops,
                                  f"sync: Apifox 接口库同步 {service}")
                 r.update(fetched)
+                r["manual_conflicts"] = [
+                    {"api_key": o["api_key"], "summary": o.get("summary", "")}
+                    for o in new_ops if o.get("source_conflict")]
                 r["ok"] = True
             except Exception as e:  # 失败隔离：记原因继续下一个服务
                 db.rollback()
                 msg = str(e) if isinstance(e, ValueError) else f"{type(e).__name__}: {e}"
                 r = {"service": service, "ok": False, "error": msg,
-                     "changes": [], "change_texts": [], "impacts": []}
+                     "changes": [], "change_texts": [], "impacts": [], "manual_conflicts": []}
             results.append(r)
     return {"ok": all(r["ok"] for r in results), "results": results,
             "auto_committed_files": auto_committed,
@@ -158,7 +164,7 @@ def _head_contract_ops(repo: Path) -> list[dict]:
     with tempfile.TemporaryDirectory() as td:
         for rel in r.stdout.splitlines():
             parts = rel.split("/")
-            if len(parts) != 4 or parts[2] != "openapi" or not rel.endswith((".yaml", ".yml")):
+            if len(parts) != 4 or parts[2] not in ("openapi", "manual") or not rel.endswith((".yaml", ".yml")):
                 continue
             content = subprocess.run(["git", "-C", str(repo), "show", f"HEAD:{rel}"],
                                      capture_output=True, text=True).stdout
@@ -248,6 +254,176 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
                   detail={"dirty_files": dirty, "impacts": [i.id for i in extra]})
         db.commit()
     return {"ok": True, "results": results, "auto_committed_files": auto_committed}
+
+
+# ---------- 手动接口（不在 Apifox 里的自定义接口） ----------
+class ManualField(BaseModel):
+    name: str = ""
+    location: str = "body"  # query | header | body（响应字段不用）
+    type: str = "string"
+    required: bool = False
+    description: str = ""
+
+
+class ManualContractIn(BaseModel):
+    service: str = ""
+    module: str = ""
+    method: str = "POST"
+    path: str = ""
+    summary: str = ""
+    params: list[ManualField] = []
+    response_fields: list[ManualField] = []
+    openapi_text: str = ""  # 粘贴 OpenAPI YAML/JSON 片段时优先解析它
+    original_api_key: str = ""  # 编辑时传原 api_key
+
+
+class ConflictResolveIn(BaseModel):
+    api_key: str
+    resolution: str  # keep_manual | use_apifox
+
+
+def _manual_doc(body: ManualContractIn) -> tuple[str, str, str, dict]:
+    """返回 (service, method, path, doc)。表单或粘贴片段二选一。"""
+    service = body.service.strip()
+    if not service or "/" in service or service.startswith("."):
+        raise HTTPException(422, "服务名不能为空，也不能带 /")
+    if body.openapi_text.strip():
+        try:
+            doc = yaml.safe_load(body.openapi_text)
+        except yaml.YAMLError as e:
+            raise HTTPException(422, f"OpenAPI 片段解析失败，检查 YAML/JSON 格式：{e}")
+        if not isinstance(doc, dict) or not isinstance(doc.get("paths"), dict) or not doc["paths"]:
+            raise HTTPException(422, "片段里没有 paths，这不像 OpenAPI 接口定义")
+        ops = [(p, m) for p, item in doc["paths"].items() if isinstance(item, dict)
+               for m in item if m.lower() in contract.METHODS]
+        if len(ops) != 1:
+            raise HTTPException(422, f"片段里有 {len(ops)} 个接口，一次只导入一个，拆开再粘")
+        path, method = ops[0][0], ops[0][1].upper()
+        doc.setdefault("openapi", "3.0.3")
+        doc.setdefault("info", {"title": body.summary or "手动接口", "version": "manual"})
+        doc["x-source"] = "manual"
+        if body.module.strip():
+            doc["x-module"] = body.module.strip().strip("/")
+        return service, method, path, doc
+    method = body.method.strip().upper()
+    if method not in {m.upper() for m in contract.METHODS}:
+        raise HTTPException(422, f"方法 {body.method} 不支持")
+    path = body.path.strip()
+    if not path.startswith("/"):
+        raise HTTPException(422, "路径要以 / 开头，如 /api/v1/app/orders")
+    try:
+        doc = contract.build_manual_doc(
+            service, method, path, body.summary.strip(), body.module.strip().strip("/"),
+            [f.model_dump() for f in body.params],
+            [f.model_dump() for f in body.response_fields])
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return service, method, path, doc
+
+
+async def _save_manual(db, project, body: ManualContractIn, editing: bool):
+    repo = Path(project.asset_repo_path)
+    service, method, path, doc = _manual_doc(body)
+    api_key = f"{service} {method} {path}"
+    async with git_repo.repo_lock(str(repo)):
+        existing = contract.scan_contracts(repo)
+        same = next((o for o in existing if o["api_key"] == api_key), None)
+        if editing:
+            old_file = contract.find_manual_file(repo, body.original_api_key)
+            if not old_file:
+                raise HTTPException(404, "要编辑的手动接口不存在")
+            if same and same.get("source") == "manual" and api_key != body.original_api_key:
+                raise HTTPException(409, f"已存在手动接口 {api_key}，直接编辑它即可")
+        else:
+            if same and same.get("source") == "manual":
+                raise HTTPException(409, f"已存在手动接口 {api_key}，直接编辑它即可")
+            old_file = None
+        dest_dir = repo / "contracts" / service / "manual"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / contract.manual_filename(method, path)
+        if dest.exists() and (not old_file or dest.resolve() != old_file.resolve()):
+            # 同名文件但不同接口（路径 slug 撞车）加序号，不覆盖
+            n = 2
+            while (dest_dir / f"{dest.stem}-{n}.yaml").exists():
+                n += 1
+            dest = dest_dir / f"{dest.stem}-{n}.yaml"
+        dest.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False),
+                        encoding="utf-8")
+        paths = [str(dest.relative_to(repo))]
+        if old_file and old_file.resolve() != dest.resolve():
+            old_file.unlink()
+            paths.append(str(old_file.relative_to(repo)))
+        commit = git_repo.commit_paths(
+            repo, f"{'edit' if editing else 'add'}: 手动接口 {api_key}", paths)
+        audit.add(db, project.id, "manual_contract_edit" if editing else "manual_contract_add",
+                  "contract", api_key, commit_hash=commit,
+                  detail={"file": paths[0]})
+        db.commit()
+    saved = next((o for o in contract.scan_contracts(repo) if o["api_key"] == api_key), None)
+    return {"ok": True, "api_key": api_key, "commit_hash": commit,
+            "file": paths[0], "contract": saved,
+            "conflict_with_apifox": bool(saved and saved.get("source_conflict")),
+            "warning": (f"{api_key} 与 Apifox 接口同名，当前保留手动版；"
+                        "可在接口详情里改用 Apifox 版") if saved and saved.get("source_conflict") else ""}
+
+
+@router.post("/projects/{pid}/contracts/manual")
+async def create_manual_contract(pid: int, body: ManualContractIn,
+                                 db: Session = Depends(get_db)):
+    return await _save_manual(db, _project(db, pid), body, editing=False)
+
+
+@router.put("/projects/{pid}/contracts/manual")
+async def update_manual_contract(pid: int, body: ManualContractIn,
+                                 db: Session = Depends(get_db)):
+    if not body.original_api_key:
+        raise HTTPException(422, "编辑手动接口要带 original_api_key")
+    return await _save_manual(db, _project(db, pid), body, editing=True)
+
+
+@router.delete("/projects/{pid}/contracts/manual")
+async def delete_manual_contract(pid: int, api_key: str, db: Session = Depends(get_db)):
+    project = _project(db, pid)
+    repo = Path(project.asset_repo_path)
+    async with git_repo.repo_lock(str(repo)):
+        f = contract.find_manual_file(repo, api_key)
+        if not f:
+            raise HTTPException(404, "手动接口不存在")
+        rel = str(f.relative_to(repo))
+        f.unlink()
+        commit = git_repo.commit_paths(repo, f"delete: 手动接口 {api_key}", [rel])
+        audit.add(db, pid, "manual_contract_delete", "contract", api_key,
+                  commit_hash=commit, detail={"file": rel})
+        db.commit()
+    return {"ok": True, "api_key": api_key, "commit_hash": commit}
+
+
+@router.post("/projects/{pid}/contracts/manual/resolve-conflict")
+async def resolve_manual_conflict(pid: int, body: ConflictResolveIn,
+                                  db: Session = Depends(get_db)):
+    """手动与 Apifox 同键冲突处理：默认保留手动；选 Apifox 则删手动文件并传导变更。"""
+    project = _project(db, pid)
+    repo = Path(project.asset_repo_path)
+    if body.resolution == "keep_manual":
+        return {"ok": True, "api_key": body.api_key, "resolution": "keep_manual",
+                "message": "已保留手动接口，Apifox 同名接口不生效"}
+    if body.resolution != "use_apifox":
+        raise HTTPException(422, "resolution 只能是 keep_manual 或 use_apifox")
+    service = body.api_key.split(" ")[0]
+    async with git_repo.repo_lock(str(repo)):
+        f = contract.find_manual_file(repo, body.api_key)
+        if not f:
+            raise HTTPException(404, "手动接口不存在")
+        old_ops = [o for o in contract.scan_contracts(repo) if o["service"] == service]
+        rel = str(f.relative_to(repo))
+        f.unlink()
+        new_ops = [o for o in contract.scan_contracts(repo) if o["service"] == service]
+        r = await _finish_sync(db, project, repo, service, old_ops, new_ops,
+                               f"sync: 手动接口冲突改用 Apifox 版 {body.api_key}")
+        audit.add(db, pid, "manual_contract_conflict_use_apifox", "contract",
+                  body.api_key, detail={"file": rel})
+        db.commit()
+    return {"ok": True, "api_key": body.api_key, "resolution": "use_apifox", **r}
 
 
 @router.get("/projects/{pid}/contract-syncs")

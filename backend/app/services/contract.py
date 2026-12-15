@@ -129,11 +129,13 @@ def parse_openapi_file(path: Path, service: str) -> list[dict]:
                     break
                 if resp_schema:
                     break
+            source = "manual" if path.parent.name == "manual" or doc.get("x-source") == "manual" else "apifox"
             ops.append({
                 "api_key": f"{service} {method.upper()} {url_path}",
                 "service": service, "method": method.upper(), "path": url_path,
                 "summary": op.get("summary", ""), "source_file": str(path),
-                "module": _op_module(op, doc, url_path),
+                "source": source, "manual": source == "manual", "source_conflict": False,
+                "module": doc.get("x-module") or _op_module(op, doc, url_path),
                 "path_params": params["path_params"], "query": params["query"],
                 "headers": params["headers"], "body_fields": _fields(body_schema),
                 "response_fields": _fields(resp_schema),
@@ -181,6 +183,15 @@ def merge_ops(ops: list[dict]) -> list[dict]:
     out = []
     for key in order:
         docs = groups[key]
+        manual = [d for d in docs if d.get("source") == "manual"]
+        if manual and len(manual) < len(docs):
+            # 手动接口与 Apifox 同键：默认保留手动，Apifox 版只标记冲突待用户选择，
+            # 不合并字段，避免同步悄悄改变手动定义。
+            kept = merge_ops(manual)[0]
+            kept["source_conflict"] = True
+            kept["conflicting_sources"] = ["manual", "apifox"]
+            out.append(kept)
+            continue
         if len(docs) == 1:
             out.append(docs[0])
             continue
@@ -215,8 +226,9 @@ def scan_contracts(asset_repo: Path) -> list[dict]:
         return []
     files, index_files = [], []
     for svc_dir in sorted(p for p in base.iterdir() if p.is_dir()):
-        for f in sorted((svc_dir / "openapi").glob("*.yaml")) + sorted((svc_dir / "openapi").glob("*.yml")):
-            files.append((f, svc_dir.name))
+        for sub in ("openapi", "manual"):
+            for f in sorted((svc_dir / sub).glob("*.yaml")) + sorted((svc_dir / sub).glob("*.yml")):
+                files.append((f, svc_dir.name))
         idx = svc_dir / "api-index.json"
         if idx.exists():
             index_files.append(idx)
@@ -249,3 +261,85 @@ def scan_contracts(asset_repo: Path) -> list[dict]:
     ops = merge_ops(ops)
     _scan_cache[key] = (fingerprint, ops)
     return list(ops)
+
+
+# ---------- 手动接口（不在 Apifox 里的自定义接口） ----------
+FIELD_TYPES = {"string", "integer", "number", "boolean", "object", "array"}
+
+
+def _schema_for(rows: list[dict]) -> dict:
+    """字段行（支持 a.b 嵌套路径）→ JSON Schema。"""
+    root: dict = {"type": "object", "properties": {}}
+    for row in rows or []:
+        name = str(row.get("name") or row.get("path") or "").strip()
+        if not name:
+            continue
+        parts = [x for x in name.replace("[]", "").split(".") if x]
+        cur = root
+        for part in parts[:-1]:
+            cur = cur["properties"].setdefault(part, {"type": "object", "properties": {}})
+            cur.setdefault("properties", {})
+        typ = str(row.get("type") or "string").lower()
+        leaf = {"type": typ if typ in FIELD_TYPES else "string"}
+        if row.get("description"):
+            leaf["description"] = str(row["description"])
+        if typ == "array":
+            leaf["items"] = {"type": "string"}
+        cur["properties"][parts[-1]] = leaf
+        if row.get("required"):
+            cur.setdefault("required", [])
+            if parts[-1] not in cur["required"]:
+                cur["required"].append(parts[-1])
+    return root
+
+
+def build_manual_doc(service: str, method: str, path: str, summary: str, module: str,
+                     params: list[dict], response_fields: list[dict]) -> dict:
+    op: dict = {"summary": summary, "x-source": "manual", "responses": {}}
+    if module:
+        op["tags"] = [module]
+    parameters, body_rows = [], []
+    for row in params or []:
+        name = str(row.get("name") or row.get("path") or "").strip()
+        if not name:
+            continue
+        loc = str(row.get("location") or "body").lower()
+        if loc == "body":
+            body_rows.append(row)
+        elif loc in ("query", "header", "path"):
+            typ = str(row.get("type") or "string").lower()
+            parameters.append({
+                "name": name, "in": loc,
+                "required": True if loc == "path" else bool(row.get("required")),
+                "description": str(row.get("description") or ""),
+                "schema": {"type": typ if typ in FIELD_TYPES else "string"}})
+        else:
+            raise ValueError(f"参数 {name} 的位置 {loc} 不支持，只能是 query/header/body")
+    if parameters:
+        op["parameters"] = parameters
+    if body_rows:
+        op["requestBody"] = {"required": True, "content": {
+            "application/json": {"schema": _schema_for(body_rows)}}}
+    resp_schema = _schema_for(response_fields)
+    op["responses"]["200"] = {"description": "成功", "content": {
+        "application/json": {"schema": resp_schema}}}
+    return {"openapi": "3.0.3",
+            "info": {"title": summary or f"{service} 手动接口", "version": "manual"},
+            "x-source": "manual", "x-module": module or "",
+            "paths": {path: {method.lower(): op}}}
+
+
+def manual_filename(method: str, path: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", path).strip("-") or "root"
+    return f"{method.lower()}-{slug}.yaml"
+
+
+def find_manual_file(repo: Path, api_key: str) -> Path | None:
+    base = repo / "contracts"
+    if not base.exists():
+        return None
+    for f in sorted(base.glob("*/manual/*.yaml")) + sorted(base.glob("*/manual/*.yml")):
+        service = f.parent.parent.name
+        if any(o["api_key"] == api_key for o in parse_openapi_file(f, service)):
+            return f
+    return None

@@ -5,6 +5,7 @@
       <UButton color="primary" variant="solid" :loading="syncing" @click="openSyncSelect">同步 Apifox</UButton>
       <UButton color="neutral" variant="outline" :loading="detecting" @click="detect">本地变更检测</UButton>
       <UButton color="neutral" variant="outline" @click="openConfig">Apifox 服务配置</UButton>
+      <UButton color="neutral" variant="outline" icon="i-lucide-plus" @click="openManual()">手动添加接口</UButton>
       <span v-if="!serviceNames.length" class="muted">未配置 Apifox 服务</span>
       <span v-for="name in serviceNames" :key="name"
             class="inline-flex items-center gap-1 rounded-full bg-[#f5f5f7] py-1 pr-1 pl-3 text-[13px]">
@@ -90,7 +91,7 @@
       <span class="muted">{{ total }} / {{ allTotal }} 个接口{{ selectedLabel ? ` · ${selectedLabel}` : '' }}</span>
     </div>
     <UEmpty v-if="!allTotal" title="接口库还是空的"
-            description="先点上方「Apifox 服务配置」填分享链接，再点「同步 Apifox」拉取接口定义。" />
+            description="配置 Apifox 分享链接后同步拉取；不在 Apifox 里的自定义接口，点上方「手动添加接口」。" />
     <div v-else class="flex flex-col gap-6 lg:flex-row lg:items-start">
       <aside class="page-card w-full shrink-0 p-3 lg:sticky lg:top-6 lg:w-64" aria-label="模块树">
         <button type="button" class="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-sm"
@@ -131,7 +132,26 @@
     <USlideover v-model:open="show" :title="detail?.api_key || ''" :ui="{ content: 'max-w-2xl' }">
       <template #body>
         <template v-if="detail">
-          <p v-if="detail.module" class="mb-2 text-[13px] text-[#6e6e73]">模块：{{ detail.service }} / {{ detail.module }}</p>
+          <div class="mb-4 flex flex-wrap items-center gap-2">
+            <UBadge v-if="detail.manual" color="neutral">手动</UBadge>
+            <UBadge v-if="detail.source_conflict" color="warning">与 Apifox 同名冲突</UBadge>
+            <span v-if="detail.module" class="text-[13px] text-[#6e6e73]">模块：{{ detail.service }} / {{ detail.module }}</span>
+            <span class="flex-1" />
+            <template v-if="detail.manual">
+              <UButton color="neutral" variant="outline" size="sm" @click="openManual(detail)">编辑</UButton>
+              <UButton color="error" variant="outline" size="sm" @click="askDeleteManual">删除</UButton>
+            </template>
+          </div>
+          <UAlert v-if="detail.source_conflict" color="warning" variant="subtle" class="mb-4"
+                  title="这个接口手动版与 Apifox 版同名，当前保留手动版"
+                  description="改用 Apifox 版会删除手动文件，并把字段变更传导到受影响用例。">
+            <template #actions>
+              <UButton color="neutral" variant="outline" size="sm"
+                       @click="resolveConflict(detail.api_key, 'keep_manual')">保留手动</UButton>
+              <UButton color="warning" variant="solid" size="sm"
+                       @click="resolveConflict(detail.api_key, 'use_apifox')">用 Apifox 覆盖</UButton>
+            </template>
+          </UAlert>
           <template v-for="sec in sections" :key="sec.key">
             <h4>{{ sec.label }}</h4>
             <UTable empty="暂无数据" :columns="fieldColumns" :data="detail[sec.key]" />
@@ -139,6 +159,132 @@
         </template>
       </template>
     </USlideover>
+
+
+    <UModal v-model:open="showManual" :title="manualForm.original_api_key ? '编辑手动接口' : '手动添加接口'"
+            description="不在 Apifox 里的自定义接口，保存到资产仓库 contracts/<服务>/manual/，同步不会覆盖。"
+            :ui="{ content: 'w-[860px]' }">
+      <template #body>
+        <div class="mb-5 inline-flex rounded-[10px] bg-[#f5f5f7] p-1" role="tablist" aria-label="添加方式">
+          <button type="button" role="tab" :aria-selected="manualMode === 'form'"
+                  class="rounded-[8px] px-3 py-1.5 text-[13px]"
+                  :class="manualMode === 'form' ? 'bg-white font-semibold shadow-sm' : 'text-[#6e6e73]'"
+                  @click="manualMode = 'form'">表单填写</button>
+          <button type="button" role="tab" :aria-selected="manualMode === 'paste'"
+                  class="rounded-[8px] px-3 py-1.5 text-[13px]"
+                  :class="manualMode === 'paste' ? 'bg-white font-semibold shadow-sm' : 'text-[#6e6e73]'"
+                  @click="manualMode = 'paste'">粘贴 OpenAPI</button>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <UFormField label="服务" hint="可选已有服务，也可新建">
+            <UInput v-model="manualForm.service" list="manual-services" placeholder="如 vonci" class="w-full" />
+            <datalist id="manual-services"><option v-for="n in manualServiceOptions" :key="n" :value="n" /></datalist>
+          </UFormField>
+          <UFormField label="模块路径" hint="如 交易/委托下单">
+            <UInput v-model="manualForm.module" placeholder="交易/委托下单" class="w-full" />
+          </UFormField>
+        </div>
+        <template v-if="manualMode === 'form'">
+          <div class="mt-4 grid gap-4 sm:grid-cols-[140px_1fr]">
+            <UFormField label="方法">
+              <USelect v-model="manualForm.method" :items="['GET','POST','PUT','PATCH','DELETE']" class="w-full" />
+            </UFormField>
+            <UFormField label="路径">
+              <UInput v-model="manualForm.path" placeholder="/api/v1/app/custom-orders" class="w-full font-mono" />
+            </UFormField>
+          </div>
+          <UFormField label="说明" class="mt-4">
+            <UInput v-model="manualForm.summary" placeholder="如 自定义委托下单" class="w-full" />
+          </UFormField>
+          <div class="mt-6">
+            <div class="mb-2 flex items-center gap-2"><strong class="text-sm">请求参数</strong>
+              <span class="flex-1" />
+              <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-plus"
+                       @click="manualForm.params.push(emptyParam())">加参数</UButton></div>
+            <div v-for="(row, i) in manualForm.params" :key="i"
+                 class="mb-2 grid items-end gap-2 sm:grid-cols-[1fr_110px_110px_64px_1fr_36px]">
+              <UFormField :label="i === 0 ? '参数名' : undefined">
+                <UInput v-model="row.name" placeholder="symbol" class="w-full font-mono" /></UFormField>
+              <UFormField :label="i === 0 ? '位置' : undefined">
+                <USelect v-model="row.location" :items="locationOptions" class="w-full" /></UFormField>
+              <UFormField :label="i === 0 ? '类型' : undefined">
+                <USelect v-model="row.type" :items="typeOptions" class="w-full" /></UFormField>
+              <UCheckbox v-model="row.required" label="必填" class="pb-2" />
+              <UFormField :label="i === 0 ? '说明' : undefined">
+                <UInput v-model="row.description" placeholder="证券代码" class="w-full" /></UFormField>
+              <UButton color="error" variant="ghost" size="sm" icon="i-lucide-trash-2"
+                       :aria-label="`删除参数 ${i + 1}`" @click="manualForm.params.splice(i, 1)" />
+            </div>
+          </div>
+          <div class="mt-6">
+            <div class="mb-2 flex items-center gap-2"><strong class="text-sm">响应字段</strong>
+              <span class="flex-1" />
+              <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-plus"
+                       @click="manualForm.response_fields.push(emptyField())">加字段</UButton></div>
+            <div v-for="(row, i) in manualForm.response_fields" :key="i"
+                 class="mb-2 grid items-end gap-2 sm:grid-cols-[1fr_110px_1fr_36px]">
+              <UFormField :label="i === 0 ? '字段名' : undefined">
+                <UInput v-model="row.name" placeholder="data.order_id" class="w-full font-mono" /></UFormField>
+              <UFormField :label="i === 0 ? '类型' : undefined">
+                <USelect v-model="row.type" :items="typeOptions" class="w-full" /></UFormField>
+              <UFormField :label="i === 0 ? '说明' : undefined">
+                <UInput v-model="row.description" placeholder="委托编号" class="w-full" /></UFormField>
+              <UButton color="error" variant="ghost" size="sm" icon="i-lucide-trash-2"
+                       :aria-label="`删除响应字段 ${i + 1}`" @click="manualForm.response_fields.splice(i, 1)" />
+            </div>
+          </div>
+        </template>
+        <UFormField v-else label="OpenAPI YAML / JSON 片段" class="mt-4"
+                    hint="粘贴单个接口的 OpenAPI 定义，服务与模块用上方填写">
+          <UTextarea v-model="manualForm.openapi_text" :rows="14" class="w-full font-mono text-[13px]"
+                     placeholder="openapi: 3.0.3&#10;paths:&#10;  /api/v1/app/custom-orders:&#10;    post: ..." />
+        </UFormField>
+      </template>
+      <template #footer>
+        <div class="flex w-full items-center gap-2">
+          <span class="text-xs text-[#6e6e73]">保存后提交到资产仓库 Git，AI 选接口与门禁都会包含它</span>
+          <span class="flex-1" />
+          <UButton color="neutral" variant="outline" @click="showManual = false">取消</UButton>
+          <UButton color="primary" variant="solid" :loading="savingManual" @click="saveManual">保存接口</UButton>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="showDeleteManual" title="删除手动接口"
+            :description="`删除 ${detail?.api_key || ''}？删除会提交到资产仓库 Git。`"
+            :ui="{ content: 'w-[480px]' }">
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="outline" @click="showDeleteManual = false">取消</UButton>
+          <UButton color="error" variant="solid" :loading="deletingManual" @click="deleteManual">确认删除</UButton>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="showConflicts" title="手动接口与 Apifox 同名冲突"
+            description="默认保留手动接口，Apifox 同名接口不生效。需要改用 Apifox 版的逐条点覆盖。"
+            :ui="{ content: 'w-[640px]' }">
+      <template #body>
+        <div class="flex flex-col gap-2">
+          <div v-for="c in syncConflicts" :key="c.api_key"
+               class="flex flex-wrap items-center gap-3 rounded-2xl border border-[#e8e8ed] px-4 py-3">
+            <div class="min-w-0 flex-1">
+              <div class="truncate font-mono text-[13px]" :title="c.api_key">{{ c.api_key }}</div>
+              <div class="text-[13px] text-[#6e6e73]">{{ c.summary || '手动版当前生效' }}</div>
+            </div>
+            <UButton color="neutral" variant="outline" size="sm"
+                     @click="resolveConflict(c.api_key, 'keep_manual')">保留手动</UButton>
+            <UButton color="warning" variant="solid" size="sm"
+                     @click="resolveConflict(c.api_key, 'use_apifox')">用 Apifox 覆盖</UButton>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end">
+          <UButton color="primary" variant="solid" @click="showConflicts = false">全部保留手动</UButton>
+        </div>
+      </template>
+    </UModal>
 
     <UModal v-model:open="showSyncSelect" title="选择要同步的服务"
             description="只同步勾选的服务，没勾的保持不变。"
@@ -329,7 +475,11 @@ const columns = [
     meta: { class: { th: 'w-[160px]', td: 'w-[160px] max-w-[160px]' } },
     cell: ({ row }) => h('span', { class: 'block truncate text-[13px] text-[#6e6e73]', title: row.original.module }, row.original.module) },
   { accessorKey: 'summary', header: '说明',
-    cell: ({ row }) => h('span', { class: 'block truncate', title: row.original.summary }, row.original.summary) },
+    cell: ({ row }) => h('span', { class: 'flex items-center gap-2' }, [
+      h('span', { class: 'truncate', title: row.original.summary }, row.original.summary),
+      row.original.manual ? badge('neutral', '手动') : null,
+      row.original.source_conflict ? badge('warning', '冲突') : null,
+    ]) },
 ]
 const fieldColumns = [
   { accessorKey: 'path', header: '字段',
@@ -398,6 +548,12 @@ function showResult(r, label) {
     message.success(`${label}完成：${per}，${imps.length} 条受影响用例${auto}`)
   }
   for (const f of failed) message.error(`${f.service} 同步失败：${f.error}`)
+  const conflicts = done.flatMap(x => x.manual_conflicts || [])
+  if (conflicts.length) {
+    syncConflicts.value = conflicts
+    showConflicts.value = true
+    message.warning(`${conflicts.length} 个手动接口与 Apifox 同名，已默认保留手动版`)
+  }
   load()
 }
 const syncSelectionKey = () => `qa-apifox-sync-selection-${props.pid}`
@@ -497,6 +653,94 @@ async function saveConfig() {
     message.success(`Apifox 服务配置已保存：${Object.keys(services).length} 个服务${ignored ? `，忽略 ${ignored} 个空行` : ''}`)
   } catch (e) { err(e) }
   savingConfig.value = false
+}
+
+const showManual = ref(false), showDeleteManual = ref(false), showConflicts = ref(false)
+const manualMode = ref('form'), savingManual = ref(false), deletingManual = ref(false)
+const syncConflicts = ref([])
+const locationOptions = [{ label: 'body', value: 'body' }, { label: 'query', value: 'query' },
+  { label: 'header', value: 'header' }, { label: 'path', value: 'path' }]
+const typeOptions = ['string', 'integer', 'number', 'boolean', 'object', 'array']
+const emptyParam = () => ({ name: '', location: 'body', type: 'string', required: false, description: '' })
+const emptyField = () => ({ name: '', location: 'body', type: 'string', required: false, description: '' })
+const manualForm = ref({ service: '', module: '', method: 'POST', path: '', summary: '',
+  params: [emptyParam()], response_fields: [emptyField()], openapi_text: '', original_api_key: '' })
+const manualServiceOptions = computed(() =>
+  [...new Set([...serviceNames.value, ...modules.value.map(m => m.name)])])
+function openManual(row) {
+  manualMode.value = 'form'
+  if (row?.api_key) {
+    const params = [
+      ...(row.path_params || []).map(f => ({ name: f.path, location: 'path', type: f.type,
+        required: f.required, description: f.description || '' })),
+      ...(row.query || []).map(f => ({ name: f.path, location: 'query', type: f.type,
+        required: f.required, description: f.description || '' })),
+      ...(row.headers || []).map(f => ({ name: f.path, location: 'header', type: f.type,
+        required: f.required, description: f.description || '' })),
+      ...(row.body_fields || []).map(f => ({ name: f.path, location: 'body', type: f.type,
+        required: f.required, description: f.description || '' })),
+    ]
+    manualForm.value = { service: row.service, module: row.module || '', method: row.method,
+      path: row.path, summary: row.summary || '',
+      params: params.length ? params : [emptyParam()],
+      response_fields: (row.response_fields || []).length
+        ? row.response_fields.map(f => ({ name: f.path, location: 'body', type: f.type,
+            required: f.required, description: f.description || '' }))
+        : [emptyField()],
+      openapi_text: '', original_api_key: row.api_key }
+  } else {
+    manualForm.value = { service: selectedService.value || serviceNames.value[0] || '',
+      module: selectedModule.value || '', method: 'POST', path: '', summary: '',
+      params: [emptyParam()], response_fields: [emptyField()], openapi_text: '',
+      original_api_key: '' }
+  }
+  show.value = false
+  showManual.value = true
+}
+async function saveManual() {
+  const f = manualForm.value
+  if (!f.service.trim()) { message.error('先填服务名'); return }
+  if (manualMode.value === 'form' && !f.path.trim().startsWith('/')) {
+    message.error('路径要以 / 开头'); return
+  }
+  if (manualMode.value === 'paste' && !f.openapi_text.trim()) {
+    message.error('先粘贴 OpenAPI 片段'); return
+  }
+  savingManual.value = true
+  try {
+    const body = { ...f, openapi_text: manualMode.value === 'paste' ? f.openapi_text : '',
+      params: f.params.filter(r => r.name.trim()),
+      response_fields: f.response_fields.filter(r => r.name.trim()) }
+    const r = f.original_api_key
+      ? await api.updateManualContract(props.pid, body)
+      : await api.createManualContract(props.pid, body)
+    showManual.value = false
+    message.success(`手动接口已保存：${r.api_key}`)
+    if (r.warning) message.warning(r.warning)
+    await load()
+  } catch (e) { err(e) }
+  savingManual.value = false
+}
+function askDeleteManual() { showDeleteManual.value = true }
+async function deleteManual() {
+  deletingManual.value = true
+  try {
+    await api.deleteManualContract(props.pid, detail.value.api_key)
+    message.success(`已删除手动接口：${detail.value.api_key}`)
+    showDeleteManual.value = false; show.value = false
+    await load()
+  } catch (e) { err(e) }
+  deletingManual.value = false
+}
+async function resolveConflict(apiKey, resolution) {
+  try {
+    const r = await api.resolveManualConflict(props.pid, apiKey, resolution)
+    message.success(r.message || `已处理冲突：${apiKey}`)
+    syncConflicts.value = syncConflicts.value.filter(c => c.api_key !== apiKey)
+    if (!syncConflicts.value.length) showConflicts.value = false
+    show.value = false
+    await load()
+  } catch (e) { err(e) }
 }
 onMounted(load)
 </script>
