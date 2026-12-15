@@ -123,8 +123,24 @@ def compare(op: str, actual, expected) -> bool:
         a, e = da, de
     else:
         a, e = actual, expected
-    return {"eq": a == e, "ne": a != e, "gt": a > e, "ge": a >= e,
-            "lt": a < e, "le": a <= e}.get(op, False)
+    # 惰性分支：dict 字面量会急切求值全部比较，expected 为 None 时 gt 直接 TypeError
+    # （mall 自测 AC-0003 断言 value:null 触发，整条用例 error 无步骤记录）
+    try:
+        if op == "eq":
+            return a == e
+        if op == "ne":
+            return a != e
+        if op == "gt":
+            return a > e
+        if op == "ge":
+            return a >= e
+        if op == "lt":
+            return a < e
+        if op == "le":
+            return a <= e
+    except TypeError:
+        return False
+    return False
 
 
 # ---------- DB 只读查询（MySQL/SQLite，见 dbconn） ----------
@@ -431,6 +447,12 @@ class Runner:
         for k, v in (step.get("headers") or {}).items():
             headers[str(k)] = str(expand_env(resolve(ctx, v)))
         files, form = {}, None
+        if str(step.get("body_type") or "").lower() == "form":
+            if not isinstance(body, dict):
+                raise StepError("body_type=form 时 body 必须是字段对象")
+            form = {k: ("" if v is None else str(v)) for k, v in body.items()}
+            headers.setdefault("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
+            body = None
         if isinstance(body, dict):
             file_fields = {k: v for k, v in body.items() if _is_file_value(v)}
             if file_fields:
@@ -491,8 +513,21 @@ class Runner:
         return record
 
     # ---------- 登录前置（login: true）+ 批次缓存 ----------
-    def _apply_login_entry(self, entry: dict, step_name: str):
-        self.ctx.vars[step_name] = copy.deepcopy(entry["vars"])
+    def _apply_login_entry(self, entry: dict, step_name: str, step: dict | None = None):
+        vars_ = copy.deepcopy(entry["vars"])
+        if step:
+            # 不同用例提取变量名可不同（token_head vs tokenHead），按 extract 路径对齐改名
+            by_spec = {str(spec): vars_[var] for var, spec in
+                       (entry.get("extract_specs") or {}).items() if var in vars_}
+            renamed = {}
+            for var, spec in (step.get("extract") or {}).items():
+                if str(spec) in by_spec:
+                    renamed[var] = by_spec[str(spec)]
+                elif var in vars_:
+                    renamed[var] = vars_[var]
+            if renamed:
+                vars_ = renamed
+        self.ctx.vars[step_name] = vars_
         for name, value in (entry.get("cookies") or {}).items():
             self.client.cookies.set(name, value)
 
@@ -519,6 +554,7 @@ class Runner:
                     raise StepError(f"401 重登失败：登录前置「{entry['step'].get('name', '')}」"
                                     f"返回 {record['response'].get('status_code')}")
                 fresh["vars"] = extracted
+                fresh["extract_specs"] = dict(entry["step"].get("extract") or {})
                 self.login_cache.put(key, fresh)
                 self.login_cache.stats["relogins"] += 1
                 self.login_stats["relogin"] += 1
@@ -585,7 +621,7 @@ class Runner:
             if cached:
                 self.login_cache.stats["reused"] += 1
                 self.login_stats["reused"] += 1
-                self._apply_login_entry(cached, step.get("name", ""))
+                self._apply_login_entry(cached, step.get("name", ""), step)
                 return {"phase": phase, "name": step.get("name", ""), "api": step.get("api", ""),
                         "status": "passed", "duration_ms": 0, "attempts": 0,
                         "request": {}, "response": {}, "assertions": [],
@@ -613,6 +649,7 @@ class Runner:
             record["login_reused"] = False
             if record["status"] == "passed":
                 fresh["vars"] = extracted
+                fresh["extract_specs"] = dict(step.get("extract") or {})
                 self.login_cache.put(key, fresh)
                 self.login_cache.stats["logins"] += 1
                 self.login_stats["performed"] += 1

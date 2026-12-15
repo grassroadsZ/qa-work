@@ -10,7 +10,7 @@ import yaml
 from sqlalchemy.orm import Session
 
 from .. import models
-from . import ai, cases, gates, git_repo, impacts as impact_svc, knowledge
+from . import ai, cases, contract, gates, git_repo, impacts as impact_svc, knowledge
 
 
 _KIND_DIR = {"functional_case": ("FC", "functional-cases"),
@@ -91,7 +91,7 @@ _AC_TOP_KEYS = ("id", "title", "status", "version", "tags", "requires_trading_ho
                 "covers", "setup", "steps", "teardown")
 _POINT_RE = re.compile(r"FC-\d+-V\d+$")
 _AC_STEP_KEYS = ("name", "api", "include", "params", "body", "query", "path_params",
-                 "headers", "extract", "assert", "poll", "on_failure",
+                 "headers", "extract", "assert", "poll", "on_failure", "body_type", "login",
                  "teardown_policy", "timeout", "form", "files")
 
 
@@ -127,6 +127,7 @@ def _normalize_ac(repo, p: dict) -> dict:
         elif _POINT_RE.fullmatch(vid) and vp.get("expect"):
             vp_expect[vid] = vp["expect"]
     fcs = {f["id"]: f for f in cases.scan_functional_cases(repo)}
+    contract_ops = {o["api_key"]: o for o in contract.scan_contracts(repo)}
     repo_points = {vp["id"]: (fc, vp) for fc in fcs.values()
                    for vp in fc.get("verification_points") or []}
 
@@ -165,6 +166,10 @@ def _normalize_ac(repo, p: dict) -> dict:
                     if isinstance(request.get(container), dict):
                         step.setdefault(container, {}).update(request[container])
             step = {k: v for k, v in step.items() if k in _AC_STEP_KEYS}
+            # 表单接口自动补 body_type: form（writer 漏写/被剥字段时确定性纠偏）
+            op = contract_ops.get(str(step.get("api") or ""))
+            if op and "x-www-form-urlencoded" in (op.get("body_content_type") or ""):
+                step["body_type"] = "form"
             p[section][i] = step
             params = step.get("params")
             if isinstance(params, dict) and not step.get("include"):

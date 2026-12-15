@@ -268,6 +268,11 @@ def _gates_ac(repo, p, g):
             g.error("G1", f"{where} 缺少 api")
         elif not op:
             g.error("G2", f"{where} 接口 {api_key} 不存在")
+        # 表单接口必须标 body_type: form，否则执行器发 JSON 被服务端 400（mall 登录实测）
+        if op and "x-www-form-urlencoded" in (op.get("body_content_type") or "") \
+                and str(step.get("body_type") or "").lower() != "form":
+            g.error("G3", f"{where} 接口 {api_key} 是表单提交"
+                          "（application/x-www-form-urlencoded），步骤必须加 body_type: form")
         # G1/G3/G4/G8 参数
         for container, field, spec in iter_param_specs(step):
             loc = f"{where}.{container}.{field}"

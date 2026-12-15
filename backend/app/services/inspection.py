@@ -109,6 +109,8 @@ def _step_for(op: dict) -> dict:
             cur[parts[-1]] = v
     if body:
         step["body"] = body
+        if "x-www-form-urlencoded" in (op.get("body_content_type") or ""):
+            step["body_type"] = "form"
     return step
 
 

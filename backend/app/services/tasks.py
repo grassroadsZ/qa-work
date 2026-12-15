@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import threading
 import time
 from datetime import datetime, timezone
@@ -516,6 +517,53 @@ async def _generate_drafts(db, task, project, kind, payloads, heal=True):
     return created
 
 
+def _prev_draft_assets(db, task, step, prefix: str) -> list[str]:
+    """前置已完成步骤产出的草案资产 id（如 FC-0002/AC-0003），供链式步骤引用。"""
+    out = []
+    for s in _steps(db, task):
+        if s.id == step.id or s.status != "done" or not s.result_json:
+            continue
+        result = json.loads(s.result_json)
+        out += [a for a in result.get("draft_assets") or [] if a.startswith(prefix)]
+    return out
+
+
+def _resolve_id_placeholders(ids, fallback: list[str]) -> list[str]:
+    """模型计划里 {步骤s1产出的…id} / $ref:s1.xxx 占位符展开为前置步骤真实产出。"""
+    out = []
+    for i in ids or []:
+        if isinstance(i, str) and ("{" in i or i.startswith("$ref:")):
+            out += fallback
+        elif i:
+            out.append(i)
+    return list(dict.fromkeys(out))
+
+def _fix_covers(payload: dict, fc_payload: dict):
+    """covers 兜底：writer 把验证点写成名称/写错时，平台按配对功能用例确定性补齐。"""
+    fc_points = [vp["id"] for vp in fc_payload.get("verification_points") or []]
+    if not fc_points:
+        return
+    covered = [c.get("point") for c in payload.get("covers") or []
+               if isinstance(c, dict)]
+    if not set(covered) & set(fc_points):
+        payload["covers"] = [
+            {"point": vp["id"], "fc_version": fc_payload.get("version") or 1,
+             "point_hash": cases.point_hash(vp.get("expect", "")), "type": "full"}
+            for vp in fc_payload.get("verification_points") or []]
+    steps = [st for st in (payload.get("setup") or []) + (payload.get("steps") or [])
+             if isinstance(st, dict) and st.get("assert")]
+    verified = {v for st in steps for a in st["assert"] if isinstance(a, dict)
+                for v in (a.get("verifies") or []
+                          if isinstance(a.get("verifies"), list)
+                          else [a.get("verifies")])}
+    for i, point in enumerate(fc_points):
+        if point not in verified and steps:
+            first = steps[min(i, len(steps) - 1)]["assert"][0]
+            v = first.get("verifies")
+            v = v if isinstance(v, list) else ([v] if v else [])
+            first["verifies"] = [x for x in v if isinstance(x, str)
+                                 and x in fc_points] + [point]
+
 async def _execute_step(db, task, step, project) -> dict:
     repo = Path(project.asset_repo_path)
     args = json.loads(step.args_json or "{}")
@@ -578,7 +626,10 @@ async def _execute_step(db, task, step, project) -> dict:
         env = _resolve_env(db, project, args)
         if not env:
             raise ValueError("执行环境未选定或不存在")
-        return await _run_cases(db, task, step, project, env, args.get("ac_ids"),
+        return await _run_cases(
+            db, task, step, project, env,
+            _resolve_id_placeholders(args.get("ac_ids"),
+                                     _prev_draft_assets(db, task, step, "AC-")),
                                 args.get("fc_ids"), args.get("tags"),
                                 args.get("concurrency"))
     if tool == "rerun_failed":
@@ -649,28 +700,42 @@ async def _execute_step(db, task, step, project) -> dict:
                 "message": f"产出 {len(drafts)} 条功能用例草案，采纳后落盘"}
     if tool == "generate_api_cases":
         fc_ids = args.get("fc_ids") or ([args["fc_id"]] if args.get("fc_id") else [])
+        fc_ids = _resolve_id_placeholders(
+            fc_ids, _prev_draft_assets(db, task, step, "FC-"))
         if not fc_ids:
             raise ValueError("generate_api_cases 需要 fc_ids")
         fcs = {f["id"]: f for f in cases.scan_functional_cases(repo)}
-        draft_ids, failures = [], []
+        draft_ids, draft_assets, failures = [], [], []
         for fc_id in fc_ids:
             try:
                 fc = fcs.get(fc_id)
+                if not fc:
+                    # 前置步骤刚产出的功能用例草案未采纳不在资产库，用草案 payload
+                    draft = (db.query(models.Draft)
+                             .filter_by(project_id=project.id, kind="functional_case",
+                                        target_asset_id=fc_id, status="pending")
+                             .order_by(models.Draft.id.desc()).first())
+                    if draft:
+                        fc = json.loads(draft.payload_json)
                 if not fc:
                     raise ValueError(f"功能用例 {fc_id} 不存在")
                 plan, _ = await ai.make_plan(repo, "api_case",
                                              {"fc": fc, "fc_id": fc_id,
                                               "instruction": args.get("instruction") or task.task_text})
                 payloads, _ = await ai.generate_payloads(repo, plan)
+                for payload in payloads:
+                    _fix_covers(payload, fc)
                 drafts = await _generate_drafts(db, task, project, "api_case", payloads)
                 draft_ids += [d.id for d in drafts]
+                draft_assets += [d.target_asset_id for d in drafts]
             except Exception as e:  # 单条失败不阻断其余
                 db.rollback()
                 failures.append({"fc_id": fc_id, "error": f"{type(e).__name__}: {e}"[:300]})
         if failures and not draft_ids:
             raise ValueError("接口用例生成全部失败：" +
                              "；".join(f"{f['fc_id']}: {f['error']}" for f in failures))
-        return {"draft_ids": draft_ids, "failures": failures,
+        return {"draft_ids": draft_ids, "draft_assets": draft_assets,
+                "failures": failures,
                 "message": f"产出 {len(draft_ids)} 条接口用例草案"
                            + (f"，{len(failures)} 条失败" if failures else "") + "，采纳后落盘"}
     if tool == "generate_case_for_api":
@@ -693,11 +758,24 @@ async def _execute_step(db, task, step, project) -> dict:
             raise ValueError("generate_case_for_api 需要 api_keys 或前置巡检步骤")
         ops = {o["api_key"]: o for o in contract.scan_contracts(repo)}
         draft_ids, failures = [], []
-        for api_key in keys:
+        # 流程型指令（完整流程/一条串联多接口）只产一对 FC+AC 多步骤用例，
+        # 不逐接口拆成多对（真实 mall 自测发现：9 接口被拆 9 对、约 36 次模型调用）
+        instruction = args.get("instruction") or task.task_text
+        flow = len(keys) > 1 and bool(re.search(
+            r"完整流程|业务流程|端到端|串联|一条.*用例|1\s*条.*用例|多步骤", instruction))
+        groups = [keys] if flow else [[k] for k in keys]
+        step.progress_total = len(groups)
+        db.commit()
+        for group in groups:
+            db.refresh(task)
+            if task.cancel_requested:
+                raise ValueError("任务已取消")
+            api_key = "、".join(group)
             try:
-                op = ops.get(api_key)
-                if not op:
-                    raise ValueError(f"接口 {api_key} 不存在")
+                missing = [k for k in group if k not in ops]
+                if missing:
+                    raise ValueError(f"接口 {missing[0]} 不存在")
+                op = ops[group[0]]
                 # 先产功能用例草案（最小上下文），再产接口用例草案引用其验证点；
                 # 采纳顺序功能→接口（全部采纳按创建顺序），接口草案门禁在采纳时重跑
                 fc_plan = {"intent": "functional_case",
@@ -712,8 +790,9 @@ async def _execute_step(db, task, step, project) -> dict:
                                                    "functional_case", fc_payloads)
                 fc_payload = json.loads(fc_drafts[0].payload_json)
                 ac_plan = {"intent": "api_case", "summary": f"为 {api_key} 生成接口用例",
-                           "items": [f"调用 {api_key} 并断言响应"],
-                           "apis": [api_key], "fc": fc_payload, "fc_id": fc_payload["id"],
+                           "items": [f"按顺序调用 {api_key} 并逐步断言响应"] if flow
+                                    else [f"调用 {api_key} 并断言响应"],
+                           "apis": group, "fc": fc_payload, "fc_id": fc_payload["id"],
                            "instruction": args.get("instruction") or task.task_text}
                 ac_payloads, _ = await ai.generate_payloads(repo, ac_plan)
                 # covers 平台兜底：writer/自愈可能把 covers 写空或写错验证点，
@@ -749,6 +828,8 @@ async def _execute_step(db, task, step, project) -> dict:
                 ac_drafts = await _generate_drafts(db, task, project, "api_case",
                                                    ac_payloads)
                 draft_ids += [d.id for d in fc_drafts + ac_drafts]
+                step.progress_current = (step.progress_current or 0) + 1
+                db.commit()
             except Exception as e:
                 db.rollback()
                 failures.append({"api_key": api_key,

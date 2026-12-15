@@ -583,9 +583,11 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
                                      {"fc": fc, "fc_id": fc["id"], "instruction": text})
             return msgs
     req_file_match = re.search(r"requirements/[\w\-.]+\.md", text)
-    if req_file_match or len(text) > 200 \
+    # 明确的任务指令（写接口用例/巡检/执行/跑通）走任务 Agent，不因篇幅长或含业务词误判为需求粘贴
+    task_like = bool(re.search(r"接口用例|巡检|执行|跑通|补覆盖|重跑", text)) and "功能用例" not in text
+    if not task_like and (req_file_match or len(text) > 200 \
             or ("功能用例" in text and "生成" in text) \
-            or (len(text) > 60 and re.search(r"需求|业务规则|验收|委托|下单|资金", text)):
+            or (len(text) > 60 and re.search(r"需求|业务规则|验收|委托|下单|资金", text))):
         if req_file_match and (repo / req_file_match.group()).exists():
             req_file = req_file_match.group()
             req_text = (repo / req_file).read_text(encoding="utf-8")

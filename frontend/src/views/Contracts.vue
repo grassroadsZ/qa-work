@@ -674,7 +674,8 @@ const showManual = ref(false), showDeleteManual = ref(false), showConflicts = re
 const manualMode = ref('form'), savingManual = ref(false), deletingManual = ref(false)
 const syncConflicts = ref([])
 const locationOptions = [{ label: 'body', value: 'body' }, { label: 'query', value: 'query' },
-  { label: 'header', value: 'header' }, { label: 'path', value: 'path' }]
+  { label: 'header', value: 'header' }, { label: 'path', value: 'path' },
+  { label: 'form（表单）', value: 'form' }]
 const typeOptions = ['string', 'integer', 'number', 'boolean', 'object', 'array']
 const emptyParam = () => ({ name: '', location: 'body', type: 'string', required: false, description: '' })
 const emptyField = () => ({ name: '', location: 'body', type: 'string', required: false, description: '' })
@@ -692,7 +693,7 @@ function openManual(row) {
         required: f.required, description: f.description || '' })),
       ...(row.headers || []).map(f => ({ name: f.path, location: 'header', type: f.type,
         required: f.required, description: f.description || '' })),
-      ...(row.body_fields || []).map(f => ({ name: f.path, location: 'body', type: f.type,
+      ...(row.body_fields || []).map(f => ({ name: f.path, location: (row.body_content_type || '').includes('x-www-form-urlencoded') ? 'form' : 'body', type: f.type,
         required: f.required, description: f.description || '' })),
     ]
     manualForm.value = { service: row.service, module: row.module || '', method: row.method,

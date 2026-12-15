@@ -126,10 +126,11 @@ def parse_openapi_file(path: Path, service: str) -> list[dict]:
                         if v is not None:
                             param[k] = v
                     params[loc].append(param)
-            body_schema = {}
+            body_schema, body_content_type = {}, ""
             rb = op.get("requestBody") or {}
-            for media in (rb.get("content") or {}).values():
-                body_schema = media.get("schema") or {}
+            for ctype, media in (rb.get("content") or {}).items():
+                body_content_type = ctype
+                body_schema = (media or {}).get("schema") or {}
                 break
             resp_schema = {}
             for code in ("200", "201", "default"):
@@ -148,6 +149,7 @@ def parse_openapi_file(path: Path, service: str) -> list[dict]:
                 "module": doc.get("x-module") or _op_module(op, doc, url_path),
                 "path_params": params["path_params"], "query": params["query"],
                 "headers": params["headers"], "body_fields": _fields(body_schema),
+                "body_content_type": body_content_type,
                 "response_fields": _fields(resp_schema),
             })
     return ops
@@ -311,7 +313,7 @@ def build_manual_doc(service: str, method: str, path: str, summary: str, module:
     op: dict = {"summary": summary, "x-source": "manual", "responses": {}}
     if module:
         op["tags"] = [module]
-    parameters, body_rows = [], []
+    parameters, body_rows, form_rows = [], [], []
     for row in params or []:
         name = str(row.get("name") or row.get("path") or "").strip()
         if not name:
@@ -319,6 +321,8 @@ def build_manual_doc(service: str, method: str, path: str, summary: str, module:
         loc = str(row.get("location") or "body").lower()
         if loc == "body":
             body_rows.append(row)
+        elif loc == "form":
+            form_rows.append(row)
         elif loc in ("query", "header", "path"):
             typ = str(row.get("type") or "string").lower()
             parameters.append({
@@ -327,12 +331,13 @@ def build_manual_doc(service: str, method: str, path: str, summary: str, module:
                 "description": str(row.get("description") or ""),
                 "schema": {"type": typ if typ in FIELD_TYPES else "string"}})
         else:
-            raise ValueError(f"参数 {name} 的位置 {loc} 不支持，只能是 query/header/body")
+            raise ValueError(f"参数 {name} 的位置 {loc} 不支持，只能是 query/header/body/form")
     if parameters:
         op["parameters"] = parameters
-    if body_rows:
+    if body_rows or form_rows:
+        ctype = "application/x-www-form-urlencoded" if form_rows and not body_rows else "application/json"
         op["requestBody"] = {"required": True, "content": {
-            "application/json": {"schema": _schema_for(body_rows)}}}
+            ctype: {"schema": _schema_for(body_rows + form_rows)}}}
     resp_schema = _schema_for(response_fields)
     op["responses"]["200"] = {"description": "成功", "content": {
         "application/json": {"schema": resp_schema}}}
