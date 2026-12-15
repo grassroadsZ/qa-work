@@ -1,5 +1,5 @@
 <template>
-  <UAlert v-if="!pid" color="info" title="请先选择或新建项目" variant="subtle" />
+  <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
       <span>需求点追溯：<b class="ok-text">已覆盖 {{ summary.covered ?? 0 }}</b> /
@@ -17,7 +17,7 @@
       <UTable :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
-    <UAlert v-if="!rows.length" color="info" variant="subtle" class="mt-3"
+    <UAlert v-if="!rows.length" color="neutral" variant="subtle" class="mt-3"
             title="还没有需求点" description="在对话里粘贴需求，评审计划卡会拆出需求点；也可以在这里手动新增或 AI 补点。" />
 
     <USlideover v-model:open="show" :title="detail ? detail.id + ' ' + detail.title : ''"
@@ -192,5 +192,5 @@ async function generateDraft(row) {
 onMounted(load)
 </script>
 <style scoped>
-.trace-row { border: 1px solid #d8e2dd; border-radius: 10px; padding: 10px; margin: 8px 0; }
+.trace-row { border: 1px solid #e8e8ed; border-radius: 10px; padding: 10px; margin: 8px 0; }
 </style>

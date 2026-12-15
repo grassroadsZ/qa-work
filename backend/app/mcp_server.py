@@ -24,7 +24,7 @@ from .services import cases, contract, drafts as draft_svc, functions, gates, kn
 TOOLS = [
     {"name": "list_projects", "description": "项目列表（拿到 project_id 后调其他工具）",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "list_contracts", "description": "接口契约清单（api_key/名称/路径），可按关键词过滤",
+    {"name": "list_contracts", "description": "接口接口库清单（api_key/名称/路径），可按关键词过滤",
      "inputSchema": {"type": "object", "properties": {
          "project_id": {"type": "integer"}, "keyword": {"type": "string", "default": ""}},
          "required": ["project_id"]}},

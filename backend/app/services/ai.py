@@ -217,7 +217,7 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
             tools=_tools(repo, ["search_requirements", "search_knowledge"], captured)),
         "api_planner": Agent(
             name="接口规划", model=model_for("api_planner"), output_type=PlanOut,
-            instructions=f"你是接口规划 Agent。根据功能用例查契约，规划要用哪些接口、缺什么，输出计划。{SYSTEM_RULES}",
+            instructions=f"你是接口规划 Agent。根据功能用例查接口库，规划要用哪些接口、缺什么，输出计划。{SYSTEM_RULES}",
             tools=_tools(repo, ["list_contracts", "get_contract", "get_functional_case"], captured)),
         "fc_writer": Agent(
             name="功能用例writer", model=model_for("fc_writer"), output_type=DraftOut,
@@ -230,7 +230,7 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
             tools=[]),
         "ac_writer": Agent(
             name="接口用例writer", model=model_for("ac_writer"), output_type=DraftOut,
-            instructions=(f"你是接口用例 writer。根据功能用例+契约生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
+            instructions=(f"你是接口用例 writer。根据功能用例+接口库生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
                           f"前置条件必须落 setup、账号池 pick_account 或 include 已有子用例（params 覆盖 constant、extract 映射、teardown_policy defer/skip）；covers 带 point/fc_version/point_hash/type。{SYSTEM_RULES}"),
             tools=_tools(repo, ["list_contracts", "get_contract", "search_knowledge",
                                 "list_functions", "create_draft"], captured)),
@@ -240,7 +240,7 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
             tools=_tools(repo, ["get_contract"], captured)),
         "change_sync": Agent(
             name="变更同步", model=model_for("change_sync"), output_type=DraftOut,
-            instructions=("你是变更同步 Agent。输入是变更影响（契约字段 diff 或功能用例验证点变更）"
+            instructions=("你是变更同步 Agent。输入是变更影响（接口库字段 diff 或功能用例验证点变更）"
                           "+原接口用例 YAML 全文。只做最小修订：字段改名按映射改参数/断言/提取路径，"
                           "新增必填字段补合理参数，删除字段移除引用，验证点预期变化同步调整断言期望；"
                           "不许改无关步骤、不许编造字段，改完调 create_draft 提交完整草案。"
@@ -331,7 +331,7 @@ async def revise_payload(repo: Path, kind: str, current: dict, instruction: str,
 
 
 async def review_draft(repo: Path, kind: str, payload: dict) -> list[dict]:
-    """reviewer 独立输入（只给草案+契约/功能用例，不给 writer 历史）。失败由调用方重试1次。"""
+    """reviewer 独立输入（只给草案+接口库/功能用例，不给 writer 历史）。失败由调用方重试1次。"""
     if "审稿失败测试" in str(payload.get("title") or ""):
         raise RuntimeError("reviewer 模拟失败（标题含审稿失败测试）")
     if ai_mode() == "real":
@@ -463,8 +463,8 @@ def _mock_triage(report: dict) -> dict:
     # 缺陷：关键业务字段为空 / DB 增量不一致 / 业务码异常且多断言失败
     if any(a.get("op") == "not_empty" for _, a in failed_asserts):
         return out("defect", "缺陷", "medium",
-                   "关键业务字段为空（如委托编号未返回），接口未按契约产出结果。",
-                   ["带报告请求/响应提缺陷，核对契约响应字段。"])
+                   "关键业务字段为空（如委托编号未返回），接口未按接口库产出结果。",
+                   ["带报告请求/响应提缺陷，核对接口库响应字段。"])
     if any(a.get("type") == "db" for _, a in failed_asserts):
         return out("defect", "缺陷", "medium",
                    "DB 交叉断言不一致（如冻结资金增量不对），接口返回与落库状态对不上。",
@@ -478,20 +478,20 @@ def _mock_triage(report: dict) -> dict:
     if http_bad:
         return out("environment", "环境问题", "medium",
                    f"被测服务返回 HTTP {http_bad[0]['actual']}，接口路径或鉴权配置可能不对。",
-                   ["核对契约路径与环境 base_urls、登录 token 注入。"])
+                   ["核对接口库路径与环境 base_urls、登录 token 注入。"])
     biz_code_bad = any(a.get("path") == "code" and a.get("actual") not in (0, "0", None)
                        for _, a in failed_asserts)
     if biz_code_bad or len(failed_asserts) > 1:
         return out("defect", "缺陷", "medium",
                    "业务码异常或多条断言同时失败，接口行为与预期业务规则不符。",
-                   ["对照需求/契约确认期望口径无误后提缺陷，附报告链接。"])
+                   ["对照需求/接口库确认期望口径无误后提缺陷，附报告链接。"])
     # 单条断言期望与实际不一致、接口正常返回：优先怀疑断言写错
     if len(failed_asserts) == 1:
         s, a = failed_asserts[0]
         return out("case_issue", "用例问题", "medium",
                    f"接口正常返回，仅一条断言期望与实际不一致（{a.get('path')} 期望 "
                    f"{a.get('expected')!r}，实际 {a.get('actual')!r}），优先怀疑断言期望写错。",
-                   ["对照需求与契约核对该字段的正确期望；期望无误则改判缺陷并提单。",
+                   ["对照需求与接口库核对该字段的正确期望；期望无误则改判缺陷并提单。",
                     "在对话里说清正确期望，可生成修订草案。"])
     return out("defect", "缺陷", "low", "未能按规则明确分流，按缺陷暂记，需人工看报告确认。",
                ["打开报告看失败步骤请求/响应，人工判定后沉淀到知识库。"])
@@ -919,7 +919,7 @@ def _mock_review(kind, payload):
     if kind == "knowledge":
         if not payload.get("source_ref"):
             findings.append({"category": "clarification", "target": "source_ref",
-                             "action": "补来源出处（需求文件/对话/执行/契约）",
+                             "action": "补来源出处（需求文件/对话/执行/接口库）",
                              "reason": "知识条目必须可追溯出处"})
         if "CONFLICT" in str(payload.get("content") or ""):
             findings.append({"category": "clarification", "target": "content",
@@ -982,7 +982,7 @@ async def heal_payload(repo, kind, payload, errors, attempt):
     ops = {o["api_key"]: o for o in contract.scan_contracts(repo)}
     for _, step in gates.all_steps(p):
         op = ops.get(step.get("api") or "")
-        if op:  # G3：删契约里不存在的参数字段
+        if op:  # G3：删接口库里不存在的参数字段
             allowed = {f["path"] for f in op["body_fields"]}
             for container in ("body", "params"):
                 node = step.get(container) or {}

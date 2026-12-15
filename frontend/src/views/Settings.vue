@@ -1,7 +1,7 @@
 <template>
-  <div class="flex flex-col gap-5">
+  <div class="flex flex-col gap-6">
     <!-- 状态卡 -->
-    <div class="page-card flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
+    <div class="page-card flex flex-wrap items-center gap-x-6 gap-y-2 p-6">
       <span class="flex items-center gap-2 text-sm">
         <UIcon name="i-lucide-bot" class="size-4.5 text-[#0e6b5c]" />
         AI 模式
@@ -9,9 +9,9 @@
           {{ cfg.ai_mode === 'real' ? '真实模型' : 'mock 替身' }}
         </UBadge>
       </span>
-      <span class="text-sm text-[#52665f]">配置来源：<strong>{{ sourceLabel }}</strong></span>
-      <span v-if="cfg.model" class="text-sm text-[#52665f]">默认模型：<strong>{{ cfg.model }}</strong></span>
-      <span v-if="cfg.api_key_set" class="text-sm text-[#52665f]">API Key：{{ cfg.api_key_masked }}</span>
+      <span class="text-sm text-[#6e6e73]">配置来源：<strong>{{ sourceLabel }}</strong></span>
+      <span v-if="cfg.model" class="text-sm text-[#6e6e73]">默认模型：<strong>{{ cfg.model }}</strong></span>
+      <span v-if="cfg.api_key_set" class="text-sm text-[#6e6e73]">API Key：{{ cfg.api_key_masked }}</span>
       <span class="flex-1" />
       <UButton v-if="cfg.ui_configured" color="error" variant="soft" icon="i-lucide-trash-2"
                :loading="busy" @click="clearAll">删除界面配置（恢复 mock）</UButton>
@@ -20,11 +20,11 @@
             :title="cfg.warning" />
 
     <!-- 全局默认配置 -->
-    <div class="page-card p-5">
+    <div class="page-card p-6">
       <h3 class="mb-1 flex items-center gap-2 text-[15px] font-semibold">
         <UIcon name="i-lucide-plug-zap" class="size-4.5 text-[#0e6b5c]" /> Magpie 网关（全局默认）
       </h3>
-      <p class="mb-4 text-xs leading-relaxed text-[#7a8d86]">
+      <p class="mb-4 text-xs leading-relaxed text-[#6e6e73]">
         保存后热生效不重启。优先级：界面配置 &gt; 环境变量 MAGPIE_* &gt; config.yaml。
         网关地址写到 /v1，如 http://127.0.0.1:8080/v1。
       </p>
@@ -62,11 +62,11 @@
     </div>
 
     <!-- 每 Agent 模型 -->
-    <div class="page-card p-5">
+    <div class="page-card p-6">
       <h3 class="mb-1 flex items-center gap-2 text-[15px] font-semibold">
         <UIcon name="i-lucide-users" class="size-4.5 text-[#0e6b5c]" /> 各 Agent 模型
       </h3>
-      <p class="mb-4 text-xs leading-relaxed text-[#7a8d86]">
+      <p class="mb-4 text-xs leading-relaxed text-[#6e6e73]">
         每个 Agent 可单独覆盖模型（也可覆盖网关地址/Key 走不同网关），留空继承全局；
         reviewer 类默认继承审稿模型。改完点上方「保存并生效」。
         意图分流是后端状态机规则，不是 Agent，无需配置。
@@ -74,27 +74,27 @@
       <div class="overflow-x-auto">
         <table class="w-full min-w-[860px] text-sm">
           <thead>
-            <tr class="border-b border-[#e2eae6] text-left text-xs text-[#7a8d86]">
-              <th class="py-2 pr-3 font-medium">Agent</th>
-              <th class="py-2 pr-3 font-medium">当前生效模型</th>
-              <th class="py-2 pr-3 font-medium">覆盖模型</th>
-              <th class="py-2 pr-3 font-medium">覆盖网关（可选）</th>
-              <th class="py-2 pr-3 font-medium">覆盖 Key（可选）</th>
-              <th class="py-2 font-medium">操作</th>
+            <tr class="border-b border-[#ececf0] text-left text-xs text-[#6e6e73]">
+              <th class="py-2 pr-3 font-normal">Agent</th>
+              <th class="py-2 pr-3 font-normal">当前生效模型</th>
+              <th class="py-2 pr-3 font-normal">覆盖模型</th>
+              <th class="py-2 pr-3 font-normal">覆盖网关（可选）</th>
+              <th class="py-2 pr-3 font-normal">覆盖 Key（可选）</th>
+              <th class="py-2 font-normal">操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="a in agents" :key="a.key" class="border-b border-[#eef3f0] align-top">
+            <tr v-for="a in agents" :key="a.key" class="border-b border-[#f5f5f7] align-top">
               <td class="py-3 pr-3">
-                <div class="flex items-center gap-1.5 font-medium whitespace-nowrap">
+                <div class="flex items-center gap-1.5 font-normal whitespace-nowrap">
                   {{ a.name }}
                   <UBadge v-if="a.overridden" color="primary" variant="subtle" size="sm">已覆盖</UBadge>
                 </div>
-                <div class="mt-0.5 max-w-[260px] text-xs leading-relaxed text-[#7a8d86]">{{ a.duty }}</div>
+                <div class="mt-0.5 max-w-[260px] text-xs leading-relaxed text-[#6e6e73]">{{ a.duty }}</div>
               </td>
               <td class="py-3 pr-3 whitespace-nowrap">
                 {{ a.effective_model || '—' }}
-                <div class="text-xs text-[#7a8d86]">{{ a.overridden ? '覆盖值' : `继承${a.inherits}` }}</div>
+                <div class="text-xs text-[#6e6e73]">{{ a.overridden ? '覆盖值' : `继承${a.inherits}` }}</div>
               </td>
               <td class="py-3 pr-3">
                 <UInputMenu v-model="a.override_model" :items="modelOptions" create-item class="w-44"

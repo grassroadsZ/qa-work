@@ -3,7 +3,7 @@ from __future__ import annotations
 六来源知识草案入口、Excel 存量导入、草案列表。
 
 六来源：requirement_distill（需求采纳自动/手动蒸馏）、conflict_ruling（裁决）、
-chat_note（对话存入）、contract_extract（契约同步自动/手动）、
+chat_note（对话存入）、contract_extract（接口库同步自动/手动）、
 failure_lesson（失败分流确认）、manual（人工编辑）。全部走草案采纳落 Git。
 """
 import json
@@ -139,7 +139,7 @@ class ContractExtractIn(BaseModel):
 
 
 async def maybe_contract_extract(db, project, service: str = ""):
-    """契约码值提取草案（去重：同 source_ref 已有待采纳/已采纳则跳过）。"""
+    """接口库码值提取草案（去重：同 source_ref 已有待采纳/已采纳则跳过）。"""
     repo = Path(project.asset_repo_path)
     payload = knowledge.extract_contract_knowledge(contract.scan_contracts(repo), service)
     if not payload:
@@ -162,7 +162,7 @@ async def contract_extract(pid: int, body: ContractExtractIn | None = None,
     project = _project(db, pid)
     draft = await maybe_contract_extract(db, project, (body.service if body else ""))
     if not draft:
-        raise HTTPException(409, "契约无可提取码值，或已提取过（去重）")
+        raise HTTPException(409, "接口库无可提取码值，或已提取过（去重）")
     audit.add(db, pid, "knowledge_contract_extract", "knowledge", draft.target_asset_id,
               detail={"draft_id": draft.id})
     db.commit()

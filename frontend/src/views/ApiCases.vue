@@ -1,5 +1,5 @@
 <template>
-  <UAlert v-if="!pid" color="info" title="请先选择或新建项目" variant="subtle" />
+  <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
       <span>执行环境</span>
@@ -14,7 +14,7 @@
         批量执行{{ selected.length ? `（已勾选 ${selected.length} 条）` : batchTags ? '（按标签）' : '（全部）' }}
       </UButton>
     </div>
-    <UCard v-if="batch" style="margin-bottom:14px;border-radius:14px">
+    <UCard v-if="batch" style="margin-bottom:14px;border-radius:16px">
       <template #header>
         <strong>批次 #{{ batch.id }}</strong>
         <UBadge size="sm" style="margin-left:8px" :color="batch.status === 'completed' ? (batch.failed_count ? 'error' : 'success') : 'warning'">
@@ -74,7 +74,7 @@ const columns = [
   { accessorKey: 'id', header: '编号' },
   { accessorKey: 'title', header: '标题' },
   { accessorKey: 'version', header: '版本' },
-  { accessorKey: 'status', header: '状态' },
+  { accessorKey: 'status', header: '状态', cell: ({ row }) => ({ active: '生效中', deprecated: '已废弃', draft: '草稿' }[row.original.status] || row.original.status) },
   { id: 'sync', header: '同步状态', cell: ({ row }) => { const r = row.original; return space([
       badge(r.coverage_status === 'stale' ? 'error' : r.coverage_status === 'uncovered' ? 'neutral' : 'success',
         r.coverage_status === 'stale' ? '已过期' : r.coverage_status === 'uncovered' ? '未覆盖' : '已同步'),

@@ -21,25 +21,19 @@
 
       <!-- 右侧内容区 -->
       <div class="flex min-w-0 flex-1 flex-col">
-        <header class="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-[#d8e2dd] bg-white/85 px-4 backdrop-blur-md sm:px-6">
-          <UButton color="neutral" variant="ghost" icon="i-lucide-menu" class="lg:hidden"
+        <header class="sticky top-0 z-40 flex items-end gap-4 border-b border-[#e8e8ed] bg-[#f5f5f7]/90 px-4 pb-4 pt-6 backdrop-blur-md sm:px-8">
+          <UButton color="neutral" variant="ghost" icon="i-lucide-menu" class="mb-1 lg:hidden"
                    aria-label="打开菜单" @click="drawerOpen = true" />
-          <span class="flex items-center gap-2 lg:hidden">
-            <span class="grid size-7 place-items-center rounded-lg bg-gradient-to-br from-[#12836f] to-[#0a5749]">
-              <UIcon name="i-lucide-shield-check" class="size-4 text-[#5fd3b3]" />
-            </span>
-            <strong class="text-[15px]">qa-work</strong>
-          </span>
-          <h1 class="hidden text-[15px] font-semibold text-[#1c2b27] lg:block">{{ pageTitle }}</h1>
-          <span v-if="currentProject" class="hidden text-xs text-[#7a8d86] md:block">{{ currentProject.name }}</span>
+          <div class="min-w-0">
+            <h1 class="truncate text-[28px] font-semibold leading-tight tracking-[-0.03em] text-[#111111]">{{ pageTitle }}</h1>
+            <p v-if="currentProject" class="mt-0.5 truncate text-[13px] text-[#6e6e73]">{{ currentProject.name }}</p>
+          </div>
           <span class="flex-1" />
-          <UBadge v-if="aiMode === 'mock'" color="warning" variant="subtle" class="shrink-0 whitespace-nowrap"
-                  title="未配置 Magpie 网关，本地规则生成器替身">
-            mock 模型
-          </UBadge>
+          <span v-if="aiMode === 'mock'" class="mb-1 shrink-0 whitespace-nowrap text-xs text-[#b25e09]"
+                title="未配置 Magpie 网关，本地规则生成器替身">本地规则模型</span>
         </header>
 
-        <main class="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6">
+        <main class="mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 sm:px-8">
           <RouterView v-slot="{ Component }">
             <Transition name="page" mode="out-in">
               <component :is="Component" :key="`${pid}-${$route.path}`" :pid="pid" />
@@ -47,7 +41,7 @@
           </RouterView>
         </main>
 
-        <footer class="border-t border-[#d8e2dd] px-6 py-3 text-center text-xs text-[#7a8d86]">
+        <footer class="px-8 py-6 text-center text-xs text-[#86868b]">
           需求 → 需求评审 → 需求点 → 功能用例 → 接口用例 · Git 为唯一事实源
         </footer>
       </div>
@@ -58,7 +52,7 @@
         <div class="flex flex-col gap-4">
           <UFormField label="项目名"><UInput v-model="form.name" class="w-full" /></UFormField>
           <UFormField label="资产仓库路径（可选）"
-                      help="存需求/功能用例/接口用例/契约/知识库的 Git 仓库。留空自动创建到平台 data/assets/项目名/；填相对路径按你的主目录解析。">
+                      help="存需求/功能用例/接口用例/接口库/知识库的 Git 仓库。留空自动创建到平台 data/assets/项目名/；填相对路径按你的主目录解析。">
             <UInput v-model="form.asset_repo_path" placeholder="留空自动创建，或填 ~/qa-assets/项目名" class="w-full" />
           </UFormField>
         </div>
@@ -119,7 +113,7 @@ const NAV = [
   { label: '需求点', icon: 'i-lucide-git-branch', to: '/requirement-points' },
   { label: '功能用例', icon: 'i-lucide-list-checks', to: '/functional-cases' },
   { label: '接口用例', icon: 'i-lucide-code-xml', to: '/api-cases' },
-  { label: '契约', icon: 'i-lucide-file-text', to: '/contracts' },
+  { label: '接口库', icon: 'i-lucide-database', to: '/contracts' },
   { label: '环境', icon: 'i-lucide-server', to: '/environments' },
   { label: '知识库', icon: 'i-lucide-library', to: '/knowledge' },
   { label: '设置', icon: 'i-lucide-settings', to: '/settings' },

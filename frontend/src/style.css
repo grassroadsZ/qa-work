@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+/* 设计规范：90% 白/#F5F5F7 底板，8% 深墨排版，2% 单一强调色 #0e6b5c。
+   8px 间距网格；同心圆角 外16 = 内10 + 内边距6 起；动效 240ms 阻尼曲线。 */
 @theme static {
   --color-brand-50: #eef7f4;
   --color-brand-100: #d7ece4;
@@ -13,35 +15,101 @@
   --color-brand-800: #0d453c;
   --color-brand-900: #0a3831;
   --color-brand-950: #06231f;
-  --font-sans: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Consolas, monospace;
 }
 
 :root {
   --ui-radius: 0.625rem;
   --ui-primary: #0e6b5c;
-  --ui-bg: #eef2f0;
-  --ui-bg-muted: #f2f6f4;
+  --ui-bg: #f5f5f7;
+  --ui-bg-muted: #f5f5f7;
   --ui-bg-elevated: #ffffff;
-  --ui-border: #d8e2dd;
-  --ui-border-muted: #e2eae6;
-  --ui-text: #1c2b27;
-  --ui-text-muted: #42554e;
-  --ui-text-dimmed: #7a8d86;
+  --ui-border: #e8e8ed;
+  --ui-border-muted: #ececf0;
+  --ui-text: #111111;
+  --ui-text-muted: #6e6e73;
+  --ui-text-dimmed: #86868b;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html, body, #app { height: 100%; }
-body { background: var(--ui-bg); color: var(--ui-text); font-family: var(--font-sans); }
+body {
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
 a { text-decoration: none; }
+h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+h4 { font-size: 14px; font-weight: 600; margin: 16px 0 8px; }
+strong, b { font-weight: 600; }
+
 .mono { font-family: var(--font-mono); font-size: 12.5px; white-space: pre-wrap; word-break: break-all; }
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
 .toolbar .spacer { flex: 1; }
-.muted { color: #7a8d86; }
-.warn-text { color: #c47b12; }
+.muted { color: #6e6e73; }
+.warn-text { color: #b25e09; }
 .err-text { color: #c0392b; }
-.ok-text { color: #1d8a4e; }
-.page-card { background: #fff; border: 1px solid #d8e2dd; border-radius: 16px; overflow: hidden;
-  box-shadow: 0 1px 3px rgba(10, 42, 37, 0.06); }
-.page-enter-active, .page-leave-active { transition: opacity .18s ease, transform .18s ease; }
-.page-enter-from { opacity: 0; transform: translateY(6px); }
+.ok-text { color: #0e6b5c; }
+
+/* 卡片：白底、1px 细边框、无投影；外圆角 16，内嵌元素 10 */
+.page-card {
+  background: #fff;
+  border: 1px solid #e8e8ed;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+/* 动效：240ms 阻尼弹簧，禁用 linear */
+button, a, input, select, textarea, [role="button"] {
+  transition: background-color 240ms var(--ease-spring), color 240ms var(--ease-spring),
+    border-color 240ms var(--ease-spring), opacity 240ms var(--ease-spring),
+    transform 240ms var(--ease-spring), box-shadow 240ms var(--ease-spring);
+}
+button:active, [role="button"]:active { transform: scale(0.97); }
+
+.page-enter-active { transition: opacity 240ms var(--ease-spring), transform 240ms var(--ease-spring); }
+.page-leave-active { transition: opacity 150ms var(--ease-spring), transform 150ms var(--ease-spring); }
+.page-enter-from { opacity: 0; transform: translateY(8px); }
 .page-leave-to { opacity: 0; transform: translateY(-4px); }
+
+/* 卡片与列表入场交错 40ms */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+main .page-card, main [data-slot="root"] {
+  animation: rise-in 240ms var(--ease-spring) both;
+}
+main tbody tr { animation: rise-in 240ms var(--ease-spring) both; }
+main tbody tr:nth-child(2) { animation-delay: 40ms; }
+main tbody tr:nth-child(3) { animation-delay: 80ms; }
+main tbody tr:nth-child(4) { animation-delay: 120ms; }
+main tbody tr:nth-child(5) { animation-delay: 160ms; }
+main tbody tr:nth-child(6) { animation-delay: 200ms; }
+main tbody tr:nth-child(n+7) { animation-delay: 240ms; }
+
+/* 弹层：进入 220ms / 退出 150ms */
+[role="dialog"][data-state="open"] { animation: dialog-in 220ms var(--ease-spring); }
+[role="dialog"][data-state="closed"] { animation: dialog-out 150ms var(--ease-spring); }
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes dialog-out {
+  from { opacity: 1; }
+  to { opacity: 0; transform: translateY(4px) scale(0.99); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* 同心圆角定版：卡片 16 / 按钮输入 10 / 标签胶囊（覆盖组件库默认放大圆角） */
+button { border-radius: 10px !important; }
+input, select, textarea, [role="combobox"] { border-radius: 10px !important; }
+main [data-slot="root"], aside .rounded-2xl { border-radius: 16px !important; }
+[role="alert"] { border-radius: 16px !important; background: #fffdf5 !important; box-shadow: none !important; }

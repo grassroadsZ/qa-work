@@ -1,5 +1,5 @@
 from __future__ import annotations
-"""OpenAPI 3.x 契约解析：展开同文件 $ref / allOf / oneOf，提取字段路径树。"""
+"""OpenAPI 3.x 接口库解析：展开同文件 $ref / allOf / oneOf，提取字段路径树。"""
 from pathlib import Path
 
 import yaml

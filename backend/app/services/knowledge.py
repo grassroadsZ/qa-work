@@ -18,7 +18,7 @@ import yaml
 SOURCE_TYPES = ("requirement_distill", "conflict_ruling", "chat_note",
                 "contract_extract", "failure_lesson", "manual")
 SOURCE_LABELS = {"requirement_distill": "需求蒸馏", "conflict_ruling": "冲突裁决",
-                 "chat_note": "对话沉淀", "contract_extract": "契约提取",
+                 "chat_note": "对话沉淀", "contract_extract": "接口库提取",
                  "failure_lesson": "失败教训", "manual": "人工编写"}
 STATUSES = ("active", "conflict", "deprecated")
 
@@ -324,7 +324,7 @@ def distill_requirement(req_text: str, req_file: str) -> dict | None:
 
 
 def extract_contract_knowledge(ops: list[dict], service: str = "") -> dict | None:
-    """契约提取：字段说明里的码值字典/业务规则（如 entrust_bs：1买 2卖）。"""
+    """接口库提取：字段说明里的码值字典/业务规则（如 entrust_bs：1买 2卖）。"""
     lines, seen = [], set()
     code_pat = re.compile(r"(\d+\s*[:=]?\s*[\u4e00-\u9fa5]{1,6})")
     for op in ops:
@@ -347,9 +347,9 @@ def extract_contract_knowledge(ops: list[dict], service: str = "") -> dict | Non
         return None
     digest = hashlib.sha256("\n".join(sorted(lines)).encode()).hexdigest()[:8]
     svc = service or "全部服务"
-    content = (f"## 码值与字段规则（提取自契约 {svc}）\n\n" + "\n".join(lines) +
-               f"\n\n出处：contracts/ 契约字段说明，提取日期 {date.today().isoformat()}。")
-    return _payload(f"契约码值字典（{svc}）", content, "contract_extract",
+    content = (f"## 码值与字段规则（提取自接口库 {svc}）\n\n" + "\n".join(lines) +
+               f"\n\n出处：contracts/ 接口库字段说明，提取日期 {date.today().isoformat()}。")
+    return _payload(f"接口库码值字典（{svc}）", content, "contract_extract",
                     f"contracts:{svc}:{digest}")
 
 

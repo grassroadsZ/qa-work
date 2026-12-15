@@ -1,5 +1,5 @@
 <template>
-  <UAlert v-if="!pid" color="info" title="请先选择或新建项目" variant="subtle" />
+  <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
       <UButton color="primary" variant="solid" :loading="syncing" @click="sync">同步 Apifox</UButton>
@@ -11,14 +11,14 @@
     </div>
     <UAlert v-if="warning" color="warning" :title="warning" style="margin-bottom:14px" variant="subtle" />
 
-    <UCard v-if="lastChanges.length" class="mb-3.5">
+    <UCard v-if="lastChanges.length" class="mb-4">
       <template #header><strong>最近同步变更清单</strong></template>
       <p v-for="(t, i) in lastChanges" :key="i" style="margin:4px 0">
         <UBadge size="sm" :color="t.includes('删除接口') ? 'error' : 'neutral'">{{ t }}</UBadge>
       </p>
     </UCard>
 
-    <UCard style="margin-bottom:14px;border-radius:14px">
+    <UCard style="margin-bottom:14px;border-radius:16px">
       <template #header>
         <strong>变更影响清单</strong>
         <URadioGroup v-model="impactFilter" orientation="horizontal" class="ml-3 inline-flex"
@@ -104,7 +104,7 @@ const fieldColumns = [
 ]
 const impactColumns = [
   { id: 'source', header: '来源', cell: ({ row }) => h('div', [
-      { contract: '契约变更', functional_case: '功能用例变更', reference: '引用文件变更' }[row.original.source_type] || row.original.source_type,
+      { contract: '接口库变更', functional_case: '功能用例变更', reference: '引用文件变更' }[row.original.source_type] || row.original.source_type,
       h('div', { class: 'muted' }, row.original.source_id) ]) },
   { accessorKey: 'affected_asset_id', header: '受影响' },
   { id: 'summary', header: '变更说明', cell: ({ row }) => h('span', [

@@ -198,7 +198,7 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
     """采纳：门禁 Error 拒绝；Warning 需确认；写文件 + git commit + audit_logs。"""
     repo = Path(project.asset_repo_path)
     payload = json.loads(draft.payload_json)
-    result = gates.run_gates(repo, draft.kind, payload)  # 采纳时以当前契约/用例重跑门禁
+    result = gates.run_gates(repo, draft.kind, payload)  # 采纳时以当前接口库/用例重跑门禁
     if result.errors:
         return {"ok": False, "code": 422, "gate_result": result.to_dict()}
     if result.warnings and not confirm_warnings:

@@ -1,5 +1,5 @@
 from __future__ import annotations
-"""契约 diff 与变更传导（§11/§16）：impacts 表只存变更事件，
+"""接口库 diff 与变更传导（§11/§16）：impacts 表只存变更事件，
 覆盖状态（synced/stale/uncovered）永远实时计算，不靠 impacts 判定。"""
 import json
 from pathlib import Path
@@ -120,7 +120,7 @@ def ac_referenced_apis(ac: dict) -> set[str]:
 
 def create_contract_impacts(db: Session, project, repo: Path, changes: list[dict],
                             sync_id: int | None = None) -> list[models.Impact]:
-    """契约变更引用用例：凡步骤引用了变更接口的接口用例生成 impact（新增接口不影响存量）。"""
+    """接口库变更引用用例：凡步骤引用了变更接口的接口用例生成 impact（新增接口不影响存量）。"""
     by_api: dict[str, list[dict]] = {}
     for c in changes:
         if c["change_type"] != "api_added":
@@ -287,8 +287,8 @@ async def ack_impact(db: Session, project, repo: Path, imp: models.Impact) -> di
 
 def resolve_after_adopt(db: Session, project, repo: Path, kind: str, asset_id: str,
                         commit: str) -> list[int]:
-    """草案采纳后关闭对应 impact：接口用例采纳时已按当前契约重跑门禁且 covers 已刷齐，
-    其 pending 契约/功能用例 impact 视为已同步；功能用例采纳关闭引用类 impact。"""
+    """草案采纳后关闭对应 impact：接口用例采纳时已按当前接口库重跑门禁且 covers 已刷齐，
+    其 pending 接口库/功能用例 impact 视为已同步；功能用例采纳关闭引用类 impact。"""
     source_types = ("contract", "functional_case", "api_case_include") if kind == "api_case" else ("reference", "requirement_point")
     rows = (db.query(models.Impact)
             .filter_by(project_id=project.id, affected_asset_id=asset_id, status="pending")

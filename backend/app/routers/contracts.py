@@ -1,5 +1,5 @@
 from __future__ import annotations
-"""契约同步与变更传导 API（M4）：Apifox 配置、同步、本地变更检测、impacts 处理。"""
+"""接口库同步与变更传导 API（M4）：Apifox 配置、同步、本地变更检测、impacts 处理。"""
 import json
 import subprocess
 import tempfile
@@ -73,7 +73,7 @@ async def _finish_sync(db, project, repo, service, old_ops, new_ops, commit_msg)
                                                    "impacts": [i.id for i in created]},
                                                   ensure_ascii=False)))
     db.commit()
-    # M6 契约提取：同步后自动生成码值字典知识草案（去重，人工采纳落 Git）
+    # M6 接口库提取：同步后自动生成码值字典知识草案（去重，人工采纳落 Git）
     kb_draft = await maybe_contract_extract(db, project, service)
     return {"sync_id": sync.id, "service": service, "commit_hash": commit,
             "changes": changes, "change_texts": [impact_svc.change_text(c) for c in changes],
@@ -89,7 +89,7 @@ async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Dep
     services = apifox.load_services(project)
     targets = [body.service] if body and body.service else list(services)
     if not targets:
-        raise HTTPException(400, "未配置 Apifox 服务，先在契约页配置分享链接（或用本地变更检测）")
+        raise HTTPException(400, "未配置 Apifox 服务，先在接口库页配置分享链接（或用本地变更检测）")
     for t in targets:
         if t not in services:
             raise HTTPException(404, f"服务 {t} 未配置 Apifox 分享链接")
@@ -108,7 +108,7 @@ async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Dep
                 raise HTTPException(502, str(e))
             new_ops = [o for o in contract.scan_contracts(repo) if o["service"] == service]
             r = await _finish_sync(db, project, repo, service, old_ops, new_ops,
-                             f"sync: Apifox 契约同步 {service}")
+                             f"sync: Apifox 接口库同步 {service}")
             r.update(fetched)
             results.append(r)
     return {"ok": True, "results": results,
@@ -116,7 +116,7 @@ async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Dep
 
 
 def _head_contract_ops(repo: Path) -> list[dict]:
-    """从 git HEAD 读旧契约（本地直接改契约文件时与工作区对比）。"""
+    """从 git HEAD 读旧接口库（本地直接改接口库文件时与工作区对比）。"""
     r = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "HEAD", "contracts"],
                        capture_output=True, text=True)
     ops = []
@@ -184,7 +184,7 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
                     db, project, repo, service,
                     [o for o in old_ops if o["service"] == service],
                     [o for o in new_ops if o["service"] == service],
-                    f"sync: 本地契约变更检测 {service}"))
+                    f"sync: 本地接口库变更检测 {service}"))
                 old_ops = new_ops  # 已 commit，后续服务以新版为基线避免重复 diff
         elif dirty:
             commit = git_repo.commit_all(repo, "sync: 本地变更检测（需求/知识/功能用例）")

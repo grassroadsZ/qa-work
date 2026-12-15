@@ -1,5 +1,5 @@
 <template>
-  <UAlert v-if="!pid" color="info" title="请先选择或新建项目" variant="subtle" />
+  <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
       <UButton color="primary" variant="solid" @click="openCreate">新建环境</UButton>

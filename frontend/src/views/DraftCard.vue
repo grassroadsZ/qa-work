@@ -182,6 +182,6 @@ async function discard() {
 </script>
 
 <style scoped>
-.draft-card { margin: 10px 0; border: 1px solid #bcd8cf; border-left: 4px solid #0e6b5c;
-  border-radius: 14px; text-align: left; }
+.draft-card { margin: 10px 0; border: 1px solid #e8e8ed; border-left: 2px solid #0e6b5c;
+  border-radius: 16px; text-align: left; }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <UAlert v-if="!pid" color="info" title="请先选择或新建项目" variant="subtle" />
+  <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
       <span>覆盖率：<b class="ok-text">已同步 {{ cov.summary?.synced ?? 0 }}</b> /
@@ -59,7 +59,7 @@ const columns = [
   { accessorKey: 'id', header: '编号' },
   { accessorKey: 'title', header: '标题' },
   { accessorKey: 'version', header: '版本' },
-  { accessorKey: 'status', header: '状态' },
+  { accessorKey: 'status', header: '状态', cell: ({ row }) => ({ active: '生效中', deprecated: '已废弃', draft: '草稿' }[row.original.status] || row.original.status) },
   { id: 'rp', header: '所属需求点', cell: ({ row }) => space(
       (row.original.requirement_points || []).map(id =>
         badge('primary', `${id} ${row.original.requirement_point_titles?.[id] || ''}`.trim()))) },

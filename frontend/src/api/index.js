@@ -60,7 +60,7 @@ export const api = {
   auditLogs: (pid) => http.get(`/projects/${pid}/audit-logs`).then(r => r.data),
   dependencies: (pid) => http.get(`/projects/${pid}/dependencies`).then(r => r.data),
   backups: () => http.get('/backups').then(r => r.data),
-  // M4 契约同步 / 变更传导
+  // M4 接口库同步 / 变更传导
   apifoxServices: (pid) => http.get(`/projects/${pid}/apifox-services`).then(r => r.data),
   saveApifoxServices: (pid, services) => http.put(`/projects/${pid}/apifox-services`, { services }).then(r => r.data),
   syncContracts: (pid, service) => http.post(`/projects/${pid}/contracts/sync`, { service: service || null }).then(r => r.data),

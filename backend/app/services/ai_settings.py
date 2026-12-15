@@ -108,12 +108,12 @@ def clear_config() -> None:
 # 意图分流是后端状态机规则，不是 Agent，不在此列
 AGENTS = [
     {"key": "requirement_analyst", "name": "需求分析", "duty": "读需求+历史需求+知识库，拆业务规则、列待确认项，输出功能用例生成计划", "role": "model"},
-    {"key": "api_planner", "name": "接口规划", "duty": "根据功能用例查契约，规划要用哪些接口、缺什么，输出接口用例生成计划", "role": "model"},
+    {"key": "api_planner", "name": "接口规划", "duty": "根据功能用例查接口库，规划要用哪些接口、缺什么，输出接口用例生成计划", "role": "model"},
     {"key": "fc_writer", "name": "功能用例 writer", "duty": "根据需求规则生成/修订功能用例草案", "role": "model"},
     {"key": "fc_reviewer", "name": "功能用例 reviewer", "duty": "独立审稿功能用例：冗余、逻辑、覆盖缺口", "role": "reviewer"},
-    {"key": "ac_writer", "name": "接口用例 writer", "duty": "根据功能用例+契约生成/修订接口用例草案", "role": "model"},
+    {"key": "ac_writer", "name": "接口用例 writer", "duty": "根据功能用例+接口库生成/修订接口用例草案", "role": "model"},
     {"key": "ac_reviewer", "name": "接口用例 reviewer", "duty": "独立审稿接口用例：断言强度、假覆盖、编造字段", "role": "reviewer"},
-    {"key": "change_sync", "name": "变更同步", "duty": "契约/功能用例变更后最小修订受影响的接口用例", "role": "model"},
+    {"key": "change_sync", "name": "变更同步", "duty": "接口库/功能用例变更后最小修订受影响的接口用例", "role": "model"},
     {"key": "knowledge_qa", "name": "知识问答", "duty": "检索知识库与历史需求，带出处回答业务规则问题", "role": "model"},
     {"key": "knowledge_writer", "name": "知识 writer", "duty": "生成/修订知识条目草案，冲突标注不覆盖", "role": "model"},
     {"key": "failure_analyst", "name": "失败分析", "duty": "读脱敏执行报告，失败分流缺陷/用例问题/环境问题", "role": "model"},

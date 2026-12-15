@@ -1,5 +1,5 @@
 <template>
-  <UAlert v-if="!pid" color="info" title="请先选择或新建项目" variant="subtle" />
+  <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
       <UInput v-model="query" placeholder="检索知识（只返回 active，带出处）" style="width:300px;max-width:70vw" @keyup.enter="search" />
@@ -7,11 +7,11 @@
       <USelect v-model="statusFilter" style="width:150px" :items="statusOptions"
                 @update:model-value="load" />
       <span class="spacer" />
-      <UButton color="neutral" variant="outline" @click="extract">契约码值提取</UButton>
+      <UButton color="neutral" variant="outline" @click="extract">接口库码值提取</UButton>
       <UButton color="primary" variant="solid" @click="openCreate">人工编写知识</UButton>
     </div>
 
-    <UAlert v-if="hits.length" color="success" title="检索命中（带出处）" class="mb-3.5" variant="subtle">
+    <UAlert v-if="hits.length" color="success" title="检索命中（带出处）" class="mb-4" variant="subtle">
       <template #description>
         <p v-for="(h, i) in hits" :key="i" class="my-1">
           {{ h.paragraph }}
@@ -34,7 +34,7 @@
       </div>
     </UCard>
 
-    <UAlert v-if="conflictLines.length" color="warning" :title="`CONFLICT 标注聚合（${conflictLines.length}）`" class="mb-3.5" variant="subtle">
+    <UAlert v-if="conflictLines.length" color="warning" :title="`CONFLICT 标注聚合（${conflictLines.length}）`" class="mb-4" variant="subtle">
       <template #description>
         <p v-for="(l, i) in conflictLines" :key="i" class="my-1">
           <UBadge color="warning" size="sm">{{ l.kb_id }}</UBadge> {{ l.line }}
@@ -43,7 +43,7 @@
     </UAlert>
 
     <div v-if="pendingDrafts.length" style="margin-bottom:14px">
-      <h4>待采纳知识草案（六来源：需求蒸馏/冲突裁决/对话沉淀/契约提取/失败教训/人工）</h4>
+      <h4>待采纳知识草案（六来源：需求蒸馏/冲突裁决/对话沉淀/接口库提取/失败教训/人工）</h4>
       <DraftCard v-for="d in pendingDrafts" :key="d.id" :draft-id="d.id"
                  :refresh-key="refreshKey" @changed="load" />
     </div>
@@ -145,7 +145,7 @@ async function save() {
 async function extract() {
   try {
     await api.contractExtract(props.pid)
-    message.success('契约码值提取草案已生成'); await load()
+    message.success('接口库码值提取草案已生成'); await load()
   } catch (e) { message.error(errText(e)) }
 }
 async function rule(c) {
@@ -159,7 +159,7 @@ async function dismiss(c) { await api.dismissConflict(c.id); await load() }
 onMounted(load)
 </script>
 <style scoped>
-.conflict-card { margin-bottom: 14px; border: 1px solid #e3c58f; border-left: 4px solid #c47b12;
-  border-radius: 14px; }
-.kb-content { background: #f2f6f4; padding: 12px; border-radius: 10px; }
+.conflict-card { margin-bottom: 14px; border: 1px solid #e8e8ed; border-left: 2px solid #b25e09;
+  border-radius: 16px; }
+.kb-content { background: #f5f5f7; padding: 12px; border-radius: 10px; }
 </style>

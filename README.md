@@ -34,7 +34,7 @@ bash scripts/update.sh   # 一键更新：git pull + 后端依赖 + 前端 build
 ```
 
 ## 前端
-Vue 3 + Nuxt UI v4（@nuxt/ui，Reka UI + Tailwind CSS v4，纯 Vue+Vite 集成：vite 插件 + vue-plugin + UApp），左侧菜单栏上下结构：左侧 240px 深墨绿固定侧边栏（logo/项目选择与新建删除/垂直菜单/底部 mock 提示，组件 frontend/src/components/AppSidebar.vue），右侧细页名条 + 内容区，移动端侧边栏收进汉堡抽屉。主题在 `frontend/src/style.css`（@theme brand 墨绿/深青色板 + --ui-* 变量）与 `frontend/vite.config.js` 的 ui 选项；图标 Lucide 本地打包（clientBundle scan，不依赖 Iconify CDN）；消息走 useToast、确认框走 `frontend/src/ui.js` 全局状态 + App 内 UModal。改完前端需 `cd frontend && npm run build`，后端托管 dist。
+Vue 3 + Nuxt UI v4（@nuxt/ui，Reka UI + Tailwind CSS v4，纯 Vue+Vite 集成：vite 插件 + vue-plugin + UApp），左侧菜单栏上下结构：左侧 240px 白色固定侧边栏（标识/项目选择与新建编辑删除/垂直菜单/底部模型状态，组件 frontend/src/components/AppSidebar.vue），右侧大标题页名条 + 内容区。界面按 90/8/2 配色（白/#F5F5F7 底板、深墨排版、深青 #0e6b5c 单一强调）、8px 间距网格、同心圆角（卡片 16/按钮输入 10/标签胶囊）、240ms 阻尼动效，移动端侧边栏收进汉堡抽屉。主题在 `frontend/src/style.css`（@theme brand 深青色板 + --ui-* 变量 + 动效）与 `frontend/vite.config.js` 的 ui 选项；图标 Lucide 本地打包（clientBundle scan，不依赖 Iconify CDN）；消息走 useToast、确认框走 `frontend/src/ui.js` 全局状态 + App 内 UModal。改完前端需 `cd frontend && npm run build`，后端托管 dist。
 侧边栏项目卡片显示当前项目资产仓库完整路径。新建项目时资产仓库路径可留空（自动建到
 平台 `data/assets/<项目名slug>/`，创建成功提示完整路径）；填相对路径按用户主目录解析
 （不按后端启动目录），`~/` 自动展开。侧边栏「编辑项目」可改项目名与资产仓库路径
@@ -91,8 +91,8 @@ cd dev-mock && ../backend/.venv/bin/python -m uvicorn app:app --port 9001
 （report.json/report.html，不进 Git，密码/token/身份证/银行卡脱敏），报告页可展开步骤明细、
 失败标红、点「AI 分析失败」分流缺陷/用例问题/环境问题（mock 规则替身，配置网关走失败分析 Agent）。
 
-## 契约同步与变更传导（M4）
-契约页「Apifox 服务配置」填每服务的分享链接+分享密码（密码用环境变量
+## 接口库同步与变更传导（M4）
+接口库页「Apifox 服务配置」填每服务的分享链接+分享密码（密码用环境变量
 `QA_WORK_SECRET_KEY` 加密存平台数据库、无密钥明文兼容并提示，返回一律脱敏）。
 「同步 Apifox」走分享页认证（shared-doc-auth）→提取 api-* 链接→并发下载 .md→
 提取内嵌 OpenAPI YAML，全量替换 `contracts/<服务>/markdown|openapi|api-index.json`
@@ -104,7 +104,7 @@ references 引用文件变更波及的功能用例进 impacts 影响清单（只
 覆盖状态实时计算）。影响面板可「AI 同步」生成修订草案（变更同步 Agent，
 mock 规则做改名映射/必填补参/预期同步）过门禁采纳后关闭、
 「确认无需修改」刷齐 covers 并 commit 关闭、「忽略」；
-删除接口只提示不生成草案。直接改了资产仓库契约/需求/功能用例文件时用
+删除接口只提示不生成草案。直接改了资产仓库接口库/需求/功能用例文件时用
 「本地变更检测」走同一套 diff+impacts。接口用例页带已过期/待同步徽标。
 
 ## 复用 / 账号池 / 自定义函数 / 批量并发（M5）
@@ -132,7 +132,7 @@ source_ref/effective_date/status/supersedes），六种来源全部走草案→�
 `requirement_distill`（功能用例采纳时自动蒸馏，也可知识库页手动）、
 `conflict_ruling`（新需求与知识/历史口径冲突列待确认，双方口径+出处，用户裁决生成
 草案，采纳后旧条目 deprecated、supersedes 记录）、`chat_note`（对话消息「存入知识库」）、
-`contract_extract`（契约同步/本地检测后自动提取码值字典，去重）、
+`contract_extract`（接口库同步/本地检测后自动提取码值字典，去重）、
 `failure_lesson`（报告页确认 AI 分流后沉淀）、`manual`（知识库页人工编写/编辑）。
 `search_knowledge` 只返回 active 条目带出处，`search_requirements` 返回历史需求命中
 段落+出处日期；正文 `CONFLICT:` 标注在知识库页聚合展示；对话里问「查知识库：…」
