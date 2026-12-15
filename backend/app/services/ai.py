@@ -243,6 +243,7 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None,
             name="接口用例writer", model=model_for("ac_writer"), model_settings=settings_for("ac_writer"), output_type=DraftOut,
             instructions=(f"你是接口用例 writer。根据注入的功能用例全文+接口字段表生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
                           f"前置条件必须落 setup、账号池 pick_account 或 include 已有子用例（params 覆盖 constant、extract 映射、teardown_policy defer/skip）；covers 带 point/fc_version/point_hash/type。"
+                          f"账号池是账号字符串列表：pick_account 只用于取 cust_id（args 只写 pool，不要写 field=password，池里没有密码）；登录密码用 constant 填示例密码（如 123456，环境 login_config 会自动登录注入 token），或 setup 只提取 cust_id。"
                           f"收尾预算（写死）：注入材料足够时第一步就直接 create_draft，不要先探索；"
                           f"只有要用注入材料之外的接口时才 get_contract 补查，最多补查 2 次、同一接口不许重复查；"
                           f"create_draft 返回门禁 Error 时只按错误修正后重新提交，不要重新探索；"
@@ -457,8 +458,11 @@ async def _run_agent_once(repo, agent_key, prompt, captured, max_turns=10,
     agent.output_type = None  # 原始文本输出，解析归平台
     schema = json.dumps(output_type.model_json_schema(), ensure_ascii=False) if output_type else ""
     full = prompt + (f"\n\n最终回复的 JSON 结构（JSON Schema）：{schema}" if schema else "")
+    tool_names = [getattr(t, "name", str(t)) for t in (agent.tools or [])]
+    full += (f"\n\n你只能调用这些工具：{', '.join(tool_names) or '（无工具，直接回复）'}。"
+             "禁止调用 glob/read/grep/bash 等未提供的工具。")
     last_err = None
-    for attempt in range(2):
+    for attempt in range(3):
         for rl in range(4):  # 网关限流 429 退避重试（免费模型常见）
             try:
                 result = await Runner.run(agent, full, max_turns=max_turns)
@@ -468,10 +472,21 @@ async def _run_agent_once(repo, agent_key, prompt, captured, max_turns=10,
                     # 小模型调完 create_draft 还在打转：已提交草案可直接用
                     return DraftOut(payload_json=json.dumps(captured["payload"], ensure_ascii=False),
                                     summary="草案已提交（模型未正常收尾，平台回收已提交草案）")
+                if type(e).__name__ == "ModelBehaviorError" and "not found" in str(e) \
+                        and attempt < 2:
+                    # 模型幻觉调用未提供的工具（glob/read 等）：纠正后重试，不直接失败
+                    full = (prompt + f"\n\n注意：上一次你调用了不存在的工具（{str(e)[:120]}）。"
+                            f"你只能调用这些工具：{', '.join(tool_names) or '（无）'}，"
+                            "禁止 glob/read/grep/bash。"
+                            + (f"最终只输出符合此 JSON Schema 的 JSON：{schema}" if schema else ""))
+                    result = None
+                    break
                 if ("429" in str(e) or type(e).__name__ == "RateLimitError") and rl < 3:
                     await asyncio.sleep(15 * (rl + 1))
                     continue
                 raise
+        if result is None:
+            continue
         if not output_type:
             return result.final_output
         try:
