@@ -24,7 +24,7 @@
           · 跳过 {{ batch.counts.skipped }} · 并发 {{ batch.filter.concurrency }}</span>
         <UProgress :model-value="batch.progress_percent" style="margin-top:8px" />
       </template>
-      <UTable :columns="batchColumns" :data="batch.executions" :ui="{ tr: 'cursor-pointer' }"
+      <UTable empty="暂无数据" :columns="batchColumns" :data="batch.executions" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => router.push(`/reports/${row.original.id}`)" />
       <p v-if="batch.by_functional_case?.length" style="margin:10px 0 0">
         按功能用例汇总：
@@ -33,7 +33,7 @@
       </p>
     </UCard>
     <div class="page-card overflow-x-auto">
-      <UTable v-model:row-selection="rowSelection" :columns="columns" :data="rows"
+      <UTable empty="暂无数据" v-model:row-selection="rowSelection" :columns="columns" :data="rows"
               :get-row-id="(r) => r.id" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
@@ -42,7 +42,7 @@
       <template #body>
         <template v-if="detail">
           <h4>执行历史</h4>
-          <UTable :columns="historyColumns" :data="history" class="mb-4" :ui="{ tr: 'cursor-pointer' }"
+          <UTable empty="暂无数据" :columns="historyColumns" :data="history" class="mb-4" :ui="{ tr: 'cursor-pointer' }"
                   @select="(e, row) => router.push(`/reports/${row.original.id}`)" />
           <pre class="mono">{{ detail.raw_yaml }}</pre>
         </template>

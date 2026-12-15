@@ -64,7 +64,7 @@
         <template v-if="step.assertions?.length">
           <h4>断言</h4>
           <div class="overflow-x-auto">
-            <UTable :columns="assertColumns" :data="step.assertions"
+            <UTable empty="暂无数据" :columns="assertColumns" :data="step.assertions"
                     :meta="{ class: { tr: (row) => row.original.passed ? '' : 'assert-failed' } }" />
           </div>
         </template>

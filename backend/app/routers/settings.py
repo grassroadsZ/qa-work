@@ -79,7 +79,11 @@ async def test_ai(body: AiConfigIn):
             try:
                 resp = await client.get(url, headers=headers)
             except httpx.HTTPError as e:
-                last_error = f"连接失败: {_scrub(str(e), key, cfg['api_key'])}"
+                raw = _scrub(str(e), key, cfg['api_key'])
+                hint = ("连不上这个地址，检查网关是否启动、地址和端口是否正确（地址要写到 /v1）"
+                        if "connection" in raw.lower() or "connect" in raw.lower()
+                        else "检查网关地址、API Key 和模型名")
+                last_error = f"{hint}（原始错误：{raw}）"
                 continue
             latency = int((time.monotonic() - started) * 1000)
             if resp.status_code == 200:

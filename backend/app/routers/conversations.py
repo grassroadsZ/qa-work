@@ -24,6 +24,8 @@ from ..services import (ai, audit, cases, context as context_svc,
 from ..services import requirement_points as rp_svc
 from .knowledge import record_conflicts, conflict_out
 
+CAT_ZH = {'completeness': '完整性', 'consistency': '一致性', 'testability': '可测性', 'risk': '风险'}
+SEV_ZH = {'high': '高', 'medium': '中', 'low': '低'}
 router = APIRouter(prefix="/api", tags=["conversations"])
 
 
@@ -192,13 +194,13 @@ async def _make_plan(db, conv, project, intent, ctx):
     review = plan.get("review") or {}
     if review.get("findings"):
         text += "\n需求评审：" + "；".join(
-            f"[{f['category']}/{f['severity']}] {f['title']}" for f in review["findings"])
+            f"[{CAT_ZH.get(f['category'], f['category'])}·{SEV_ZH.get(f['severity'], f['severity'])}] {f['title']}" for f in review["findings"])
     if plan.get("requirement_points"):
         text += "\n需求点（计划卡可增删改，确认后落盘）：" + "；".join(
             f"{r.get('id') or r.get('key')} {r['title']}" for r in plan["requirement_points"])
     if review.get("questions"):
         text += "\n疑问清单（计划卡逐条回答，高严重未答阻断生成）：" + "；".join(
-            f"{q['id']}[{q['severity']}] {q['question']}" for q in review["questions"])
+            f"{q['id']}[{SEV_ZH.get(q['severity'], q['severity'])}] {q['question']}" for q in review["questions"])
     elif plan.get("clarifications"):
         text += "\n待确认：" + "；".join(plan["clarifications"])
     msgs = [_add_msg(db, conv, "assistant", text + "\n（确认后生成草案）", agent_run_id=run.id)]
@@ -400,6 +402,12 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
         msgs.append(_add_msg(db, conv, "assistant", "\n".join(lines), agent_run_id=run.id))
         return msgs
 
+    # 显式新任务优先于当前阶段：草案评审中说「为 FC-0001 生成接口用例」不能被当成修订草案
+    explicit_new = bool(re.search(r"FC-\d{4}.*接口用例|生成接口用例|生成.*功能用例", text)) or len(text) > 200
+    if explicit_new and conv.stage in ("reviewing_draft", "awaiting_plan_confirm"):
+        conv.stage, conv.active_draft_id, conv.pending_plan_json = "idle", None, None
+        db.commit()
+        msgs.append(_add_msg(db, conv, "system", "已切换到新任务，之前的草案/计划保留在对话记录中。"))
     if conv.stage == "awaiting_plan_confirm":
         if re.search(r"取消|不要了|算了", text):
             conv.stage, conv.pending_plan_json = "idle", None
@@ -461,7 +469,7 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
         gate = json.loads(new.gate_result_json)
         msgs.append(_add_msg(db, conv, "assistant",
                              f"已生成 {new.target_asset_id} v{new.version}，门禁{'通过' if gate['passed'] else '未过'}，"
-                             f"审稿 {new.review_status}，diff 见草案卡。",
+                             f"审稿{'完成' if new.review_status == 'done' else new.review_status}，diff 见草案卡。",
                              draft_id=new.id, agent_run_id=run.id))
         return msgs
 

@@ -128,6 +128,17 @@ def compare(op: str, actual, expected) -> bool:
 
 
 # ---------- DB 只读查询 ----------
+def _resolve_db_path(path: str) -> str:
+    """相对路径按平台根目录解析（dev-mock/mock.db 示例开箱可用）。"""
+    p = Path(path).expanduser()
+    if p.is_absolute():
+        return str(p)
+    for base in (Path(__file__).resolve().parents[3], Path.cwd()):
+        if (base / p).exists():
+            return str(base / p)
+    return str(Path(__file__).resolve().parents[3] / p)
+
+
 def db_query(db_config: dict | None, sql: str, params: dict):
     """只允许单条只读 SELECT（G8 同规则）。返回第一行 dict 或 None。"""
     if not db_config:
@@ -142,7 +153,7 @@ def db_query(db_config: dict | None, sql: str, params: dict):
     if url.startswith("sqlite:///"):
         path = url[len("sqlite:///"):]
     if path:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
+        conn = sqlite3.connect(f"file:{_resolve_db_path(path)}?mode=ro", uri=True, timeout=10)
         conn.row_factory = sqlite3.Row
         try:
             row = conn.execute(sql, params).fetchone()

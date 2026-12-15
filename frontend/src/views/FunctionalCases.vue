@@ -12,7 +12,7 @@
       <a :href="api.exportFunctionalCases(pid, 'markdown')"><UButton color="neutral" variant="outline">导出 Markdown</UButton></a>
       <a :href="api.exportFunctionalCases(pid, 'csv')"><UButton color="neutral" variant="outline">导出 CSV</UButton></a>
     </div>
-    <UTable :columns="columns" :data="rows" class="page-card"
+    <UTable empty="暂无数据" :columns="columns" :data="rows" class="page-card"
             :ui="{ tr: 'cursor-pointer' }" @select="(e, row) => open(row.original)" />
     <UModal v-model:open="showImport" title="Excel 导入结果（草案逐条采纳）" :ui="{ content: 'max-w-3xl' }">
       <template #body>
@@ -46,7 +46,9 @@
 </template>
 <script setup>
 import { ref, onMounted } from 'vue'
-import { badge, space } from '../render'
+import { badge, btn, space } from '../render'
+import { useRouter } from 'vue-router'
+const router = useRouter()
 import { api } from '../api'
 import { message, errText } from '../ui'
 import DraftCard from './DraftCard.vue'
@@ -66,6 +68,8 @@ const columns = [
   { id: 'vp', header: '验证点覆盖', cell: ({ row }) => space(
       (row.original.verification_points || []).map(vp =>
         badge(covType[vp.coverage_status], `${vp.id} ${covLabel[vp.coverage_status]}`))) },
+  { id: 'act', header: '操作', cell: ({ row }) => btn('生成接口用例', { color: 'primary',
+      onClick: () => router.push({ path: '/chat', query: { prefill: `为 ${row.original.id} 生成接口用例`, autosend: '1' } }) }) },
 ]
 async function open(row) { detail.value = await api.functionalCase(props.pid, row.id); show.value = true }
 async function load() {

@@ -5,7 +5,7 @@
       <UButton color="primary" variant="solid" @click="openCreate">新建环境</UButton>
       <span class="muted">密钥脱敏显示（***）；编辑时保留 *** 表示不改原值。密码建议用 ${ENV_XXX} 环境变量引用。</span>
     </div>
-    <div class="page-card overflow-x-auto"><UTable :columns="envColumns" :data="rows" /></div>
+    <div class="page-card overflow-x-auto"><UTable empty="暂无数据" :columns="envColumns" :data="rows" /></div>
 
     <h3 style="margin:26px 0 10px">定时回归（cron 或间隔秒，后台调度触发批次；失败发环境 Webhook）</h3>
     <div class="toolbar">
@@ -13,7 +13,7 @@
       <span class="muted">CI 触发：POST /api/projects/{pid}/execution-batches
         带 trigger_type=ci 与 callback_url，完成后回调结果摘要</span>
     </div>
-    <div class="page-card overflow-x-auto"><UTable :columns="schedColumns" :data="schedules" /></div>
+    <div class="page-card overflow-x-auto"><UTable empty="暂无数据" :columns="schedColumns" :data="schedules" /></div>
 
     <UModal v-model:open="showSchedule" title="新建定时回归" :ui="{ content: 'max-w-lg' }">
       <template #body>
@@ -52,22 +52,22 @@
       <template #body>
       <div class="flex flex-col gap-3">
         <UFormField label="名称"><UInput class="w-full" v-model="form.name" placeholder="如 dev-mock 本地" /></UFormField>
-        <UFormField label="base_urls">
+        <UFormField label="服务地址映射（base_urls）">
           <UTextarea class="w-full" v-model="form.base_urls" :rows="2" placeholder='{"vonci": "http://127.0.0.1:9001"}' />
         </UFormField>
         <UFormField label="公共 headers">
           <UTextarea class="w-full" v-model="form.headers" :rows="2" placeholder='{"X-Channel": "PC"}' />
         </UFormField>
-        <UFormField label="login_config">
+        <UFormField label="自动登录（login_config）">
           <UTextarea class="w-full" v-model="form.login_config" :rows="5" placeholder='{"api":"vonci POST /api/login","params":{"cust_id":"100001","password":"${ENV_LOGIN_PASSWORD}"},"token_path":"data.token","header_name":"Authorization","header_prefix":"Bearer "}' />
         </UFormField>
-        <UFormField label="db_config（只读）">
+        <UFormField label="数据库只读连接（db_config，DB 断言用）">
           <UTextarea class="w-full" v-model="form.db_config" :rows="2" placeholder='{"type":"sqlite","path":"/abs/path/mock.db"} 或 {"url":"sqlite:////abs/path/mock.db"}' />
         </UFormField>
-        <UFormField label="account_pool">
+        <UFormField label="账号池（account_pool）">
           <UTextarea class="w-full" v-model="form.account_pool" :rows="2" placeholder='{"funded": ["100001", "100002"]}' />
         </UFormField>
-        <UFormField label="webhook_url">
+        <UFormField label="失败通知 Webhook（webhook_url）">
           <UInput class="w-full" v-model="form.webhook_url" placeholder="失败通知：企微 qyapi.weixin.qq.com / 飞书 open.feishu.cn 自动区分格式，只发摘要" />
         </UFormField>
       </div>
@@ -167,10 +167,11 @@ function fillMock() {
   form.value = { ...form.value, name: form.value.name || 'dev-mock 本地',
     base_urls: '{\n  "vonci": "http://127.0.0.1:9001"\n}',
     login_config: JSON.stringify({ api: 'vonci POST /api/login',
-      params: { cust_id: '100001', password: '${ENV_LOGIN_PASSWORD}' },
+      params: { cust_id: '100001', password: '123456' },
       token_path: 'data.token', header_name: 'Authorization', header_prefix: 'Bearer ' }, null, 2),
+    db_config: JSON.stringify({ type: 'sqlite', path: 'dev-mock/mock.db' }, null, 2),
     account_pool: '{\n  "funded": ["100001", "100002"]\n}' }
-  message.info('已填示例；db_config 的 mock.db 绝对路径需按本机修改，登录密码走环境变量 ENV_LOGIN_PASSWORD')
+  message.info('已填 dev-mock 示例（本地模拟服务，登录密码 123456），保存后即可执行')
 }
 function parse(label, text, fallback) {
   if (!text?.trim()) return fallback

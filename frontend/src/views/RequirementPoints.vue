@@ -14,7 +14,7 @@
       链路：需求 → 需求评审 → 需求点 → 功能用例 → 接口用例。途中补充新点先落盘为未覆盖，
       改规则后关联功能用例标需复查，可一键生成/修订草案。</p>
     <div v-if="rows.length" class="page-card overflow-x-auto">
-      <UTable :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
+      <UTable empty="暂无数据" :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
     <UAlert v-if="!rows.length" color="neutral" variant="subtle" class="mt-3"

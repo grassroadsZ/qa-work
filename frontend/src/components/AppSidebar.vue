@@ -22,9 +22,9 @@
          :title="assetPath">资产仓库：{{ assetPath }}</p>
       <div class="mt-3 flex gap-2">
         <UButton color="neutral" variant="outline" icon="i-lucide-plus" class="flex-1 justify-center whitespace-nowrap"
-                 @click="$emit('create')">新建</UButton>
+                 @click="$emit('create')">新建项目</UButton>
         <UButton color="neutral" variant="outline" icon="i-lucide-pencil" class="flex-1 justify-center whitespace-nowrap"
-                 :disabled="!pid" @click="$emit('edit')">编辑</UButton>
+                 :disabled="!pid" @click="$emit('edit')">编辑项目</UButton>
         <UButton color="neutral" variant="ghost" icon="i-lucide-trash-2" class="justify-center whitespace-nowrap text-[#c0392b]"
                  :disabled="!pid" aria-label="删除项目" title="删除项目" @click="$emit('remove')" />
       </div>

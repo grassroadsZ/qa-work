@@ -36,7 +36,7 @@
             <div v-if="m.referenced_files?.length" style="margin:4px 0">
               <UBadge color="warning" v-for="f in m.referenced_files" :key="f" size="sm" style="margin-right:4px">@{{ f }}</UBadge>
             </div>
-            <UButton color="primary" variant="link" size="xs" @click="saveKnowledge(m)">存入知识库</UButton>
+            <UButton v-if="m.role === 'assistant'" color="primary" variant="link" size="xs" @click="saveKnowledge(m)">存入知识库</UButton>
             <UAccordion v-if="m.tool_calls?.length" class="mt-1.5 text-left"
                         :items="[{ label: `工具调用 (${m.tool_calls.length})`, slot: 'tools' }]">
               <template #tools>
@@ -95,7 +95,7 @@
             <p class="review-title">需求点（拆点可增删改，确认后落盘 RP-xxxx，功能用例按点分组生成）</p>
             <div v-for="(r, i) in planPoints" :key="r.key || i" class="question-box">
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                <UBadge size="sm" color="primary">{{ r.id || r.key || ('P' + (i + 1)) }}</UBadge>
+                <UBadge size="sm" color="primary">{{ r.id || (String(r.key || '').length > 6 ? '新增点' : r.key) || ('P' + (i + 1)) }}</UBadge>
                 <div style="flex:1;min-width:180px">
                   <UInput v-model="r.title" placeholder="需求点标题" class="w-full" />
                 </div>
@@ -163,7 +163,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { message, errText } from '../ui'
 import { api } from '../api'
@@ -199,7 +199,7 @@ async function reload() {
   if (cid.value) await open(cid.value)
 }
 async function newConv() {
-  const c = await api.createConversation({ project_id: props.pid, title: '对话 ' + new Date().toLocaleTimeString() })
+  const c = await api.createConversation({ project_id: props.pid, title: '对话 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) })
   await loadList(); await open(c.id)
 }
 async function toggleAuto(v) {
@@ -243,12 +243,18 @@ async function deferQuestion(q) {
   answerStatus.value[q.id] = 'deferred'
   try { await api.savePlanAnswers(cid.value, collectAnswers(), planPoints.value) } catch (e) { message.error(errText(e)) }
 }
-async function savePlanEdits() {
+async function savePlanEdits(silent = false) {
   try {
     await api.savePlanAnswers(cid.value, collectAnswers(), planPoints.value)
-    message.success('回答与需求点已保存')
+    if (!silent) message.success('回答与需求点已保存')
   } catch (e) { message.error(errText(e)) }
 }
+let autosaveTimer = null
+watch([planPoints, answers, answerStatus], () => {
+  if (!conv.value?.pending_plan?.review) return
+  clearTimeout(autosaveTimer)
+  autosaveTimer = setTimeout(() => savePlanEdits(true), 800)
+}, { deep: true })
 async function confirmPlan(force) {
   busy.value = true
   try { await api.confirmPlan(cid.value, { answers: collectAnswers(), force: !!force, requirement_points: planPoints.value }); await reload() }

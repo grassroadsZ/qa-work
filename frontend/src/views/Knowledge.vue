@@ -50,7 +50,7 @@
     </div>
 
     <div class="page-card overflow-x-auto">
-      <UTable :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
+      <UTable empty="暂无数据" :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
 

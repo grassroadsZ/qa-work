@@ -162,10 +162,10 @@ def run(base, shot):
 
                 # 新建 / 编辑 / 删除确认弹窗
                 page.goto(base + "/chat", wait_until="networkidle")
-                sidebar_click("新建")
+                sidebar_click("新建项目")
                 assert_dialog(page, vp, f"{vp_name} 新建项目")
                 close_dialog(page)
-                sidebar_click("编辑")
+                sidebar_click("编辑项目")
                 assert_dialog(page, vp, f"{vp_name} 编辑项目")
                 close_dialog(page)
                 sidebar_click("删除项目")

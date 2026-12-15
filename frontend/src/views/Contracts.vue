@@ -45,12 +45,18 @@
       <UEmpty v-if="!impacts.length"
               :title="impactFilter === 'pending' && allImpacts.length ? '没有待处理的影响项' : '暂无影响项'"
               description="同步 Apifox 后，接口变更影响到的用例会自动出现在这里。" />
-      <div v-else class="overflow-x-auto"><UTable :columns="impactColumns" :data="impacts" /></div>
+      <div v-else class="overflow-x-auto"><UTable empty="暂无数据" :columns="impactColumns" :data="impacts" /></div>
       <DraftCard v-if="syncDraftId" :draft-id="syncDraftId" :refresh-key="draftKey" @changed="onDraftChanged" />
     </UCard>
 
-    <div class="page-card overflow-x-auto">
-      <UTable :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
+    <div class="toolbar">
+      <UInput v-model="keyword" placeholder="搜索接口：路径 / 说明 / 服务名" class="w-72" icon="i-lucide-search" />
+      <span class="muted">{{ filteredRows.length }} / {{ rows.length }} 个接口</span>
+    </div>
+    <UEmpty v-if="!rows.length" title="接口库还是空的"
+            description="先点上方「Apifox 服务配置」填分享链接，再点「同步 Apifox」拉取接口定义。" />
+    <div v-else class="page-card overflow-x-auto">
+      <UTable :columns="columns" :data="filteredRows" empty="没有匹配的接口，换个关键词试试" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
     <USlideover v-model:open="show" :title="detail?.api_key || ''" :ui="{ content: 'max-w-2xl' }">
@@ -58,7 +64,7 @@
         <template v-if="detail">
           <template v-for="sec in sections" :key="sec.key">
             <h4>{{ sec.label }}</h4>
-            <UTable :columns="fieldColumns" :data="detail[sec.key]" />
+            <UTable empty="暂无数据" :columns="fieldColumns" :data="detail[sec.key]" />
           </template>
         </template>
       </template>
@@ -84,12 +90,12 @@
             <UFormField label="服务名">
               <UInput v-model="row.name" placeholder="如 vonci" class="w-full" />
             </UFormField>
+            <UFormField label="分享链接" class="sm:col-span-2">
+              <UInput v-model="row.share_url" placeholder="https://s.apifox.cn/…" class="w-full" />
+            </UFormField>
             <UFormField label="分享密码">
               <UInput v-model="row.password" type="password" class="w-full"
                       :placeholder="row.password_set ? '已设置，留空或 *** 保留原密码' : 'Apifox 分享密码'" />
-            </UFormField>
-            <UFormField label="分享链接" class="sm:col-span-2">
-              <UInput v-model="row.share_url" placeholder="https://s.apifox.cn/…" class="w-full" />
             </UFormField>
           </div>
         </section>
@@ -116,6 +122,8 @@ import { api } from '../api'
 import DraftCard from './DraftCard.vue'
 const props = defineProps({ pid: Number })
 const rows = ref([]), detail = ref(null), show = ref(false)
+const keyword = ref('')
+const filteredRows = computed(() => { const k = keyword.value.trim().toLowerCase(); return k ? rows.value.filter(r => JSON.stringify(r).toLowerCase().includes(k)) : rows.value })
 const allImpacts = ref([]), impactFilter = ref('pending'), showHistory = ref(false)
 function toggleHistory() {
   showHistory.value = !showHistory.value
@@ -248,6 +256,8 @@ async function openConfig() {
   showConfig.value = true
 }
 async function saveConfig() {
+  const bad = configRows.value.find(r => r.name.trim() && !r.share_url?.trim())
+  if (bad) { message.error(`服务「${bad.name.trim()}」还没填分享链接，填好再保存`); return }
   const services = {}
   let ignored = 0
   for (const r of configRows.value) {
