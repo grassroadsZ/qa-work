@@ -18,6 +18,7 @@ from .. import models
 from ..db import get_db
 from ..services import (audit, context as context_svc, contract, drafts as draft_svc,
                         importer, knowledge, paging, report as report_svc)
+from ..services.contract_sync import maybe_contract_extract  # noqa: F401 同步后自动提取共用
 
 router = APIRouter(prefix="/api", tags=["knowledge"])
 
@@ -152,24 +153,6 @@ async def distill(pid: int, body: DistillIn, db: Session = Depends(get_db)):
 
 class ContractExtractIn(BaseModel):
     service: str = ""
-
-
-async def maybe_contract_extract(db, project, service: str = ""):
-    """接口库码值提取草案（去重：同 source_ref 已有待采纳/已采纳则跳过）。"""
-    repo = Path(project.asset_repo_path)
-    payload = knowledge.extract_contract_knowledge(contract.scan_contracts(repo), service)
-    if not payload:
-        return None
-    for d in db.query(models.Draft).filter_by(project_id=project.id, kind="knowledge"):
-        if d.status in ("pending", "adopted"):
-            pl = json.loads(d.payload_json)
-            if pl.get("source_type") == "contract_extract" and \
-                    pl.get("source_ref") == payload["source_ref"]:
-                return None
-    if any(kb.get("source_ref") == payload["source_ref"] and kb.get("status") == "active"
-           for kb in knowledge.scan_knowledge(repo)):
-        return None
-    return await draft_svc.create_draft(db, project, "knowledge", payload)
 
 
 @router.post("/projects/{pid}/knowledge/contract-extract")

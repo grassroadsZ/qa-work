@@ -73,7 +73,7 @@ def compute_next(schedule, after: datetime | None = None) -> datetime:
 
 
 def _tick():
-    from ..routers.executions import start_batch  # 延迟导入避免循环
+    from .batches import start_batch
     db = SessionLocal()
     try:
         now = datetime.now(timezone.utc)

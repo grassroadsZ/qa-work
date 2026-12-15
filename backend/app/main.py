@@ -7,8 +7,8 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .db import init_db
-from .routers import contracts, conversations, environments, executions, knowledge, projects, requirement_points, settings as settings_router
-from .services import ai, backup, scheduler
+from .routers import contracts, conversations, environments, executions, knowledge, projects, requirement_points, settings as settings_router, tasks
+from .services import ai, backup, scheduler, tasks as task_svc
 
 app = FastAPI(title="qa-work")
 app.include_router(projects.router)
@@ -19,6 +19,7 @@ app.include_router(executions.router)
 app.include_router(knowledge.router)
 app.include_router(settings_router.router)
 app.include_router(requirement_points.router)
+app.include_router(tasks.router)
 
 
 @app.on_event("startup")
@@ -26,6 +27,7 @@ def _startup():
     init_db()
     backup.start_daily_backup()  # M5：SQLite 每日自动备份到 data/backups
     scheduler.start_scheduler()  # M6：定时回归调度线程
+    task_svc.recover_running()  # 重启后 running 任务标 failed 提示重跑
     ai.init_sdk()  # set_tracing_disabled + chat_completions + Magpie client（§6）
 
 
