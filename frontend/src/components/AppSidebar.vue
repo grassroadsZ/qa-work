@@ -18,6 +18,8 @@
       </div>
       <USelect :model-value="pid" :items="projectOptions" placeholder="选择项目" class="w-full"
                @update:model-value="$emit('update:pid', $event)" />
+      <p v-if="assetPath" class="mt-2 break-all text-[11px] leading-relaxed text-[#8fb8ab]"
+         :title="assetPath">资产仓库：{{ assetPath }}</p>
       <div class="mt-2.5 flex gap-2">
         <UButton color="neutral" variant="soft" icon="i-lucide-plus" class="flex-1 justify-center whitespace-nowrap"
                  :ui="{ base: 'bg-white/10 text-white hover:bg-white/18 ring-white/15' }"
@@ -25,6 +27,9 @@
         <UButton color="error" variant="soft" icon="i-lucide-trash-2" class="flex-1 justify-center whitespace-nowrap"
                  :disabled="!pid" @click="$emit('remove')">删除项目</UButton>
       </div>
+      <UButton color="neutral" variant="soft" icon="i-lucide-pencil" class="mt-2 w-full justify-center whitespace-nowrap"
+               :ui="{ base: 'bg-white/10 text-white hover:bg-white/18 ring-white/15' }"
+               :disabled="!pid" @click="$emit('edit')">编辑项目</UButton>
     </div>
 
     <!-- 垂直菜单 -->
@@ -55,6 +60,7 @@ defineProps({
   projectOptions: { type: Array, default: () => [] },
   navItems: { type: Array, default: () => [] },
   aiMode: { type: String, default: '' },
+  assetPath: { type: String, default: '' },
 })
-defineEmits(['update:pid', 'create', 'remove', 'navigate'])
+defineEmits(['update:pid', 'create', 'remove', 'edit', 'navigate'])
 </script>

@@ -9,6 +9,7 @@ export const api = {
   testAiSettings: (body) => http.post('/settings/ai/test', body).then(r => r.data),
   projects: () => http.get('/projects').then(r => r.data),
   createProject: (body) => http.post('/projects', body).then(r => r.data),
+  updateProject: (pid, body) => http.put(`/projects/${pid}`, body).then(r => r.data),
   deleteProject: (pid) => http.delete(`/projects/${pid}`).then(r => r.data),
   functionalCases: (pid) => http.get(`/projects/${pid}/functional-cases`).then(r => r.data),
   functionalCase: (pid, id) => http.get(`/projects/${pid}/functional-cases/${id}`).then(r => r.data),

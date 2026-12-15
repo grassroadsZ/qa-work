@@ -2,6 +2,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,6 +10,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
+from ..config import settings
 from ..db import get_db
 from ..services import apifox, audit, cases, contract, dependencies, git_repo
 from .. import models as _m
@@ -29,6 +31,28 @@ def _project_out(p: models.Project) -> dict:
             "created_at": p.created_at.isoformat() if p.created_at else None}
 
 
+def _resolve_asset_path(raw: str, name: str) -> Path:
+    """资产仓库路径解析：留空自动建 data/assets/<slug>/；~/ 展开；
+    相对路径拼用户主目录（不按后端启动目录，避免建到 backend/ 下找不到）。"""
+    raw = (raw or "").strip()
+    if not raw:
+        slug = re.sub(r"[^\w\-]+", "-", name.strip(), flags=re.UNICODE).strip("-") or "project"
+        return (settings.data_dir / "assets" / slug).resolve()
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = Path.home() / path
+    return path.resolve()
+
+
+def _check_path_free(db: Session, path: Path, exclude_id: int | None = None):
+    q = db.query(models.Project).filter_by(asset_repo_path=str(path))
+    if exclude_id:
+        q = q.filter(models.Project.id != exclude_id)
+    other = q.first()
+    if other:
+        raise HTTPException(409, f"资产仓库路径已被项目「{other.name}」使用：{path}")
+
+
 @router.get("/projects")
 def list_projects(db: Session = Depends(get_db)):
     return [_project_out(p) for p in db.query(models.Project).order_by(models.Project.id)]
@@ -36,17 +60,52 @@ def list_projects(db: Session = Depends(get_db)):
 
 @router.post("/projects")
 async def create_project(body: schemas.ProjectCreate, db: Session = Depends(get_db)):
-    if db.query(models.Project).filter_by(name=body.name).first():
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422, "项目名不能为空")
+    if db.query(models.Project).filter_by(name=name).first():
         raise HTTPException(409, "项目名已存在")
-    async with git_repo.repo_lock(body.asset_repo_path):
-        repo = git_repo.init_asset_repo(body.asset_repo_path)
-    p = models.Project(name=body.name, asset_repo_path=str(repo), apifox_services_json="{}")
+    path = _resolve_asset_path(body.asset_repo_path, name)
+    _check_path_free(db, path)
+    async with git_repo.repo_lock(str(path)):
+        repo = git_repo.init_asset_repo(str(path))
+    p = models.Project(name=name, asset_repo_path=str(repo), apifox_services_json="{}")
     apifox.save_services(p, body.apifox_services)  # 密码加密存（无密钥明文兼容）
     db.add(p)
     db.commit()
     db.refresh(p)
     audit.add(db, p.id, "create_project", "project", p.id,
               detail={"name": p.name, "asset_repo_path": p.asset_repo_path})
+    db.commit()
+    return _project_out(p)
+
+
+@router.put("/projects/{pid}")
+async def update_project(pid: int, body: schemas.ProjectUpdate, db: Session = Depends(get_db)):
+    """编辑项目名/资产仓库路径；改路径初始化新目录结构，旧目录保留不动。"""
+    p = _project(db, pid)
+    old_name, old_path = p.name, p.asset_repo_path
+    if body.name is not None:
+        name = body.name.strip()
+        if not name:
+            raise HTTPException(422, "项目名不能为空")
+        dup = db.query(models.Project).filter_by(name=name).first()
+        if dup and dup.id != pid:
+            raise HTTPException(409, "项目名已存在")
+        p.name = name
+    if body.asset_repo_path is not None and body.asset_repo_path.strip():
+        path = _resolve_asset_path(body.asset_repo_path, p.name)
+        if str(path) != p.asset_repo_path:
+            _check_path_free(db, path, exclude_id=pid)
+            async with git_repo.repo_lock(str(path)):
+                repo = git_repo.init_asset_repo(str(path))
+            p.asset_repo_path = str(repo)
+    db.commit()
+    db.refresh(p)
+    audit.add(db, p.id, "update_project", "project", p.id,
+              detail={"old_name": old_name, "name": p.name,
+                      "old_asset_repo_path": old_path,
+                      "asset_repo_path": p.asset_repo_path})
     db.commit()
     return _project_out(p)
 

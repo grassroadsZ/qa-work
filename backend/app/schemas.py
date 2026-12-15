@@ -4,8 +4,13 @@ from pydantic import BaseModel
 
 class ProjectCreate(BaseModel):
     name: str
-    asset_repo_path: str
+    asset_repo_path: str = ""  # 留空自动建到 data/assets/<项目名slug>/
     apifox_services: dict = {}
+
+
+class ProjectUpdate(BaseModel):
+    name: str | None = None
+    asset_repo_path: str | None = None  # 改路径初始化新目录，旧目录保留不动
 
 
 class EnvironmentCreate(BaseModel):

@@ -4,14 +4,17 @@
       <!-- 左侧菜单栏（桌面固定） -->
       <aside class="sticky top-0 hidden h-screen w-60 shrink-0 lg:block">
         <AppSidebar :pid="pid" :project-options="projectOptions" :nav-items="navItems" :ai-mode="aiMode"
-                    @update:pid="onProject" @create="showCreate = true" @remove="removeProject" />
+                    :asset-path="currentProject?.asset_repo_path || ''"
+                    @update:pid="onProject" @create="showCreate = true" @edit="openEdit" @remove="removeProject" />
       </aside>
 
       <!-- 左侧菜单栏（移动抽屉） -->
       <USlideover v-model:open="drawerOpen" side="left" :ui="{ overlay: 'z-[60]', content: 'z-[60] w-72 max-w-[85vw]' }">
         <template #content>
           <AppSidebar :pid="pid" :project-options="projectOptions" :nav-items="navItems" :ai-mode="aiMode"
+                      :asset-path="currentProject?.asset_repo_path || ''"
                       @update:pid="onProject" @create="drawerOpen = false; showCreate = true"
+                      @edit="drawerOpen = false; openEdit()"
                       @remove="removeProject" @navigate="drawerOpen = false" />
         </template>
       </USlideover>
@@ -54,8 +57,9 @@
       <template #body>
         <div class="flex flex-col gap-4">
           <UFormField label="项目名"><UInput v-model="form.name" class="w-full" /></UFormField>
-          <UFormField label="资产仓库路径">
-            <UInput v-model="form.asset_repo_path" placeholder="/path/to/asset-repo" class="w-full" />
+          <UFormField label="资产仓库路径（可选）"
+                      help="存需求/功能用例/接口用例/契约/知识库的 Git 仓库。留空自动创建到平台 data/assets/项目名/；填相对路径按你的主目录解析。">
+            <UInput v-model="form.asset_repo_path" placeholder="留空自动创建，或填 ~/qa-assets/项目名" class="w-full" />
           </UFormField>
         </div>
       </template>
@@ -63,6 +67,24 @@
         <div class="flex w-full justify-end gap-2">
           <UButton color="neutral" variant="outline" @click="showCreate = false">取消</UButton>
           <UButton color="primary" @click="create">创建</UButton>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="showEdit" title="编辑项目" :ui="{ content: 'max-w-md' }">
+      <template #body>
+        <div class="flex flex-col gap-4">
+          <UFormField label="项目名"><UInput v-model="editForm.name" class="w-full" /></UFormField>
+          <UFormField label="资产仓库路径"
+                      help="改路径会在新目录初始化资产结构，旧目录保留不动（资产不会自动迁移）。相对路径按你的主目录解析。">
+            <UInput v-model="editForm.asset_repo_path" class="w-full" />
+          </UFormField>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="outline" @click="showEdit = false">取消</UButton>
+          <UButton color="primary" @click="saveEdit">保存</UButton>
         </div>
       </template>
     </UModal>
@@ -84,12 +106,13 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from './api'
-import { message, confirm, confirmState, settleConfirm } from './ui'
+import { message, confirm, confirmState, settleConfirm, errText } from './ui'
 import AppSidebar from './components/AppSidebar.vue'
 
 const route = useRoute()
-const projects = ref([]), pid = ref(null), showCreate = ref(false), aiMode = ref(''), drawerOpen = ref(false)
+const projects = ref([]), pid = ref(null), showCreate = ref(false), showEdit = ref(false), aiMode = ref(''), drawerOpen = ref(false)
 const form = ref({ name: '', asset_repo_path: '' })
+const editForm = ref({ name: '', asset_repo_path: '' })
 
 const NAV = [
   { label: '对话', icon: 'i-lucide-messages-square', to: '/chat' },
@@ -128,9 +151,25 @@ async function removeProject() {
 }
 function onProject(v) { pid.value = v; localStorage.setItem('pid', v) }
 async function create() {
-  const p = await api.createProject(form.value)
-  showCreate.value = false; pid.value = p.id; localStorage.setItem('pid', p.id)
-  message.success('项目已创建，资产仓库已初始化'); load()
+  try {
+    const p = await api.createProject(form.value)
+    showCreate.value = false; pid.value = p.id; localStorage.setItem('pid', p.id)
+    form.value = { name: '', asset_repo_path: '' }
+    message.success(`项目已创建，资产仓库：${p.asset_repo_path}`); load()
+  } catch (e) { message.error(errText(e)) }
+}
+function openEdit() {
+  const p = currentProject.value
+  if (!p) return
+  editForm.value = { name: p.name, asset_repo_path: p.asset_repo_path }
+  showEdit.value = true
+}
+async function saveEdit() {
+  try {
+    const p = await api.updateProject(pid.value, editForm.value)
+    showEdit.value = false
+    message.success(`项目已更新，资产仓库：${p.asset_repo_path}`); load()
+  } catch (e) { message.error(errText(e)) }
 }
 onMounted(load)
 // 设置页改完配置切页时刷新 mock/real 徽标
