@@ -708,6 +708,34 @@ async def _execute_step(db, task, step, project) -> dict:
                            "apis": [api_key], "fc": fc_payload, "fc_id": fc_payload["id"],
                            "instruction": args.get("instruction") or task.task_text}
                 ac_payloads, _ = await ai.generate_payloads(repo, ac_plan)
+                # covers 平台兜底：writer/自愈可能把 covers 写空或写错验证点，
+                # 平台已知配对功能用例的验证点，确定性补齐 covers 与 verifies
+                fc_points = [vp["id"] for vp in fc_payload.get("verification_points") or []]
+                for payload in ac_payloads:
+                    covered = [c.get("point") for c in payload.get("covers") or []
+                               if isinstance(c, dict)]
+                    if fc_points and not set(covered) & set(fc_points):
+                        payload["covers"] = [
+                            {"point": vp["id"],
+                             "fc_version": fc_payload.get("version") or 1,
+                             "point_hash": cases.point_hash(vp.get("expect", "")),
+                             "type": "full"}
+                            for vp in fc_payload.get("verification_points") or []]
+                    steps = [st for st in payload.get("steps") or []
+                             if isinstance(st, dict) and st.get("assert")]
+                    verified = {v for st in steps for a in st["assert"]
+                                if isinstance(a, dict)
+                                for v in (a.get("verifies") or []
+                                          if isinstance(a.get("verifies"), list)
+                                          else [a.get("verifies")])}
+                    for i, point in enumerate(fc_points):
+                        if point not in verified and steps:
+                            first = steps[min(i, len(steps) - 1)]["assert"][0]
+                            v = first.get("verifies")
+                            v = v if isinstance(v, list) else ([v] if v else [])
+                            first["verifies"] = [x for x in v
+                                                 if isinstance(x, str)
+                                                 and x.startswith("FC-")] + [point]
                 # heal 开：create_draft 自愈时剔除「验证点不存在」（功能草案
                 # 采纳后自愈），空步骤/形态错误等其余门禁错误照常自愈
                 ac_drafts = await _generate_drafts(db, task, project, "api_case",

@@ -202,7 +202,8 @@ def _normalize_ac(repo, p: dict) -> dict:
                     v = [v]
                 if isinstance(v, list):
                     a["verifies"] = [fix_point(x)[0] for x in v]
-    p.setdefault("status", "active")
+    if p.get("status") not in ("active", "deprecated"):
+        p["status"] = "active"
     p.setdefault("version", 1)
     return {k: p[k] for k in _AC_TOP_KEYS if k in p}
 
