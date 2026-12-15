@@ -48,7 +48,7 @@
         mock 模型模式
       </UBadge>
       <p class="text-[11px] leading-relaxed text-[#8fb8ab]">
-        需求 → 功能用例 → 接口用例<br>Git 为唯一事实源
+        需求 → 需求点 → 功能用例 → 接口用例<br>Git 为唯一事实源
       </p>
     </div>
   </div>

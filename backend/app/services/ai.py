@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from . import ai_settings, cases, contract, functions, gates, knowledge
 
-PROMPT_VERSION = "m7-req-review-1"
+PROMPT_VERSION = "m8-req-points-1"
 SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
                 "断言必须对应验证点的判定标准并带 verifies；SQL 只允许单条只读 SELECT + 绑定变量；"
                 "前置子流程用 include 引用已有接口用例不复制；参数函数先查 list_functions"
@@ -72,6 +72,13 @@ class ReviewQuestion(BaseModel):
     suggested_default: str = ""  # 建议默认口径，用户可一键采纳
 
 
+class RequirementPointOut(BaseModel):
+    title: str
+    rule: str = ""  # 业务规则摘要
+    boundary: str = ""  # 边界/异常
+    source_excerpt: str = ""  # 来源段落（需求原文摘录）
+
+
 class PlanOut(BaseModel):
     summary: str
     items: list[str] = []
@@ -79,6 +86,7 @@ class PlanOut(BaseModel):
     clarifications: list[str] = []
     review_findings: list[ReviewFinding] = []
     review_questions: list[ReviewQuestion] = []
+    requirement_points: list[RequirementPointOut] = []  # 需求拆点（功能用例按点分组生成）
 
 
 class DraftOut(BaseModel):
@@ -204,7 +212,7 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
                           "risk 风险点（资金冻结/状态流转/并发重复提交/交易时段等金融场景）；"
                           "每项给 severity（high/medium/low）。需要用户拍板的输出 review_questions："
                           "question + why（为什么重要、影响哪些用例）+ suggested_default（建议默认口径）+ severity，"
-                          "资金口径/异常流/口径冲突类定 high。最后输出生成计划 items。"
+                          "资金口径/异常流/口径冲突类定 high。评审后把需求拆成需求点 requirement_points：每点一个可独立验证的业务规则，含 title/rule（规则摘要）/boundary（边界异常）/source_excerpt（需求原文段落摘录）；用户可在计划卡增删改点。最后输出生成计划 items。"
                           f"{SYSTEM_RULES}"),
             tools=_tools(repo, ["search_requirements", "search_knowledge"], captured)),
         "api_planner": Agent(
@@ -278,6 +286,9 @@ async def make_plan(repo: Path, intent: str, ctx: dict) -> tuple[dict, list]:
         out = await _run_agent(repo, key, json.dumps(ctx, ensure_ascii=False, default=str), {})
         plan = {"intent": intent, "summary": out.summary, "items": out.items,
                 "apis": out.apis, "clarifications": out.clarifications,
+                "requirement_points": _normalize_points(
+                    [r.model_dump() for r in out.requirement_points], ctx)
+                if intent == "functional_case" else [],
                 "review": _normalize_review(
                     [f.model_dump() for f in out.review_findings],
                     [q.model_dump() for q in out.review_questions], ctx, "real")
@@ -285,8 +296,13 @@ async def make_plan(repo: Path, intent: str, ctx: dict) -> tuple[dict, list]:
                 **_plan_ctx(ctx),
                 **{k: ctx[k] for k in ("context", "conflicts", "references",
                                        "referenced_files", "knowledge_hits") if ctx.get(k)}}
+        if ctx.get("requirement_points"):
+            plan["requirement_points"] = ctx["requirement_points"]
         return plan, [{"tool": key, "output": out.summary, "duration_ms": int((time.time() - started) * 1000)}]
-    return _mock_plan(repo, intent, ctx)
+    plan, tools = _mock_plan(repo, intent, ctx)
+    if ctx.get("requirement_points"):
+        plan["requirement_points"] = ctx["requirement_points"]
+    return plan, tools
 
 
 async def generate_payloads(repo: Path, plan: dict) -> tuple[list[dict], list]:
@@ -527,6 +543,60 @@ def blocking_questions(plan: dict) -> list:
             if q.get("severity") == "high" and q.get("status") == "pending"]
 
 
+def _normalize_points(points: list, ctx: dict) -> list:
+    """统一需求点结构：补 key（计划内临时标识，确认落盘时分配 RP 编号）。"""
+    out = []
+    for i, r in enumerate(points or [], 1):
+        if not (r.get("title") or "").strip():
+            continue
+        out.append({"key": r.get("key") or f"P{i}", "title": r["title"].strip(),
+                    "rule": r.get("rule") or "", "boundary": r.get("boundary") or "",
+                    "source_excerpt": r.get("source_excerpt") or "",
+                    "requirement": ctx.get("requirement_file") or ""})
+    return out
+
+
+def _mock_split_points(text: str, ctx: dict) -> list:
+    """mock 规则拆点：金融关键词命中拆业务点，否则按标题/段落/规则句拆。"""
+    rules = [
+        (("限价", "买入", "下单", "委托"), "限价买入委托提交",
+         "客户提交限价买入委托，系统受理并返回委托编号，委托状态为已报", "价格/数量不合法时拒绝"),
+        (("冻结",), "委托资金冻结",
+         "委托受理后按委托金额冻结资金，撤单释放、成交扣减", "冻结金额增量须与委托金额一致"),
+        (("资金不足", "余额不足"), "资金不足拒绝下单",
+         "可用余额小于委托金额时拒绝下单并返回资金不足错误，资金不冻结", "余额恰等于委托金额时可下单"),
+        (("撤单",), "委托撤单与冻结释放",
+         "已报/部成委托可撤单，撤后状态为已撤并释放剩余冻结资金", "已成/已撤委托不可再撤"),
+        (("状态", "已报", "部成", "已成"), "委托状态流转",
+         "委托状态按已报→部成→已成流转，查询结果与实际一致", "废单状态需给出废单原因"),
+        (("涨跌停", "整数倍", "100", "上限", "最小"), "申报数量与价格边界",
+         "申报数量/价格须在允许范围内，超出拒绝", "边界值本身（最小数量、涨跌停价）可申报"),
+        (("交易时段", "交易时间", "非交易"), "交易时段限制",
+         "非交易时段提交委托按规则拒绝或预埋", "时段临界点提交的受理口径"),
+    ]
+    points, seen = [], set()
+    for keywords, title, rule, boundary in rules:
+        hit = next((k for k in keywords if k in text), None)
+        if hit and title not in seen:
+            seen.add(title)
+            excerpt = next((ln.strip() for ln in text.splitlines() if hit in ln), "")
+            points.append({"title": title, "rule": rule, "boundary": boundary,
+                           "source_excerpt": excerpt[:200]})
+    if not points:  # 通用拆分：标题行/编号条目/规则句
+        for line in text.splitlines():
+            s = line.strip().lstrip("#-*0123456789.、 ").strip()
+            if len(s) >= 8 and any(k in s for k in ("应", "须", "必须", "不得", "禁止", "支持", "返回", "校验")):
+                points.append({"title": s[:24], "rule": s, "boundary": "",
+                               "source_excerpt": line.strip()[:200]})
+            if len(points) >= 8:
+                break
+    if not points:
+        first = next((ln.strip().lstrip("# ") for ln in text.splitlines() if ln.strip()), "需求规则")
+        points.append({"title": first[:24], "rule": text.strip()[:300], "boundary": "",
+                       "source_excerpt": first[:200]})
+    return _normalize_points(points, ctx)
+
+
 def _mock_requirement_review(text: str, ctx: dict) -> dict:
     """mock 规则评审替身：按缺失关键词/模糊表述/金融风险点出评审项与疑问。"""
     findings, questions = [], []
@@ -623,10 +693,12 @@ def _mock_plan(repo, intent, ctx):
         if "撤单" in text:
             items.append("委托撤单成功（验证点：状态已撤、冻结资金释放）")
         review = _mock_requirement_review(text, ctx)
+        points = _mock_split_points(text, ctx)
         clarifications = [q["question"] for q in review["questions"]]
         plan = {"intent": intent, "summary": f"需求评审完成（{len(review['findings'])} 项发现、"
                 f"{len(review['questions'])} 条疑问），确认后生成 {len(items)} 条功能用例草案",
                 "items": items, "apis": [], "clarifications": clarifications,
+                "requirement_points": points,
                 "review": review, **_plan_ctx(ctx)}
     else:
         fc = ctx.get("fc") or {}
@@ -672,6 +744,7 @@ def _mock_generate(repo, plan):
                 "preconditions": ["客户已有一笔状态为已报的委托"],
                 "steps": ["对该委托提交撤单"],
                 "verification_points": [{"expect": "撤单成功，委托状态为已撤，冻结资金释放"}]})
+        _assign_points(payloads, plan)
         return payloads, [{"tool": "create_draft", "input": "functional_case",
                            "output": f"提交 {len(payloads)} 条功能用例草案（mock）"}]
     # 接口用例
@@ -739,6 +812,48 @@ def _mock_generate(repo, plan):
         payload["steps"][0]["body"][bad.group(1)] = {"source": "constant", "value": 100}
     return [payload], [{"tool": "get_contract", "input": add, "output": "已读字段表"},
                        {"tool": "create_draft", "input": "api_case", "output": "提交接口用例草案（mock）"}]
+
+
+_POINT_PAYLOAD_KEYS = [
+    ("限价买入成功", ("限价", "买入委托", "委托提交")),
+    ("资金不足委托失败", ("资金不足",)),
+    ("委托撤单成功", ("撤单",)),
+]
+
+
+def _assign_points(payloads: list, plan: dict):
+    """按需求点分组：已有用例按关键词挂点，未挂上的点补一条通用功能用例，保证每点可追溯。"""
+    points = [r for r in plan.get("requirement_points") or [] if r.get("id")]
+    if not points:
+        for p in payloads:
+            p.setdefault("requirement_points", [])
+        return
+    covered = set()
+    for payload in payloads:
+        keys = next((ks for title, ks in _POINT_PAYLOAD_KEYS if title == payload["title"]), ())
+        matched = [r for r in points
+                   if any(k in r["title"] or k in r.get("rule", "") for k in keys)]
+        if payload["title"] == "限价买入成功":  # 冻结/状态点由买入用例的验证点覆盖
+            matched += [r for r in points if r not in matched
+                        and any(k in r["title"] for k in ("冻结", "状态流转"))]
+        payload["requirement_points"] = [r["id"] for r in matched]
+        for i, vp in enumerate(payload.get("verification_points") or []):
+            if matched:
+                vp["requirement_point"] = matched[min(i, len(matched) - 1)]["id"]
+        covered.update(payload["requirement_points"])
+    refs = plan.get("references") or ([plan["requirement_file"]] if plan.get("requirement_file") else [])
+    for r in points:
+        if r["id"] in covered:
+            continue
+        payloads.append({
+            "title": r["title"], "requirement": plan.get("requirement_file", ""),
+            "references": refs, "status": "active", "tags": ["需求点覆盖"],
+            "requirement_points": [r["id"]],
+            "preconditions": ["客户已开户且状态正常，资金账户可用"],
+            "steps": [f"按需求点 {r['id']}《{r['title']}》的规则执行操作"],
+            "verification_points": [
+                {"expect": r.get("rule") or r["title"], "requirement_point": r["id"]}]})
+        covered.add(r["id"])
 
 
 def _mock_revise(kind, current, instruction):

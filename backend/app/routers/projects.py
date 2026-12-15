@@ -13,6 +13,7 @@ from .. import models, schemas
 from ..config import settings
 from ..db import get_db
 from ..services import apifox, audit, cases, contract, dependencies, git_repo
+from ..services import requirement_points as rp_svc
 from .. import models as _m
 
 router = APIRouter(prefix="/api", tags=["projects"])
@@ -146,7 +147,10 @@ def list_fcs(pid: int, db: Session = Depends(get_db)):
     repo = Path(_project(db, pid).asset_repo_path)
     fcs, acs = cases.scan_functional_cases(repo), cases.scan_api_cases(repo)
     cov = {p["point"]: p["status"] for p in cases.compute_coverage(fcs, acs)["points"]}
+    rp_titles = {r["id"]: r["title"] for r in rp_svc.scan_requirement_points(repo)}
     for fc in fcs:
+        fc["requirement_point_titles"] = {rid: rp_titles.get(rid, "")
+                                          for rid in fc.get("requirement_points") or []}
         for vp in fc.get("verification_points") or []:
             vp["coverage_status"] = cov.get(vp["id"], "uncovered")
     return fcs
@@ -230,6 +234,9 @@ def get_fc(pid: int, fc_id: str, db: Session = Depends(get_db)):
     repo = Path(_project(db, pid).asset_repo_path)
     for fc in cases.scan_functional_cases(repo):
         if fc["id"] == fc_id:
+            fc["requirement_point_details"] = [
+                r for r in rp_svc.scan_requirement_points(repo)
+                if r["id"] in (fc.get("requirement_points") or [])]
             fc["api_cases"] = [ac["id"] for ac in cases.scan_api_cases(repo)
                                if any(c["point"].startswith(fc_id + "-") for c in ac.get("covers") or [])]
             return fc

@@ -9,9 +9,9 @@ import re
 from pathlib import Path
 
 from ..config import settings
-from . import cases, knowledge
+from . import cases, knowledge, requirement_points as rp_svc
 
-ALLOWED_PREFIXES = ("requirements/", "functional-cases/", "knowledge/")
+ALLOWED_PREFIXES = ("requirements/", "requirement-points/", "functional-cases/", "knowledge/")
 
 
 def asset_suggest(repo: Path, q: str = "", limit: int = 20) -> list[dict]:
@@ -25,6 +25,11 @@ def asset_suggest(repo: Path, q: str = "", limit: int = 20) -> list[dict]:
         items.append({"type": "functional_case",
                       "file_path": f"functional-cases/{fc['file']}",
                       "title": f"{fc['id']} {fc['title']}", "id": fc["id"]})
+    for rp in rp_svc.scan_requirement_points(repo):
+        if rp.get("status") == "deprecated":
+            continue
+        items.append({"type": "requirement_point", "file_path": rp["file"],
+                      "title": f"{rp['id']} {rp['title']}", "id": rp["id"]})
     for kb in knowledge.scan_knowledge(repo):
         if kb.get("status") == "deprecated":
             continue
@@ -49,7 +54,7 @@ def read_asset(repo: Path, file_path: str) -> str | None:
 
 def parse_at_mentions(text: str) -> list[str]:
     """从消息文本里解析显式引用路径。"""
-    return re.findall(r"@((?:requirements|functional-cases|knowledge)/[\w\-./]+\.md)", text or "")
+    return re.findall(r"@((?:requirements|requirement-points|functional-cases|knowledge)/[\w\-./]+\.md)", text or "")
 
 
 def assemble(repo: Path, requirement_text: str, referenced_files: list[str] | None = None,

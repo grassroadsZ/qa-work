@@ -5,7 +5,7 @@ from pathlib import Path
 
 _locks: dict[str, asyncio.Lock] = {}
 
-ASSET_DIRS = ["requirements", "contracts", "functional-cases", "api-cases",
+ASSET_DIRS = ["requirements", "requirement-points", "contracts", "functional-cases", "api-cases",
               "functions", "files", "knowledge/raw"]
 GITIGNORE = "contracts/*/manifest.json\ncontracts/*/接口索引.md\n__pycache__/\n*.pyc\n"
 

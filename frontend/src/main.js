@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
 import Chat from './views/Chat.vue'
 import FunctionalCases from './views/FunctionalCases.vue'
+import RequirementPoints from './views/RequirementPoints.vue'
 import ApiCases from './views/ApiCases.vue'
 import Contracts from './views/Contracts.vue'
 import Environments from './views/Environments.vue'
@@ -17,6 +18,7 @@ const router = createRouter({
   routes: [
     { path: '/', redirect: '/chat' },
     { path: '/chat', component: Chat },
+    { path: '/requirement-points', component: RequirementPoints },
     { path: '/functional-cases', component: FunctionalCases },
     { path: '/api-cases', component: ApiCases },
     { path: '/contracts', component: Contracts },

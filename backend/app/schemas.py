@@ -112,6 +112,42 @@ class PlanAnswer(BaseModel):
     status: str = "answered"  # answered / default_accepted / deferred
 
 
+class PlanRequirementPoint(BaseModel):
+    key: str = ""
+    title: str
+    rule: str = ""
+    boundary: str = ""
+    source_excerpt: str = ""
+    requirement: str = ""
+
+
 class PlanConfirm(BaseModel):
     answers: list[PlanAnswer] = []
     force: bool = False  # 带疑问继续：显式跳过高严重未答阻断，留痕
+    requirement_points: list[PlanRequirementPoint] | None = None  # 计划卡增删改后的需求点
+
+
+class RequirementPointCreate(BaseModel):
+    title: str
+    rule: str = ""
+    boundary: str = ""
+    requirement: str = ""  # 来源需求文件
+    source_excerpt: str = ""
+    clarifications: str = ""
+    knowledge: list[str] = []
+
+
+class RequirementPointUpdate(BaseModel):
+    title: str | None = None
+    rule: str | None = None
+    boundary: str | None = None
+    requirement: str | None = None
+    status: str | None = None  # active / deprecated
+    source_excerpt: str | None = None
+    clarifications: str | None = None
+    knowledge: list[str] | None = None
+
+
+class RequirementPointSuggest(BaseModel):
+    text: str
+    requirement: str = ""

@@ -8,7 +8,7 @@ import yaml
 from sqlalchemy.orm import Session
 
 from .. import models
-from . import cases, dependencies, gates, git_repo
+from . import cases, dependencies, gates, git_repo, requirement_points as rp_svc
 
 LOCATIONS = ("path_params", "query", "headers", "body_fields", "response_fields")
 LOC_LABEL = {"path_params": "路径参数", "query": "Query 参数", "headers": "请求头",
@@ -227,6 +227,24 @@ def create_include_impacts(db: Session, project, repo: Path, child_id: str,
     return out
 
 
+def create_rp_impacts(db: Session, project, repo: Path, old_rp: dict,
+                      new_rp: dict) -> list[models.Impact]:
+    """需求点规则变更：关联功能用例标记需复查（pending impact，采纳修订后关闭）。"""
+    out = []
+    for fc in rp_svc.linked_fcs(new_rp["id"], cases.scan_functional_cases(repo)):
+        out.append(_upsert(db, project.id, "requirement_point", new_rp["id"],
+                           "functional_case", fc["id"], False,
+                           {"rp_id": new_rp["id"],
+                            "rp_version_before": old_rp.get("version"),
+                            "rp_version_after": new_rp.get("version"),
+                            "before_rule": old_rp.get("rule", ""),
+                            "after_rule": new_rp.get("rule", ""),
+                            "summary": f"需求点 {new_rp['id']}《{new_rp['title']}》规则已变更，"
+                                       f"{fc['id']} 需复查"}))
+    db.commit()
+    return out
+
+
 def impact_out(imp: models.Impact) -> dict:
     detail = json.loads(imp.change_detail_json or "{}")
     return {"id": imp.id, "project_id": imp.project_id, "source_type": imp.source_type,
@@ -271,7 +289,7 @@ def resolve_after_adopt(db: Session, project, repo: Path, kind: str, asset_id: s
                         commit: str) -> list[int]:
     """草案采纳后关闭对应 impact：接口用例采纳时已按当前契约重跑门禁且 covers 已刷齐，
     其 pending 契约/功能用例 impact 视为已同步；功能用例采纳关闭引用类 impact。"""
-    source_types = ("contract", "functional_case", "api_case_include") if kind == "api_case" else ("reference",)
+    source_types = ("contract", "functional_case", "api_case_include") if kind == "api_case" else ("reference", "requirement_point")
     rows = (db.query(models.Impact)
             .filter_by(project_id=project.id, affected_asset_id=asset_id, status="pending")
             .filter(models.Impact.source_type.in_(source_types)).all())

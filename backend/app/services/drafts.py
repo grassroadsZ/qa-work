@@ -70,6 +70,7 @@ def _normalize(db, repo, kind, payload, parent=None, project_id=None):
             vp.pop("point_hash", None)
             vp.pop("coverage_status", None)
         p.setdefault("references", [])
+        p.setdefault("requirement_points", [])
         p.setdefault("status", "active")
     return p
 

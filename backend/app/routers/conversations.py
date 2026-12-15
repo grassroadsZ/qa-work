@@ -21,6 +21,7 @@ from ..db import get_db
 from ..services import (ai, audit, cases, context as context_svc,
                         drafts as draft_svc, git_repo, knowledge,
                         report as report_svc)
+from ..services import requirement_points as rp_svc
 from .knowledge import record_conflicts, conflict_out
 
 router = APIRouter(prefix="/api", tags=["conversations"])
@@ -192,6 +193,9 @@ async def _make_plan(db, conv, project, intent, ctx):
     if review.get("findings"):
         text += "\n需求评审：" + "；".join(
             f"[{f['category']}/{f['severity']}] {f['title']}" for f in review["findings"])
+    if plan.get("requirement_points"):
+        text += "\n需求点（计划卡可增删改，确认后落盘）：" + "；".join(
+            f"{r.get('id') or r.get('key')} {r['title']}" for r in plan["requirement_points"])
     if review.get("questions"):
         text += "\n疑问清单（计划卡逐条回答，高严重未答阻断生成）：" + "；".join(
             f"{q['id']}[{q['severity']}] {q['question']}" for q in review["questions"])
@@ -223,6 +227,48 @@ def _apply_answers(plan, answers):
         elif answer:
             q["status"], q["answer"] = "answered", answer
     return plan
+
+
+def _apply_points(plan, points):
+    """计划卡增删改后的需求点合并进计划（None=未编辑，保持原拆点）。"""
+    if points is None:
+        return plan
+    plan["requirement_points"] = [
+        {"key": r.key or f"P{i}", "title": r.title.strip(), "rule": r.rule or "",
+         "boundary": r.boundary or "", "source_excerpt": r.source_excerpt or "",
+         "requirement": r.requirement or plan.get("requirement_file") or ""}
+        for i, r in enumerate(points, 1) if r.title.strip()]
+    return plan
+
+
+async def _persist_requirement_points(db, conv, project, plan):
+    """确认生成时需求点落盘 RP-xxxx 并 commit；澄清结论写入每点。已落盘不重复。"""
+    points = plan.get("requirement_points") or []
+    if plan.get("intent") != "functional_case" or not points or plan.get("points_persisted"):
+        return []
+    repo = Path(project.asset_repo_path)
+    conclusions = plan.get("clarification_conclusions") or []
+    reserved, rels = set(), []
+    async with git_repo.repo_lock(str(repo)):
+        for r in points:
+            if r.get("id") and rp_svc.get_requirement_point(repo, r["id"]):
+                continue
+            r["id"] = rp_svc.next_id(repo, reserved)
+            reserved.add(r["id"])
+            data = {**r, "status": "active", "version": 1, "knowledge": [],
+                    "requirement": r.get("requirement") or plan.get("requirement_file") or "",
+                    "clarifications": "\n".join(f"- {c}" for c in conclusions)}
+            rels.append(rp_svc.write_point(repo, data))
+        commit = git_repo.commit_paths(
+            repo, f"feat: 需求点落盘 {'、'.join(r['id'] for r in points)}", rels) if rels else ""
+    plan["points_persisted"] = True
+    audit.add(db, project.id, "persist_requirement_points", "requirement_point",
+              ",".join(r["id"] for r in points),
+              detail={"requirement_file": plan.get("requirement_file")}, commit_hash=commit)
+    db.commit()
+    return [_add_msg(db, conv, "system",
+                     f"需求点已落盘 {'、'.join(r['id'] + ' ' + r['title'] for r in points)}"
+                     + (f"，commit {commit[:8]}" if commit else ""))]
 
 
 async def _writeback_clarifications(db, conv, project, plan, force):
@@ -276,6 +322,7 @@ async def _writeback_clarifications(db, conv, project, plan, force):
 async def _generate(db, conv, project):
     plan = json.loads(conv.pending_plan_json)
     msgs = await _writeback_clarifications(db, conv, project, plan, bool(plan.get("force_continue")))
+    msgs += await _persist_requirement_points(db, conv, project, plan)
     conv.pending_plan_json = json.dumps(plan, ensure_ascii=False)
     db.commit()
     started = time.time()
@@ -384,6 +431,7 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
                    "references": plan.get("references"),
                    "referenced_files": plan.get("referenced_files"),
                    "knowledge_hits": plan.get("knowledge_hits"),
+                   "requirement_points": plan.get("requirement_points"),
                    "fc": next((f for f in cases.scan_functional_cases(repo) if f["id"] == plan.get("fc_id")), {})}
             msgs += await _make_plan(db, conv, project, plan["intent"], ctx)
         return msgs
@@ -493,7 +541,8 @@ def save_plan_answers(cid: int, body: schemas.PlanConfirm, db: Session = Depends
     conv = _conv(db, cid)
     if conv.stage != "awaiting_plan_confirm" or not conv.pending_plan_json:
         raise HTTPException(409, "当前没有待确认计划")
-    plan = _apply_answers(json.loads(conv.pending_plan_json), body.answers)
+    plan = _apply_points(_apply_answers(json.loads(conv.pending_plan_json), body.answers),
+                         body.requirement_points)
     conv.pending_plan_json = json.dumps(plan, ensure_ascii=False)
     db.commit()
     return _conv_out(conv)
@@ -506,7 +555,8 @@ async def confirm_plan(cid: int, body: schemas.PlanConfirm | None = None,
     if conv.stage != "awaiting_plan_confirm" or not conv.pending_plan_json:
         raise HTTPException(409, "当前没有待确认计划")
     body = body or schemas.PlanConfirm()
-    plan = _apply_answers(json.loads(conv.pending_plan_json), body.answers)
+    plan = _apply_points(_apply_answers(json.loads(conv.pending_plan_json), body.answers),
+                         body.requirement_points)
     blocking = ai.blocking_questions(plan)
     if blocking and not body.force:
         conv.pending_plan_json = json.dumps(plan, ensure_ascii=False)

@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .db import init_db
-from .routers import contracts, conversations, environments, executions, knowledge, projects, settings as settings_router
+from .routers import contracts, conversations, environments, executions, knowledge, projects, requirement_points, settings as settings_router
 from .services import ai, backup, scheduler
 
 app = FastAPI(title="qa-work")
@@ -18,6 +18,7 @@ app.include_router(environments.router)
 app.include_router(executions.router)
 app.include_router(knowledge.router)
 app.include_router(settings_router.router)
+app.include_router(requirement_points.router)
 
 
 @app.on_event("startup")

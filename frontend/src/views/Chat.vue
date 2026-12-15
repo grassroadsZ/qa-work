@@ -91,6 +91,27 @@
             <UAlert v-if="blockingCount" color="error" variant="subtle" class="mt-2"
                     :title="`还有 ${blockingCount} 条高严重程度疑问未回答，确认生成将被阻断`" />
           </template>
+          <template v-if="planPoints.length || conv.pending_plan.review">
+            <p class="review-title">需求点（拆点可增删改，确认后落盘 RP-xxxx，功能用例按点分组生成）</p>
+            <div v-for="(r, i) in planPoints" :key="r.key || i" class="question-box">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <UBadge size="sm" color="primary">{{ r.id || r.key || ('P' + (i + 1)) }}</UBadge>
+                <div style="flex:1;min-width:180px">
+                  <UInput v-model="r.title" placeholder="需求点标题" class="w-full" />
+                </div>
+                <UButton color="error" variant="outline" size="sm" @click="planPoints.splice(i, 1)">删点</UButton>
+              </div>
+              <UTextarea v-model="r.rule" :rows="2" class="w-full mt-2" placeholder="业务规则摘要" />
+              <UInput v-model="r.boundary" class="w-full mt-2" placeholder="边界/异常（可空）" />
+              <p v-if="r.source_excerpt" class="muted" style="margin:4px 0">来源段落：{{ r.source_excerpt }}</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-plus"
+                       @click="planPoints.push({ key: 'P' + Date.now(), title: '', rule: '', boundary: '', source_excerpt: '' })">
+                途中补充需求点</UButton>
+              <UButton color="neutral" variant="outline" size="sm" @click="savePlanEdits">保存回答与需求点</UButton>
+            </div>
+          </template>
           <p class="review-title">生成计划</p>
           <ul><li v-for="i in conv.pending_plan.items" :key="i">{{ i }}</li></ul>
           <p v-if="conv.pending_plan.apis?.length">接口：{{ conv.pending_plan.apis.join('、') }}</p>
@@ -126,7 +147,7 @@
         <div v-for="sug in suggestions" :key="sug.file_path" class="suggestion"
              @click="pickSuggestion(sug)">
           <UBadge size="sm">
-            {{ { requirement: '需求', functional_case: '功能用例', knowledge: '知识' }[sug.type] }}</UBadge>
+            {{ { requirement: '需求', requirement_point: '需求点', functional_case: '功能用例', knowledge: '知识' }[sug.type] }}</UBadge>
           {{ sug.title }} <span class="muted">{{ sug.file_path }}</span>
         </div>
       </div>
@@ -153,7 +174,7 @@ const conversations = ref([]), conv = ref(null), messages = ref([]), cid = ref(n
 const input = ref(route.query.prefill || ''), busy = ref(false), aiMode = ref('')
 const autoConfirm = ref(false), refreshKey = ref(0), scrollBox = ref(null)
 const referencedFiles = ref([]), suggestions = ref([]), rulings = ref({}), fileInput = ref(null)
-const answers = ref({}), answerStatus = ref({})
+const answers = ref({}), answerStatus = ref({}), planPoints = ref([])
 
 async function loadList() {
   conversations.value = await api.conversations(props.pid)
@@ -165,6 +186,7 @@ async function open(id) {
   messages.value = conv.value.messages
   autoConfirm.value = conv.value.auto_confirm_plan
   answers.value = {}; answerStatus.value = {}
+  planPoints.value = JSON.parse(JSON.stringify(conv.value.pending_plan?.requirement_points || []))
   for (const q of conv.value.pending_plan?.review?.questions || []) {
     if (q.answer) answers.value[q.id] = q.answer
     if (q.status && q.status !== 'pending') answerStatus.value[q.id] = q.status
@@ -215,15 +237,21 @@ function collectAnswers() {
 async function acceptDefault(q) {
   answers.value[q.id] = q.suggested_default
   answerStatus.value[q.id] = 'default_accepted'
-  try { await api.savePlanAnswers(cid.value, collectAnswers()) } catch (e) { message.error(errText(e)) }
+  try { await api.savePlanAnswers(cid.value, collectAnswers(), planPoints.value) } catch (e) { message.error(errText(e)) }
 }
 async function deferQuestion(q) {
   answerStatus.value[q.id] = 'deferred'
-  try { await api.savePlanAnswers(cid.value, collectAnswers()) } catch (e) { message.error(errText(e)) }
+  try { await api.savePlanAnswers(cid.value, collectAnswers(), planPoints.value) } catch (e) { message.error(errText(e)) }
+}
+async function savePlanEdits() {
+  try {
+    await api.savePlanAnswers(cid.value, collectAnswers(), planPoints.value)
+    message.success('回答与需求点已保存')
+  } catch (e) { message.error(errText(e)) }
 }
 async function confirmPlan(force) {
   busy.value = true
-  try { await api.confirmPlan(cid.value, { answers: collectAnswers(), force: !!force }); await reload() }
+  try { await api.confirmPlan(cid.value, { answers: collectAnswers(), force: !!force, requirement_points: planPoints.value }); await reload() }
   catch (e) { message.error(errText(e)) }
   busy.value = false
 }

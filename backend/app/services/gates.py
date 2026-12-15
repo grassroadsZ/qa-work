@@ -10,7 +10,7 @@ G11 前置条件未落 setup（Warning）。
 import re
 from pathlib import Path
 
-from . import cases, contract, dependencies, functions, knowledge
+from . import cases, contract, dependencies, functions, knowledge, requirement_points as rp_svc
 
 PARAM_CONTAINERS = ("body", "params", "query", "path_params", "headers")
 SOURCES = {"constant", "func", "ref", "sql", "file"}
@@ -220,6 +220,15 @@ def _gates_fc(repo, p, g):
     for fc in cases.scan_functional_cases(repo):
         if fc.get("title") == p.get("title") and fc.get("id") != p.get("id") and fc.get("status") != "deprecated":
             g.error("G7", f"与 {fc['id']} 标题重复: {p.get('title')}")
+    # 需求点关联：存量用例无关联不报错；声明了就必须存在（防编造 RP 编号）
+    known_rps = {r["id"] for r in rp_svc.scan_requirement_points(repo)}
+    for rp_id in p.get("requirement_points") or []:
+        if rp_id not in known_rps:
+            g.error("G7", f"所属需求点 {rp_id} 不存在（先在需求点页创建或计划确认落盘）")
+    for vp in vps:
+        if isinstance(vp, dict) and vp.get("requirement_point") \
+                and vp["requirement_point"] not in known_rps:
+            g.error("G7", f"验证点 {vp.get('id')} 所属需求点 {vp['requirement_point']} 不存在")
 
 
 def _gates_ac(repo, p, g):

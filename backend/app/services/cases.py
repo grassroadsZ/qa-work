@@ -36,7 +36,10 @@ def render_functional_case(data: dict) -> str:
     lines += ["", "## 操作步骤"]
     lines += [f"{i}. {s}" for i, s in enumerate(data.get("steps") or [], 1)]
     lines += ["", "## 验证点"]
-    lines += [f"- **{vp['id']}**：{vp['expect']}" for vp in data.get("verification_points") or []]
+    lines += [f"- **{vp['id']}**" + (f"（{vp['requirement_point']}）" if vp.get("requirement_point") else "")
+              + f"：{vp['expect']}" for vp in data.get("verification_points") or []]
+    if data.get("requirement_points"):
+        lines += ["", "## 所属需求点", "、".join(data["requirement_points"])]
     return "\n".join(lines) + "\n"
 
 

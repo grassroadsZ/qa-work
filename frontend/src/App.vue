@@ -48,7 +48,7 @@
         </main>
 
         <footer class="border-t border-[#d8e2dd] px-6 py-3 text-center text-xs text-[#7a8d86]">
-          需求 → 功能用例 → 接口用例 · Git 为唯一事实源
+          需求 → 需求评审 → 需求点 → 功能用例 → 接口用例 · Git 为唯一事实源
         </footer>
       </div>
     </div>
@@ -116,6 +116,7 @@ const editForm = ref({ name: '', asset_repo_path: '' })
 
 const NAV = [
   { label: '对话', icon: 'i-lucide-messages-square', to: '/chat' },
+  { label: '需求点', icon: 'i-lucide-git-branch', to: '/requirement-points' },
   { label: '功能用例', icon: 'i-lucide-list-checks', to: '/functional-cases' },
   { label: '接口用例', icon: 'i-lucide-code-xml', to: '/api-cases' },
   { label: '契约', icon: 'i-lucide-file-text', to: '/contracts' },

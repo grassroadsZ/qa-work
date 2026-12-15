@@ -30,8 +30,14 @@
         <template v-if="detail">
           <h4>前置条件</h4><ol><li v-for="p in detail.preconditions" :key="p">{{ p }}</li></ol>
           <h4>操作步骤</h4><ol><li v-for="s in detail.steps" :key="s">{{ s }}</li></ol>
+          <h4>所属需求点</h4>
+          <p v-if="detail.requirement_point_details?.length">
+            <UBadge v-for="r in detail.requirement_point_details" :key="r.id" size="sm" color="primary" class="mr-1">
+              {{ r.id }} {{ r.title }}</UBadge></p>
+          <p v-else class="muted">未关联需求点（存量用例）</p>
           <h4>验证点</h4>
-          <p v-for="vp in detail.verification_points" :key="vp.id"><b>{{ vp.id }}</b>：{{ vp.expect }}</p>
+          <p v-for="vp in detail.verification_points" :key="vp.id"><b>{{ vp.id }}</b>
+            <UBadge v-if="vp.requirement_point" size="sm">{{ vp.requirement_point }}</UBadge>：{{ vp.expect }}</p>
           <h4>关联接口用例</h4><p>{{ detail.api_cases?.join(', ') || '无' }}</p>
         </template>
       </template>
@@ -54,6 +60,9 @@ const columns = [
   { accessorKey: 'title', header: '标题' },
   { accessorKey: 'version', header: '版本' },
   { accessorKey: 'status', header: '状态' },
+  { id: 'rp', header: '所属需求点', cell: ({ row }) => space(
+      (row.original.requirement_points || []).map(id =>
+        badge('primary', `${id} ${row.original.requirement_point_titles?.[id] || ''}`.trim()))) },
   { id: 'vp', header: '验证点覆盖', cell: ({ row }) => space(
       (row.original.verification_points || []).map(vp =>
         badge(covType[vp.coverage_status], `${vp.id} ${covLabel[vp.coverage_status]}`))) },
