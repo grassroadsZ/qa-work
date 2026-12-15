@@ -70,10 +70,109 @@ def _normalize(db, repo, kind, payload, parent=None, project_id=None):
             vp["id"] = f"{p['id']}-V{i}"
             vp.pop("point_hash", None)
             vp.pop("coverage_status", None)
+        # steps 断言 verifies 的 VPn 占位同步改成正式验证点编号，
+        # 免得下游 ac_writer 把 VPn 当 covers.point 照抄（M5 实测）
+        for step in p.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            for a in step.get("assertions") or []:
+                if isinstance(a, dict) and re.fullmatch(r"VP(\d+)", str(a.get("verifies") or "")):
+                    a["verifies"] = f"{p['id']}-V{a['verifies'][2:]}"
         p.setdefault("references", [])
         p.setdefault("requirement_points", [])
         p.setdefault("status", "active")
+        p.setdefault("version", 1)
+    if kind == "api_case":
+        p = _normalize_ac(repo, p)
     return p
+
+
+_AC_TOP_KEYS = ("id", "title", "status", "version", "tags", "requires_trading_hours",
+                "covers", "setup", "steps", "teardown")
+_POINT_RE = re.compile(r"FC-\d+-V\d+$")
+
+
+def _normalize_ac(repo, p: dict) -> dict:
+    """接口用例 payload 确定性纠偏（M5 真实模型实测的形态偏差）：
+    covers.point 写成 VPn 占位/与 point_hash 互换、fc_version 写成 status 值、
+    参数写成 params:{"query.x":...}、断言 expected/verifies 字符串形态、
+    顶层混入计划字段（fc_id/intent/apis 等）落盘成垃圾 YAML。
+    只做无歧义的形态修正，内容对错仍归门禁+审稿。"""
+    # VPn 占位 -> 正式验证点编号（payload 自带 verification_points 时可映射）
+    vp_map, vp_expect = {}, {}
+    for vp in p.get("verification_points") or []:
+        if not isinstance(vp, dict):
+            continue
+        vid, ph = str(vp.get("id") or ""), str(vp.get("point_hash") or "")
+        if _POINT_RE.fullmatch(ph):
+            vp_map[vid] = ph
+            if vp.get("expect"):
+                vp_expect[ph] = vp["expect"]
+        elif _POINT_RE.fullmatch(vid) and vp.get("expect"):
+            vp_expect[vid] = vp["expect"]
+    fcs = {f["id"]: f for f in cases.scan_functional_cases(repo)}
+    repo_points = {vp["id"]: (fc, vp) for fc in fcs.values()
+                   for vp in fc.get("verification_points") or []}
+
+    def fix_point(point, point_hash=""):
+        point, point_hash = str(point or ""), str(point_hash or "")
+        if point in vp_map:
+            point = vp_map[point]
+        elif not _POINT_RE.fullmatch(point) and _POINT_RE.fullmatch(point_hash):
+            point, point_hash = point_hash, ""
+        return point, point_hash
+
+    covers = []
+    for c in p.get("covers") or []:
+        if not isinstance(c, dict):
+            continue
+        point, ph = fix_point(c.get("point"), c.get("point_hash"))
+        fc_id = point.rsplit("-V", 1)[0] if _POINT_RE.fullmatch(point) else ""
+        version = c.get("fc_version")
+        if not isinstance(version, int):
+            version = (fcs.get(fc_id) or {}).get("version") or 1
+        if not re.fullmatch(r"[0-9a-f]{8}", ph):
+            expect = vp_expect.get(point) or (repo_points.get(point) or (None, {}))[1].get("expect")
+            ph = cases.point_hash(expect) if expect else ph
+        covers.append({"point": point, "fc_version": version, "point_hash": ph,
+                       "type": c.get("type") if c.get("type") in ("full", "partial") else "full"})
+    if covers:
+        p["covers"] = covers
+    for section in ("setup", "steps", "teardown"):
+        for step in p.get(section) or []:
+            if not isinstance(step, dict):
+                continue
+            step.pop("seq", None)
+            step.pop("method", None)
+            step.pop("path", None)
+            params = step.get("params")
+            if isinstance(params, dict) and not step.get("include"):
+                rest = {}
+                for k, v in params.items():
+                    m = re.match(r"(query|body|path_params|headers)\.(.+)$", str(k))
+                    if m:
+                        step.setdefault(m.group(1), {})[m.group(2)] = v
+                    else:
+                        rest[k] = v
+                if rest:
+                    step["params"] = rest
+                else:
+                    step.pop("params", None)
+            for a in step.get("assert") or []:
+                if not isinstance(a, dict):
+                    continue
+                if "value" not in a and "expected" in a:
+                    a["value"] = a.pop("expected")
+                else:
+                    a.pop("expected", None)
+                v = a.get("verifies")
+                if isinstance(v, str):
+                    v = [v]
+                if isinstance(v, list):
+                    a["verifies"] = [fix_point(x)[0] for x in v]
+    p.setdefault("status", "active")
+    p.setdefault("version", 1)
+    return {k: p[k] for k in _AC_TOP_KEYS if k in p}
 
 
 def structured_diff(before, after, path="") -> list[dict]:
