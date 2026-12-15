@@ -13,6 +13,9 @@
 
 后端主要依赖（requirements.txt）：FastAPI、uvicorn、SQLAlchemy 2、pydantic 2、
 openai-agents、httpx、PyYAML、python-docx、openpyxl、cryptography。
+依赖均带版本上限防上游破坏性变更；其中 openai-agents==0.8.4（支持 Python 3.9 的
+最后一版）+ openai>=2.19,<2.45 + pydantic<2.14 为已验证组合（openai 2.46 起与
+agents 0.8.4 不兼容，真实模型路径会 500），不要单独升级其中任一包。
 前端主要依赖（frontend/package.json）：Vue 3.5、Nuxt UI 4.13、Tailwind CSS 4.3、Vite 6。
 
 ## 启动

@@ -6,6 +6,7 @@ from __future__ import annotations
 """
 import io
 import json
+import logging
 import re
 import time
 from datetime import date
@@ -24,6 +25,7 @@ from ..services import (ai, audit, cases, context as context_svc,
 from ..services import requirement_points as rp_svc
 from .knowledge import record_conflicts, conflict_out
 
+logger = logging.getLogger(__name__)
 CAT_ZH = {'completeness': '完整性', 'consistency': '一致性', 'testability': '可测性', 'risk': '风险'}
 SEV_ZH = {'high': '高', 'medium': '中', 'low': '低'}
 router = APIRouter(prefix="/api", tags=["conversations"])
@@ -68,6 +70,17 @@ def _add_msg(db, conv, role, content, draft_id=None, agent_run_id=None, referenc
     db.commit()
     db.refresh(m)
     return m
+
+
+def _ai_error_msg(db, conv, exc):
+    """Agent 调用异常兜底：堆栈进日志，对话里回人话系统消息，不 500。"""
+    logger.exception("模型调用失败 conversation=%s", conv.id)
+    db.rollback()
+    detail = f"{type(exc).__name__}: {exc}"[:300]
+    return _add_msg(db, conv, "system",
+                    f"模型调用失败：{detail}\n"
+                    "请检查设置页的网关地址、API Key 与模型名是否可用（可用测试连接验证），"
+                    "修正后重新发送即可；本次消息已保留，完整堆栈见后端日志。")
 
 
 def _record_run(db, conv, agent_name, tool_calls, started):
@@ -533,9 +546,14 @@ async def send_message(cid: int, body: schemas.MessageCreateV2, request: Request
     conv = _conv(db, cid)
     if not body.content.strip():
         raise HTTPException(422, "消息内容不能为空")
-    msgs = await _handle_message(db, conv, body.content.strip(),
-                                 referenced_files=body.referenced_files,
-                                 context_budget=body.context_budget)
+    try:
+        msgs = await _handle_message(db, conv, body.content.strip(),
+                                     referenced_files=body.referenced_files,
+                                     context_budget=body.context_budget)
+    except HTTPException:
+        raise
+    except Exception as exc:  # 模型/网关异常回人话，不 500
+        msgs = [_ai_error_msg(db, conv, exc)]
     db.refresh(conv)
     payload = {"conversation": _conv_out(conv), "messages": [_msg_out(db, m) for m in msgs]}
     if "text/event-stream" in request.headers.get("accept", ""):  # §8 SSE：逐条推消息与状态
@@ -583,7 +601,12 @@ async def confirm_plan(cid: int, body: schemas.PlanConfirm | None = None,
     msgs = []
     if plan["force_continue"]:
         msgs.append(_add_msg(db, conv, "system", "用户显式带疑问继续，跳过高严重疑问阻断（留痕）。"))
-    msgs += await _generate(db, conv, _project(db, conv.project_id))
+    try:
+        msgs += await _generate(db, conv, _project(db, conv.project_id))
+    except HTTPException:
+        raise
+    except Exception as exc:  # 模型/网关异常回人话，不 500；计划保留可重试
+        msgs.append(_ai_error_msg(db, conv, exc))
     db.refresh(conv)
     return {"conversation": _conv_out(conv), "messages": [_msg_out(db, m) for m in msgs]}
 
