@@ -48,7 +48,7 @@ ALLOWED_ARGS = {
     "sync_apifox": {"services"}, "detect_changes": set(),
     "generate_functional_cases": {"requirement_file", "requirement_text", "instruction"},
     "generate_api_cases": {"fc_ids", "fc_id", "instruction"},
-    "generate_case_for_api": {"api_keys", "api_key", "instruction"},
+    "generate_case_for_api": {"api_keys", "api_key", "failed_from_step", "instruction"},
     "summarize": {"instruction"},
 }
 ENV_TOOLS = {"inspect_apis", "run_api_cases", "rerun_failed"}
@@ -113,6 +113,9 @@ def _step_scope(db, project, tool, args) -> dict:
     elif tool == "generate_case_for_api":
         keys = args.get("api_keys") or ([args["api_key"]] if args.get("api_key") else [])
         scope = {"total": len(keys), "api_keys": keys[:50]}
+        if args.get("failed_from_step"):
+            # 巡检失败清单执行后才知道，计划卡明示动态范围
+            scope["failed_from_step"] = args["failed_from_step"]
     elif tool == "sync_apifox":
         scope = {"services": args.get("services") or []}
     if tool in ENV_TOOLS:
@@ -139,8 +142,11 @@ def _estimate(tool, scope) -> str:
         "generate_functional_cases": "约 2 次模型调用 + 审稿，产出功能用例草案待采纳",
         "generate_api_cases": f"{total} 个功能用例，约 {total * 3} 次模型调用"
                               "（规划+生成+审稿），产出草案待采纳",
-        "generate_case_for_api": f"{total} 个接口，约 {total * 4} 次模型调用，"
-                                 "产出功能+接口用例草案待采纳（先采纳功能用例）",
+        "generate_case_for_api": (f"巡检步骤 {scope['failed_from_step']} 失败的接口"
+                                  "（数量执行后确定），逐个产出功能+接口用例草案待采纳"
+                                  if scope.get("failed_from_step") else
+                                  f"{total} 个接口，约 {total * 4} 次模型调用，"
+                                  "产出功能+接口用例草案待采纳（先采纳功能用例）"),
         "summarize": "模型调用 1 次",
     }.get(tool, "只读查询")
 
@@ -162,12 +168,26 @@ def normalize_plan(db, project, plan: dict) -> dict:
         q.setdefault("answer", "")
         questions.append(q)
     out_steps = []
+    id_map = {}
     for i, step in enumerate(steps, 1):
+        if step.get("id"):
+            id_map[str(step["id"])] = f"s{i}"
         tool = step.get("tool") or ""
         if tool not in TOOL_KIND:
             raise ValueError(f"计划包含未知工具 {tool}，已拒绝（删除/采纳/改配置类动作不在工具集内）")
         args = {k: v for k, v in (step.get("args") or {}).items()
                 if k in ALLOWED_ARGS[tool] and v not in (None, "")}
+        if tool == "generate_case_for_api":
+            if args.get("failed_from_step"):
+                args["failed_from_step"] = id_map.get(str(args["failed_from_step"]),
+                                                      args["failed_from_step"])
+            elif not (args.get("api_keys") or args.get("api_key")):
+                # 「巡检失败的生成草案」：失败清单计划时未知，模型只能给空 api_keys；
+                # 平台自动链到前面最近的巡检步骤，执行时取其失败清单（M5 实测）
+                prev = next((o for o in reversed(out_steps)
+                             if o["tool"] == "inspect_apis"), None)
+                if prev:
+                    args["failed_from_step"] = prev["id"]
         scope = _step_scope(db, project, tool, args)
         if tool in ENV_TOOLS:
             if scope.get("environment_id"):
@@ -533,6 +553,7 @@ async def _execute_step(db, task, step, project) -> dict:
                       "scope": args, "status": "cancelled" if summary["cancelled"] else "done",
                       "scope_label": json.dumps(args, ensure_ascii=False)}, summary)
         failures = [r for r in summary["results"] if r["status"] == "failed"][:50]
+        skipped_items = [r for r in summary["results"] if r["status"] == "skipped"][:50]
         return {"total": summary["total"], "passed": summary["passed"],
                 "failed": summary["failed"], "skipped": summary["skipped"],
                 "by_category": summary["by_category"], "cancelled": summary["cancelled"],
@@ -540,6 +561,9 @@ async def _execute_step(db, task, step, project) -> dict:
                 "failures": [{k: r[k] for k in ("api_key", "module", "category",
                                                 "status_code", "message")}
                              for r in failures],
+                "skipped_items": [{k: r[k] for k in ("api_key", "module", "category",
+                                                     "message")}
+                                  for r in skipped_items],
                 "message": f"巡检 {summary['total']} 个接口：通过 {summary['passed']}，"
                            f"失败 {summary['failed']}，跳过 {summary['skipped']}"}
     if tool == "run_api_cases":
@@ -644,7 +668,21 @@ async def _execute_step(db, task, step, project) -> dict:
     if tool == "generate_case_for_api":
         keys = args.get("api_keys") or ([args["api_key"]] if args.get("api_key") else [])
         if not keys:
-            raise ValueError("generate_case_for_api 需要 api_keys")
+            # 动态范围：取前置巡检步骤的失败清单（failed_from_step 指定，
+            # 没指定时退到最近一个已完成的巡检步骤）
+            prev_steps = [s for s in _steps(db, task) if s.id != step.id
+                          and s.tool == "inspect_apis" and s.status == "done"]
+            src = next((s for s in prev_steps
+                        if s.step_key == args.get("failed_from_step")), None) \
+                or (prev_steps[-1] if prev_steps else None)
+            if src and src.result_json:
+                keys = [f["api_key"] for f in
+                        (json.loads(src.result_json).get("failures") or [])]
+            if src and not keys:
+                return {"draft_ids": [], "failures": [],
+                        "message": "巡检无失败接口，不生成草案"}
+        if not keys:
+            raise ValueError("generate_case_for_api 需要 api_keys 或前置巡检步骤")
         ops = {o["api_key"]: o for o in contract.scan_contracts(repo)}
         draft_ids, failures = [], []
         for api_key in keys:

@@ -292,7 +292,7 @@ TASK_AGENT_RULES = """你是通用任务 Agent。用户一句话任务，你先�
 可用步骤工具（tool 字段只能填这些，args 按说明填）：
 - 只读（kind=readonly）：list_contracts{keyword,service,module,method,page} / get_contract{api_key} / count_contracts{service,module,method} / list_functional_cases{keyword,page} / get_functional_case{fc_id} / list_api_cases{keyword,tag,page} / get_api_case{ac_id} / coverage_report{service,module,page} / list_requirement_points{status,page} / search_knowledge{keyword} / search_requirements{keyword} / list_environments{} / list_executions{status,since,page} / get_report{execution_id} / list_impacts{status,page} / list_functions{}
 - 执行（kind=execute，须用户确认范围+环境）：inspect_apis{service,module,method,keyword,environment_id,concurrency} 接口巡检逐个调用；run_api_cases{ac_ids 或 fc_ids/tags 筛选,environment_id,concurrency} 批量执行接口用例；rerun_failed{since,environment_id} 重跑失败用例；sync_apifox{services:[服务名]} 同步接口库；detect_changes{} 本地变更检测生成影响清单
-- 草案（kind=draft，产出进草案、采纳才落盘）：generate_functional_cases{requirement_file 或 requirement_text,instruction}；generate_api_cases{fc_ids:[...],instruction} 逐功能用例生成接口用例草案；generate_case_for_api{api_keys:[...],instruction} 逐接口补用例草案（批量一步传全部 api_keys，不要一接口一步）
+- 草案（kind=draft，产出进草案、采纳才落盘）：generate_functional_cases{requirement_file 或 requirement_text,instruction}；generate_api_cases{fc_ids:[...],instruction} 逐功能用例生成接口用例草案；generate_case_for_api{api_keys:[...],instruction} 逐接口补用例草案（批量一步传全部 api_keys，不要一接口一步）；「巡检失败的生成草案」这类失败清单计划时未知的，用 generate_case_for_api{failed_from_step:"巡检步骤id",instruction}，平台执行时取该巡检步骤的失败清单
 - 模型（kind=model）：summarize{} 汇总前面步骤结果下结论
 
 规划规则：
