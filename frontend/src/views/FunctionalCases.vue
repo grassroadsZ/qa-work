@@ -2,18 +2,26 @@
   <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
-      <span>覆盖率（系统统计）：<b class="ok-text">已同步 {{ cov.summary?.synced ?? 0 }}</b> /
+      <span>覆盖率（全量统计）：<b class="ok-text">已同步 {{ cov.summary?.synced ?? 0 }}</b> /
         <b class="warn-text">已过期 {{ cov.summary?.stale ?? 0 }}</b> /
         <b class="err-text">未覆盖 {{ cov.summary?.uncovered ?? 0 }}</b></span>
       <span class="spacer" />
+      <UInput v-model="keyword" placeholder="搜索：编号 / 标题 / 标签 / 需求点" class="w-72 max-w-[80vw]"
+              icon="i-lucide-search" @update:model-value="onKeyword" />
       <input ref="fileInput" type="file" accept=".xlsx,.xls" class="hidden"
              @change="(e) => { importExcel(e.target.files[0]); e.target.value = '' }" />
       <UButton color="primary" icon="i-lucide-upload" @click="fileInput.click()">Excel 存量导入</UButton>
       <a :href="api.exportFunctionalCases(pid, 'markdown')"><UButton color="neutral" variant="outline">导出 Markdown</UButton></a>
       <a :href="api.exportFunctionalCases(pid, 'csv')"><UButton color="neutral" variant="outline">导出 CSV</UButton></a>
     </div>
-    <UTable empty="暂无数据" :columns="columns" :data="rows" class="page-card"
-            :ui="{ tr: 'cursor-pointer' }" @select="(e, row) => open(row.original)" />
+    <div class="page-card overflow-x-auto">
+      <UTable :empty="keyword ? '没有匹配的功能用例，换个关键词试试' : '暂无数据'"
+              :columns="columns" :data="rows"
+              :ui="{ tr: 'cursor-pointer' }" @select="(e, row) => open(row.original)" />
+    </div>
+    <ListPager :page="page" :page-size="pageSize" :total="total" :all-total="allTotal"
+               @update:page="(p) => { page = p; loadCases() }"
+               @update:page-size="(s) => { pageSize = s; page = 1; loadCases() }" />
     <UModal v-model:open="showImport" title="Excel 导入结果（草案逐条采纳）" :ui="{ content: 'max-w-3xl' }">
       <template #body>
       <p v-if="importResult">共解析 {{ importResult.total }} 条，生成草案 {{ importResult.created.length }} 条，
@@ -52,8 +60,12 @@ const router = useRouter()
 import { api } from '../api'
 import { message, errText } from '../ui'
 import DraftCard from './DraftCard.vue'
+import ListPager from '../components/ListPager.vue'
 const props = defineProps({ pid: Number })
 const rows = ref([]), cov = ref({}), detail = ref(null), show = ref(false)
+const keyword = ref(''), page = ref(1), pageSize = ref(50), total = ref(0), allTotal = ref(0)
+let kwTimer = null
+function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(() => { page.value = 1; loadCases() }, 300) }
 const showImport = ref(false), importResult = ref(null), refreshKey = ref(0), fileInput = ref(null)
 const covLabel = { synced: '已同步', stale: '已过期', uncovered: '未覆盖' }
 const covType = { synced: 'success', stale: 'warning', uncovered: 'error' }
@@ -72,9 +84,15 @@ const columns = [
       onClick: () => router.push({ path: '/chat', query: { prefill: `为 ${row.original.id} 生成接口用例`, autosend: '1' } }) }) },
 ]
 async function open(row) { detail.value = await api.functionalCase(props.pid, row.id); show.value = true }
+async function loadCases() {
+  if (!props.pid) return
+  const r = await api.functionalCases(props.pid, {
+    keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
+  rows.value = r.items; total.value = r.total; allTotal.value = r.all_total; page.value = r.page
+}
 async function load() {
   if (!props.pid) return
-  rows.value = await api.functionalCases(props.pid); cov.value = await api.coverage(props.pid)
+  await loadCases(); cov.value = await api.coverage(props.pid)  // 覆盖率全量口径
   refreshKey.value++
 }
 async function importExcel(file) {

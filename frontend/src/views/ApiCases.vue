@@ -11,8 +11,15 @@
       <UInputNumber v-model="concurrency" :min="1" :max="20" size="sm" style="width:100px" />
       <UInput v-model="batchTags" placeholder="标签筛选（逗号分隔）" size="sm" style="width:180px" />
       <UButton color="success" variant="solid" :loading="batchRunning" @click="executeBatch">
-        批量执行{{ selected.length ? `（已勾选 ${selected.length} 条）` : batchTags ? '（按标签）' : '（全部）' }}
+        批量执行{{ selectedIds.length ? `（已勾选 ${selectedIds.length} 条）` : batchTags ? '（按标签）' : '（全部）' }}
       </UButton>
+    </div>
+    <div class="toolbar">
+      <UInput v-model="keyword" placeholder="搜索：编号 / 标题 / 标签 / 覆盖功能用例 / 接口路径" class="w-80 max-w-[80vw]"
+              icon="i-lucide-search" @update:model-value="onKeyword" />
+      <span v-if="selectedIds.length" class="muted">已勾选 {{ selectedIds.length }} 条（跨页保留，批量执行按勾选）</span>
+      <UButton v-if="selectedIds.length" color="neutral" variant="ghost" size="sm"
+               @click="rowSelection = {}">清空勾选</UButton>
     </div>
     <UCard v-if="batch" style="margin-bottom:24px;border-radius:16px">
       <template #header>
@@ -33,10 +40,14 @@
       </p>
     </UCard>
     <div class="page-card overflow-x-auto">
-      <UTable empty="暂无数据" v-model:row-selection="rowSelection" :columns="columns" :data="rows"
+      <UTable :empty="keyword ? '没有匹配的接口用例，换个关键词试试' : '暂无数据'"
+              v-model:row-selection="rowSelection" :columns="columns" :data="rows"
               :get-row-id="(r) => r.id" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
+    <ListPager :page="page" :page-size="pageSize" :total="total" :all-total="allTotal"
+               @update:page="(p) => { page = p; loadCases() }"
+               @update:page-size="(s) => { pageSize = s; page = 1; loadCases() }" />
     <USlideover v-model:open="show" :title="detail ? detail.id + ' ' + detail.title : ''"
                 :ui="{ content: 'max-w-2xl' }">
       <template #body>
@@ -66,9 +77,13 @@ import { badge, btn, space, checkCell, checkHeader } from '../render'
 import { message, errText } from '../ui'
 import { api } from '../api'
 import ApiSteps from './ApiSteps.vue'
+import ListPager from '../components/ListPager.vue'
 const props = defineProps({ pid: Number })
 const router = useRouter()
 const rows = ref([]), detail = ref(null), show = ref(false)
+const keyword = ref(''), page = ref(1), pageSize = ref(50), total = ref(0), allTotal = ref(0)
+let kwTimer = null
+function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(() => { page.value = 1; loadCases() }, 300) }
 const envs = ref([]), envId = ref(null), running = ref(null)
 const lastExec = ref({}), history = ref([])
 const rowSelection = ref({}), concurrency = ref(2), batchTags = ref('')
@@ -77,7 +92,8 @@ let batchTimer = null
 const label = (s) => ({ passed: '通过', failed: '失败', error: '错误', skipped: '跳过' }[s] || s)
 const tagType = (s) => ({ passed: 'success', failed: 'error', error: 'error', skipped: 'neutral' }[s] || 'neutral')
 const envOptions = computed(() => envs.value.map(e => ({ label: e.name, value: e.id })))
-const selected = computed(() => rows.value.filter(r => rowSelection.value[r.id]))
+// 勾选按 id 存 rowSelection，翻页/搜索不清空，跨页保留；批量执行语义不变
+const selectedIds = computed(() => Object.keys(rowSelection.value).filter(id => rowSelection.value[id]))
 const statusTag = (s) => badge(tagType(s), label(s))
 const columns = [
   { id: 'select', header: ({ table }) => checkHeader(table), cell: ({ row }) => checkCell(row) },
@@ -123,9 +139,15 @@ const historyColumns = [
   { id: 'assertions', header: '断言',
     cell: ({ row }) => `${row.original.summary?.passed_assertions}/${row.original.summary?.total_assertions}` },
 ]
+async function loadCases() {
+  if (!props.pid) return
+  const r = await api.apiCases(props.pid, {
+    keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
+  rows.value = r.items; total.value = r.total; allTotal.value = r.all_total; page.value = r.page
+}
 async function load() {
   if (!props.pid) return
-  rows.value = await api.apiCases(props.pid)
+  await loadCases()
   envs.value = await api.environments(props.pid)
   envId.value = Number(localStorage.getItem(`env-${props.pid}`)) || envs.value[0]?.id || null
   const execs = await api.executions(props.pid)
@@ -159,8 +181,8 @@ async function executeBatch() {
   try {
     batch.value = await api.createBatch(props.pid, {
       environment_id: envId.value, concurrency: concurrency.value,
-      ac_ids: selected.value.map(r => r.id),
-      tags: selected.value.length ? [] : batchTags.value.split(/[,，]/).map(x => x.trim()).filter(Boolean),
+      ac_ids: selectedIds.value,
+      tags: selectedIds.value.length ? [] : batchTags.value.split(/[,，]/).map(x => x.trim()).filter(Boolean),
     })
     message.success(`批次 #${batch.value.id} 已创建，共 ${batch.value.total_count} 条，并发 ${concurrency.value}`)
     clearInterval(batchTimer)

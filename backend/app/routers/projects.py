@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..config import settings
 from ..db import get_db
-from ..services import apifox, audit, cases, contract, dependencies, git_repo
+from ..services import apifox, audit, cases, contract, dependencies, git_repo, paging
 from ..services import requirement_points as rp_svc
 from .. import models as _m
 
@@ -154,17 +154,27 @@ def delete_project(pid: int, db: Session = Depends(get_db)):
 
 
 @router.get("/projects/{pid}/functional-cases")
-def list_fcs(pid: int, db: Session = Depends(get_db)):
+def list_fcs(pid: int, keyword: str = "", page: int = 1, page_size: int = 50,
+             db: Session = Depends(get_db)):
+    """功能用例列表：服务端分页+搜索。覆盖率统计走 /coverage 全量口径，不受分页影响。"""
     repo = Path(_project(db, pid).asset_repo_path)
     fcs, acs = cases.scan_functional_cases(repo), cases.scan_api_cases(repo)
     cov = {p["point"]: p["status"] for p in cases.compute_coverage(fcs, acs)["points"]}
     rp_titles = {r["id"]: r["title"] for r in rp_svc.scan_requirement_points(repo)}
-    for fc in fcs:
+
+    def search_values(fc):
+        return [fc.get("id"), fc.get("title"), fc.get("status"), fc.get("requirement"),
+                *(fc.get("tags") or []), *(fc.get("requirement_points") or []),
+                *[rp_titles.get(rid, "") for rid in fc.get("requirement_points") or []],
+                *[vp.get("id") for vp in fc.get("verification_points") or []]]
+
+    out = paging.paginate(fcs, keyword, search_values, page, page_size)
+    for fc in out["items"]:  # 只 enrich 当前页
         fc["requirement_point_titles"] = {rid: rp_titles.get(rid, "")
                                           for rid in fc.get("requirement_points") or []}
         for vp in fc.get("verification_points") or []:
             vp["coverage_status"] = cov.get(vp["id"], "uncovered")
-    return fcs
+    return out
 
 
 @router.get("/projects/{pid}/functional-cases/export")
@@ -255,7 +265,9 @@ def get_fc(pid: int, fc_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/projects/{pid}/api-cases")
-def list_acs(pid: int, db: Session = Depends(get_db)):
+def list_acs(pid: int, keyword: str = "", page: int = 1, page_size: int = 50,
+             db: Session = Depends(get_db)):
+    """接口用例列表：服务端分页+搜索（编号/标题/标签/覆盖验证点/include/步骤接口）。"""
     repo = Path(_project(db, pid).asset_repo_path)
     acs = cases.scan_api_cases(repo)
     cov = {pt["point"]: pt["status"] for pt in cases.compute_coverage(
@@ -263,15 +275,41 @@ def list_acs(pid: int, db: Session = Depends(get_db)):
     pending = {}
     for imp in db.query(_m.Impact).filter_by(project_id=pid, status="pending"):
         pending[imp.affected_asset_id] = pending.get(imp.affected_asset_id, 0) + 1
-    for ac in acs:
+    # include 反向图只算一次（原逐条 dependents() 会把全部用例文件重扫 N 遍）
+    includes_of = {ac["id"]: [d["child_id"] for d in dependencies.direct_includes(ac)]
+                   for ac in acs}
+    reverse: dict[str, list[str]] = {}
+    for parent, children in includes_of.items():
+        for child in children:
+            reverse.setdefault(child, []).append(parent)
+
+    def included_by(cid):
+        seen, queue = [], list(reverse.get(cid, []))
+        while queue:
+            cur = queue.pop(0)
+            if cur == cid or cur in seen:
+                continue
+            seen.append(cur)
+            queue += reverse.get(cur, [])
+        return sorted(seen)
+
+    def search_values(ac):
+        return [ac.get("id"), ac.get("title"), ac.get("status"),
+                *(ac.get("tags") or []),
+                *[c.get("point") for c in ac.get("covers") or []],
+                *includes_of.get(ac["id"], []), *included_by(ac["id"]),
+                *[s.get("api") for _phase, s in dependencies.all_steps(ac)]]
+
+    out = paging.paginate(acs, keyword, search_values, page, page_size)
+    for ac in out["items"]:  # 只 enrich 当前页
         ac.pop("raw_yaml", None)
         statuses = [cov.get(c.get("point"), "uncovered") for c in ac.get("covers") or []]
         ac["coverage_status"] = "stale" if "stale" in statuses else \
             "uncovered" if statuses and all(s == "uncovered" for s in statuses) else "synced"
         ac["pending_impacts"] = pending.get(ac["id"], 0)
-        ac["includes"] = [d["child_id"] for d in dependencies.direct_includes(ac)]
-        ac["included_by"] = dependencies.dependents(repo, ac["id"])
-    return acs
+        ac["includes"] = includes_of.get(ac["id"], [])
+        ac["included_by"] = included_by(ac["id"])
+    return out
 
 
 @router.get("/projects/{pid}/api-cases/{ac_id}")

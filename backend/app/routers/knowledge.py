@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from .. import models
 from ..db import get_db
 from ..services import (audit, context as context_svc, contract, drafts as draft_svc,
-                        importer, knowledge, report as report_svc)
+                        importer, knowledge, paging, report as report_svc)
 
 router = APIRouter(prefix="/api", tags=["knowledge"])
 
@@ -52,16 +52,28 @@ def search_requirements(pid: int, q: str, db: Session = Depends(get_db)):
 
 # ---------- KB 列表/详情/冲突清单 ----------
 @router.get("/projects/{pid}/knowledge")
-def list_knowledge(pid: int, status: str = "", db: Session = Depends(get_db)):
+def list_knowledge(pid: int, status: str = "", keyword: str = "", page: int = 1,
+                   page_size: int = 50, db: Session = Depends(get_db)):
+    """知识列表：服务端分页+关键词筛选（编号/标题/来源/状态），与段落检索 /search 分开；
+    conflict_lines 始终全量聚合，不受分页/筛选影响。"""
     repo = _repo(db, pid)
     rows = knowledge.scan_knowledge(repo)
-    if status:
-        rows = [r for r in rows if r.get("status") == status]
-    return {"items": [{k: r.get(k) for k in
-                       ("id", "title", "source_type", "source_ref", "effective_date",
-                        "status", "supersedes", "file", "conflict_lines")} for r in rows],
-            "conflict_lines": knowledge.conflict_lines(repo),
-            "source_labels": knowledge.SOURCE_LABELS}
+    filtered = [r for r in rows if not status or r.get("status") == status]
+
+    def search_values(r):
+        return [r.get("id"), r.get("title"), r.get("source_ref"), r.get("status"),
+                knowledge.SOURCE_LABELS.get(r.get("source_type"), r.get("source_type")),
+                *(r.get("supersedes") or [])]
+
+    out = paging.paginate(filtered, keyword, search_values, page, page_size)
+    out["all_total"] = len(rows)
+    out["items"] = [{k: r.get(k) for k in
+                     ("id", "title", "source_type", "source_ref", "effective_date",
+                      "status", "supersedes", "file", "conflict_lines")}
+                    for r in out["items"]]
+    out["conflict_lines"] = knowledge.conflict_lines(repo, rows)
+    out["source_labels"] = knowledge.SOURCE_LABELS
+    return out
 
 
 @router.get("/projects/{pid}/knowledge/{kb_id}")

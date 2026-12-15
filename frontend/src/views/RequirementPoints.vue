@@ -2,22 +2,28 @@
   <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
-      <span>需求点追溯（系统统计）：<b class="ok-text">已覆盖 {{ summary.covered ?? 0 }}</b> /
+      <span>需求点追溯（全量统计）：<b class="ok-text">已覆盖 {{ summary.covered ?? 0 }}</b> /
         <b class="warn-text">需复查 {{ summary.needs_review ?? 0 }}</b> /
         <b class="err-text">未覆盖 {{ summary.uncovered ?? 0 }}</b> /
         已废弃 {{ summary.deprecated ?? 0 }}</span>
       <span class="spacer" />
+      <UInput v-model="keyword" placeholder="搜索：编号 / 标题 / 规则 / 关联用例" class="w-72 max-w-[80vw]"
+              icon="i-lucide-search" @update:model-value="onKeyword" />
       <UButton color="neutral" variant="outline" icon="i-lucide-sparkles" @click="showSuggest = true">AI 补点</UButton>
       <UButton color="primary" icon="i-lucide-plus" @click="openCreate">新增需求点</UButton>
     </div>
     <p class="muted" style="margin:0 0 24px">
       链路：需求 → 需求评审 → 需求点 → 功能用例 → 接口用例。途中补充新点先落盘为未覆盖，
       改规则后关联功能用例标需复查，可一键生成/修订草案。</p>
-    <div v-if="rows.length" class="page-card overflow-x-auto">
-      <UTable empty="暂无数据" :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
+    <div v-if="allTotal" class="page-card overflow-x-auto">
+      <UTable :empty="keyword ? '没有匹配的需求点，换个关键词试试' : '暂无数据'"
+              :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
-    <UAlert v-if="!rows.length" color="neutral" variant="subtle" class="mt-3"
+    <ListPager v-if="allTotal" :page="page" :page-size="pageSize" :total="total" :all-total="allTotal"
+               @update:page="(p) => { page = p; load() }"
+               @update:page-size="(s) => { pageSize = s; page = 1; load() }" />
+    <UAlert v-if="!allTotal" color="neutral" variant="subtle" class="mt-3"
             title="还没有需求点" description="在对话里粘贴需求，评审计划卡会拆出需求点；也可以在这里手动新增或 AI 补点。" />
 
     <USlideover v-model:open="show" :title="detail ? detail.id + ' ' + detail.title : ''"
@@ -112,9 +118,13 @@ import { useRouter } from 'vue-router'
 import { badge, space, btn } from '../render'
 import { api } from '../api'
 import { message, errText } from '../ui'
+import ListPager from '../components/ListPager.vue'
 const props = defineProps({ pid: Number })
 const router = useRouter()
 const rows = ref([]), summary = ref({}), detail = ref(null), show = ref(false)
+const keyword = ref(''), page = ref(1), pageSize = ref(50), total = ref(0), allTotal = ref(0)
+let kwTimer = null
+function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(() => { page.value = 1; load() }, 300) }
 const showForm = ref(false), showSuggest = ref(false), busy = ref(false)
 const form = ref({}), suggestText = ref(''), suggestions = ref([])
 const covLabel = { covered: '已覆盖', uncovered: '未覆盖', needs_review: '需复查', deprecated: '已废弃' }
@@ -136,8 +146,10 @@ const columns = [
 ]
 async function load() {
   if (!props.pid) return
-  const r = await api.requirementPoints(props.pid)
-  rows.value = r.points; summary.value = r.summary
+  const r = await api.requirementPoints(props.pid, {
+    keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
+  rows.value = r.points; summary.value = r.summary  // summary 全量口径
+  total.value = r.total; allTotal.value = r.all_total; page.value = r.page
   if (detail.value) detail.value = rows.value.find(x => x.id === detail.value.id) || detail.value
 }
 function open(row) { detail.value = row; show.value = true }

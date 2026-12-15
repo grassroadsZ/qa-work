@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..db import get_db
-from ..services import ai, audit, cases, drafts as draft_svc, git_repo
+from ..services import ai, audit, cases, drafts as draft_svc, git_repo, paging
 from ..services import impacts as impact_svc
 from ..services import requirement_points as rp_svc
 
@@ -29,10 +29,22 @@ def _pending_review_fcs(db, pid) -> set[str]:
 
 
 @router.get("/projects/{pid}/requirement-points")
-def list_points(pid: int, db: Session = Depends(get_db)):
-    """追溯列表：每点覆盖状态（已覆盖/未覆盖/需复查）+ 关联 FC/AC 链。"""
+def list_points(pid: int, keyword: str = "", page: int = 1, page_size: int = 50,
+                db: Session = Depends(get_db)):
+    """追溯列表：服务端分页+搜索；summary 始终全量口径，不受分页/搜索影响。"""
     repo = Path(_project(db, pid).asset_repo_path)
-    return rp_svc.trace(repo, _pending_review_fcs(db, pid))
+    traced = rp_svc.trace(repo, _pending_review_fcs(db, pid))
+
+    def search_values(rp):
+        return [rp.get("id"), rp.get("title"), rp.get("rule"), rp.get("boundary"),
+                rp.get("requirement"), rp.get("coverage_status"),
+                *[fc["id"] for fc in rp.get("functional_cases") or []],
+                *(rp.get("api_cases") or [])]
+
+    out = paging.paginate(traced["points"], keyword, search_values, page, page_size)
+    out["points"] = out.pop("items")  # 保持原字段名 points
+    out["summary"] = traced["summary"]
+    return out
 
 
 @router.get("/projects/{pid}/requirement-points/{rp_id}")

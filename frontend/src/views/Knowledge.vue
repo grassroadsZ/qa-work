@@ -2,11 +2,13 @@
   <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
-      <UInput v-model="query" placeholder="检索知识（只返回 active，带出处）" style="width:300px;max-width:70vw" @keyup.enter="search" />
+      <UInput v-model="query" placeholder="检索知识正文（只返回 active，带出处）" style="width:300px;max-width:70vw" @keyup.enter="search" />
       <UButton color="neutral" variant="outline" @click="search">检索</UButton>
+      <UInput v-model="keyword" placeholder="筛选列表：编号 / 标题 / 来源" class="w-64 max-w-[80vw]"
+              icon="i-lucide-search" @update:model-value="onKeyword" />
       <span class="text-[13px] text-[#6e6e73]">筛选</span>
       <USelect v-model="statusFilter" style="width:150px" :items="statusOptions" aria-label="知识状态筛选"
-                @update:model-value="load" />
+                @update:model-value="() => { page = 1; load() }" />
       <span class="spacer" />
       <UButton color="neutral" variant="outline" @click="extract">接口库码值提取</UButton>
       <UButton color="primary" variant="solid" @click="openCreate">人工编写知识</UButton>
@@ -50,9 +52,13 @@
     </div>
 
     <div class="page-card overflow-x-auto">
-      <UTable empty="暂无数据" :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
+      <UTable :empty="keyword ? '没有匹配的知识条目，换个关键词试试' : '暂无数据'"
+              :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
+    <ListPager :page="page" :page-size="pageSize" :total="total" :all-total="allTotal"
+               @update:page="(p) => { page = p; load() }"
+               @update:page-size="(s) => { pageSize = s; page = 1; load() }" />
 
     <USlideover v-model:open="show" :title="detail ? detail.id + ' ' + detail.title : ''" :ui="{ content: 'max-w-xl' }">
       <template #body>
@@ -92,9 +98,13 @@ import { badge, space } from '../render'
 import { message, errText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
+import ListPager from '../components/ListPager.vue'
 const props = defineProps({ pid: Number })
 const rows = ref([]), conflicts = ref([]), conflictLines = ref([]), pendingDrafts = ref([])
 const sourceLabels = ref({}), query = ref(''), hits = ref([]), statusFilter = ref('all')
+const keyword = ref(''), page = ref(1), pageSize = ref(50), total = ref(0), allTotal = ref(0)
+let kwTimer = null
+function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(() => { page.value = 1; load() }, 300) }
 const detail = ref(null), show = ref(false), showForm = ref(false), busy = ref(false)
 const form = ref({}), rulings = ref({}), refreshKey = ref(0)
 const pendingConflicts = computed(() => conflicts.value.filter(c => c.status === 'pending'))
@@ -118,8 +128,11 @@ const columns = [
 ]
 async function load() {
   if (!props.pid) return
-  const kb = await api.knowledge(props.pid, statusFilter.value === 'all' ? '' : statusFilter.value)
+  const kb = await api.knowledge(props.pid, {
+    status: statusFilter.value === 'all' ? '' : statusFilter.value,
+    keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
   rows.value = kb.items; conflictLines.value = kb.conflict_lines; sourceLabels.value = kb.source_labels
+  total.value = kb.total; allTotal.value = kb.all_total; page.value = kb.page
   conflicts.value = await api.conflicts(props.pid)
   pendingDrafts.value = await api.drafts(props.pid, 'knowledge', 'pending')
   refreshKey.value++

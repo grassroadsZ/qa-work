@@ -322,10 +322,11 @@ def detect_conflicts(repo: Path, new_text: str, new_source: str) -> list[dict]:
     return conflicts[:10]
 
 
-def conflict_lines(repo: Path) -> list[dict]:
-    """聚合所有 KB 正文里的 CONFLICT: 标注，供前端冲突清单展示。"""
+def conflict_lines(repo: Path, rows: list[dict] | None = None) -> list[dict]:
+    """聚合所有 KB 正文里的 CONFLICT: 标注，供前端冲突清单展示。
+    rows 已扫描时传入，避免列表接口把知识库文件再扫一遍。"""
     out = []
-    for kb in scan_knowledge(repo):
+    for kb in (rows if rows is not None else scan_knowledge(repo)):
         for ln in kb["conflict_lines"]:
             out.append({"kb_id": kb["id"], "title": kb["title"], "file": kb["file"],
                         "status": kb["status"], "line": ln})
