@@ -708,9 +708,10 @@ async def _execute_step(db, task, step, project) -> dict:
                            "apis": [api_key], "fc": fc_payload, "fc_id": fc_payload["id"],
                            "instruction": args.get("instruction") or task.task_text}
                 ac_payloads, _ = await ai.generate_payloads(repo, ac_plan)
-                # heal 关：验证点在功能草案采纳前必然报不存在，自愈只会编造
+                # heal 开：create_draft 自愈时剔除「验证点不存在」（功能草案
+                # 采纳后自愈），空步骤/形态错误等其余门禁错误照常自愈
                 ac_drafts = await _generate_drafts(db, task, project, "api_case",
-                                                   ac_payloads, heal=False)
+                                                   ac_payloads)
                 draft_ids += [d.id for d in fc_drafts + ac_drafts]
             except Exception as e:
                 db.rollback()

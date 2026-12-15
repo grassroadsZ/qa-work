@@ -255,10 +255,15 @@ async def create_draft(db: Session, project, kind: str, payload: dict, conversat
     payload = _normalize(db, repo, kind, payload, parent, project.id)
     heal_history, result = [], gates.run_gates(repo, kind, payload)
     attempt = 0
-    while heal and result.errors and attempt < 2:
+    # covers 验证点不存在多因功能用例草案尚未采纳，采纳后门禁重跑自愈；
+    # 这类错误不喂自愈（免得 writer 编造验证点），其余错误照常自愈
+    def _healable(errors):
+        return [e for e in errors
+                if not re.fullmatch(r"covers 验证点 \S+ 不存在", e["message"])]
+    while heal and _healable(result.errors) and attempt < 2:
         attempt += 1
         errors_before = [e["message"] for e in result.errors]
-        payload = _normalize(db, repo, kind, await ai.heal_payload(repo, kind, payload, result.errors, attempt), parent, project.id)
+        payload = _normalize(db, repo, kind, await ai.heal_payload(repo, kind, payload, _healable(result.errors), attempt), parent, project.id)
         result = gates.run_gates(repo, kind, payload)
         heal_history.append({"attempt": attempt, "errors_before": errors_before,
                              "errors_after": [e["message"] for e in result.errors]})
