@@ -1,27 +1,26 @@
 <template>
-  <n-alert v-if="!pid" type="info" title="请先选择或新建项目" />
+  <UAlert v-if="!pid" color="info" title="请先选择或新建项目" variant="subtle" />
   <div v-else class="chat-layout">
     <div class="conv-list">
-      <n-button type="primary" block style="margin-bottom:10px" @click="newConv">新建对话</n-button>
-      <n-alert v-if="aiMode === 'mock'" type="warning" :show-icon="false" style="margin-bottom:10px">
-        mock 模型模式：未配置 Magpie 网关，本地规则生成器替身（同一状态机/门禁链路）
-      </n-alert>
+      <UButton color="primary" variant="solid" block style="margin-bottom:10px" @click="newConv">新建对话</UButton>
+      <UAlert v-if="aiMode === 'mock'" color="warning" class="mb-2.5" variant="subtle"
+              title="mock 模型模式" description="未配置 Magpie 网关，本地规则生成器替身（同一状态机/门禁链路）" />
       <div v-for="c in conversations" :key="c.id" class="conv-item"
            :class="{ active: c.id === cid }" @click="open(c.id)">
         <div class="conv-title">{{ c.title }}</div>
-        <n-tag size="small" :bordered="false">
+        <UBadge size="sm">
           {{ { idle: '空闲', awaiting_plan_confirm: '待确认计划', reviewing_draft: '草案评审中' }[c.stage] }}
-        </n-tag>
+        </UBadge>
       </div>
     </div>
 
     <div class="chat-main">
       <div class="toolbar" style="margin-bottom:8px">
         <strong>{{ conv?.title || '对话' }}</strong>
-        <n-tag v-if="conv" size="small" :bordered="false">{{ conv.stage }}</n-tag>
+        <UBadge v-if="conv" size="sm">{{ conv.stage }}</UBadge>
         <span class="spacer" />
         <span>计划自动确认</span>
-        <n-switch v-model:value="autoConfirm" @update:value="toggleAuto" />
+        <USwitch v-model="autoConfirm" @update:model-value="toggleAuto" />
       </div>
 
       <div ref="scrollBox" class="messages">
@@ -30,29 +29,28 @@
         </p>
         <div v-for="m in messages" :key="m.id" class="msg" :class="m.role">
           <div class="bubble">
-            <n-tag size="small" :bordered="false"
-                   :type="{ user: 'primary', assistant: 'success', system: 'default' }[m.role]">
+            <UBadge size="sm" :color="{ user: 'primary', assistant: 'success', system: 'neutral' }[m.role]">
               {{ { user: '我', assistant: 'AI', system: '系统' }[m.role] }}{{ m.model_name ? ' · ' + m.model_name : '' }}
-            </n-tag>
+            </UBadge>
             <div style="white-space:pre-wrap;margin:6px 0">{{ m.content }}</div>
             <div v-if="m.referenced_files?.length" style="margin:4px 0">
-              <n-tag v-for="f in m.referenced_files" :key="f" size="small" type="warning"
-                     :bordered="false" style="margin-right:4px">@{{ f }}</n-tag>
+              <UBadge color="warning" v-for="f in m.referenced_files" :key="f" size="sm" style="margin-right:4px">@{{ f }}</UBadge>
             </div>
-            <n-button size="tiny" text type="primary" @click="saveKnowledge(m)">存入知识库</n-button>
-            <n-collapse v-if="m.tool_calls?.length" style="text-align:left;margin-top:6px">
-              <n-collapse-item :title="`工具调用 (${m.tool_calls.length})`" name="tools">
+            <UButton color="primary" variant="link" size="xs" @click="saveKnowledge(m)">存入知识库</UButton>
+            <UAccordion v-if="m.tool_calls?.length" class="mt-1.5 text-left"
+                        :items="[{ label: `工具调用 (${m.tool_calls.length})`, slot: 'tools' }]">
+              <template #tools>
                 <p v-for="(t, i) in m.tool_calls" :key="i" class="mono">
                   {{ t.tool }}{{ t.input ? '(' + t.input + ')' : '' }} → {{ t.output }}
                 </p>
-              </n-collapse-item>
-            </n-collapse>
+              </template>
+            </UAccordion>
             <DraftCard v-if="m.draft_id" :draft-id="m.draft_id" :refresh-key="refreshKey" @changed="reload" />
           </div>
         </div>
 
-        <n-card v-if="conv?.stage === 'awaiting_plan_confirm' && conv.pending_plan"
-                size="small" class="plan-card" title="生成计划（待确认）">
+        <UCard v-if="conv?.stage === 'awaiting_plan_confirm' && conv.pending_plan" class="plan-card">
+          <template #header><strong>生成计划（待确认）</strong></template>
           <p>{{ conv.pending_plan.summary }}</p>
           <ul><li v-for="i in conv.pending_plan.items" :key="i">{{ i }}</li></ul>
           <p v-if="conv.pending_plan.apis?.length">接口：{{ conv.pending_plan.apis.join('、') }}</p>
@@ -64,39 +62,38 @@
             <p style="margin:4px 0">新口径：{{ c.new_claim }}（{{ c.new_source }}）</p>
             <p style="margin:4px 0">旧口径：{{ c.existing_claim }}（{{ c.existing_source }}）</p>
             <div style="display:flex;gap:8px">
-              <n-input v-model:value="rulings[c.id]" placeholder="裁决结论" style="flex:1" />
-              <n-button type="warning" @click="ruleConflict(c)">裁决生成知识草案</n-button>
+              <UInput v-model="rulings[c.id]" placeholder="裁决结论" style="flex:1" />
+              <UButton color="warning" variant="solid" @click="ruleConflict(c)">裁决生成知识草案</UButton>
             </div>
           </div>
           <div style="display:flex;gap:8px;margin-top:10px">
-            <n-button type="primary" :loading="busy" @click="confirmPlan">确认生成草案</n-button>
-            <n-button @click="cancel">取消计划</n-button>
+            <UButton color="primary" variant="solid" :loading="busy" @click="confirmPlan">确认生成草案</UButton>
+            <UButton color="neutral" variant="outline" @click="cancel">取消计划</UButton>
           </div>
-        </n-card>
+        </UCard>
       </div>
 
       <div v-if="referencedFiles.length" style="margin-top:8px">
-        <n-tag v-for="f in referencedFiles" :key="f" closable type="warning" :bordered="false"
-               style="margin-right:6px" @close="referencedFiles = referencedFiles.filter(x => x !== f)">
-          @{{ f }}</n-tag>
+        <UBadge color="warning" v-for="f in referencedFiles" :key="f" class="mr-1.5">
+          @{{ f }}
+          <UButton color="warning" variant="link" size="xs" icon="i-lucide-x" class="p-0"
+                   @click="referencedFiles = referencedFiles.filter(x => x !== f)" />
+        </UBadge>
       </div>
       <div v-if="suggestions.length" class="suggestions">
         <div v-for="sug in suggestions" :key="sug.file_path" class="suggestion"
              @click="pickSuggestion(sug)">
-          <n-tag size="small" :bordered="false">
-            {{ { requirement: '需求', functional_case: '功能用例', knowledge: '知识' }[sug.type] }}</n-tag>
+          <UBadge size="sm">
+            {{ { requirement: '需求', functional_case: '功能用例', knowledge: '知识' }[sug.type] }}</UBadge>
           {{ sug.title }} <span class="muted">{{ sug.file_path }}</span>
         </div>
       </div>
       <div class="composer">
-        <n-upload accept=".docx,.md,.txt" :show-file-list="false" :default-upload="false"
-                  @change="({ file }) => upload(file.file)">
-          <n-button>上传需求</n-button>
-        </n-upload>
-        <div style="flex:1;min-width:0"><n-input v-model:value="input" type="textarea" :rows="3"
-                 placeholder="粘贴需求 / 生成指令 / 草案修改意见；输入 @ 引用需求/功能用例/知识文件（Enter 发送）"
-                 @input="onInput" @keydown.enter.exact.prevent="send" /></div>
-        <n-button type="primary" :loading="busy" @click="send">发送</n-button>
+        <input ref="fileInput" type="file" accept=".docx,.md,.txt" class="hidden"
+               @change="(e) => { upload(e.target.files[0]); e.target.value = '' }" />
+        <UButton color="neutral" variant="outline" icon="i-lucide-upload" @click="fileInput.click()">上传需求</UButton>
+        <div style="flex:1;min-width:0"><UTextarea class="w-full" v-model="input" :rows="3" placeholder="粘贴需求 / 生成指令 / 草案修改意见；输入 @ 引用需求/功能用例/知识文件（Enter 发送）" @update:model-value="onInput" @keydown.enter.exact.prevent="send" /></div>
+        <UButton color="primary" variant="solid" :loading="busy" @click="send">发送</UButton>
       </div>
     </div>
   </div>
@@ -105,7 +102,6 @@
 <script setup>
 import { ref, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { NAlert, NButton, NTag, NSwitch, NCollapse, NCollapseItem, NCard, NInput, NUpload } from 'naive-ui'
 import { message, errText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
@@ -114,7 +110,7 @@ const route = useRoute()
 const conversations = ref([]), conv = ref(null), messages = ref([]), cid = ref(null)
 const input = ref(route.query.prefill || ''), busy = ref(false), aiMode = ref('')
 const autoConfirm = ref(false), refreshKey = ref(0), scrollBox = ref(null)
-const referencedFiles = ref([]), suggestions = ref([]), rulings = ref({})
+const referencedFiles = ref([]), suggestions = ref([]), rulings = ref({}), fileInput = ref(null)
 
 async function loadList() {
   conversations.value = await api.conversations(props.pid)
@@ -200,7 +196,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.chat-layout { display: flex; gap: 18px; height: calc(100vh - 130px); }
+.chat-layout { display: flex; gap: 18px; height: calc(100vh - 205px); }
 .conv-list { width: 238px; flex: none; overflow: auto; padding-right: 4px; }
 .conv-item { padding: 10px 12px; cursor: pointer; border-radius: 12px; margin-bottom: 6px;
   background: #fff; border: 1px solid #d8e2dd; }

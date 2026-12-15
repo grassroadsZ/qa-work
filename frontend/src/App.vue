@@ -1,98 +1,127 @@
 <template>
-  <n-config-provider :theme-overrides="themeOverrides">
-    <div class="shell">
-      <div v-if="siderOpen" class="scrim" @click="siderOpen = false" />
-      <aside class="sider" :class="{ open: siderOpen }">
-        <div class="logo">
-          <n-icon size="26" color="#5fd3b3"><ShieldCheckmarkOutline /></n-icon>
-          <div>
-            <div class="logo-name">qa-work</div>
-            <div class="logo-sub">对话驱动的测试平台</div>
+  <UApp>
+    <div class="flex min-h-screen flex-col">
+      <UHeader mode="slideover" :ui="{ root: 'bg-[#0a2a25]/92 backdrop-blur-md border-b border-white/10 text-white sticky top-0 z-50',
+                                   container: 'max-w-none px-4 sm:px-6 gap-3' }">
+        <template #left>
+          <RouterLink to="/chat" class="flex items-center gap-2.5 shrink-0">
+            <span class="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-[#12836f] to-[#0a5749] shadow-lg shadow-black/20">
+              <UIcon name="i-lucide-shield-check" class="size-5 text-[#5fd3b3]" />
+            </span>
+            <span class="leading-tight">
+              <span class="block text-[17px] font-bold tracking-wide text-white">qa-work</span>
+              <span class="hidden text-[11px] text-[#8fb8ab] xl:block">对话驱动的测试平台</span>
+            </span>
+          </RouterLink>
+        </template>
+
+        <UNavigationMenu :items="navItems" orientation="horizontal"
+                         :ui="{ link: 'text-[#c4ddd4] hover:text-white hover:bg-white/8 data-[active]:text-[#5fd3b3] data-[active]:bg-white/10 rounded-lg px-3 transition-colors',
+                                linkLeadingIcon: 'size-4' }" />
+
+        <template #right>
+          <UBadge v-if="aiMode === 'mock'" color="warning" variant="subtle" class="hidden shrink-0 whitespace-nowrap lg:inline-flex"
+                  title="未配置 Magpie 网关，本地规则生成器替身">
+            mock 模型
+          </UBadge>
+          <USelect v-model="pid" :items="projectOptions" placeholder="选择项目"
+                   class="hidden w-40 shrink-0 md:block" @update:model-value="onProject" />
+          <UButton color="neutral" variant="soft" icon="i-lucide-plus" class="hidden shrink-0 whitespace-nowrap md:inline-flex"
+                   :ui="{ base: 'bg-white/10 text-white hover:bg-white/18 ring-white/15' }"
+                   @click="showCreate = true">新建项目</UButton>
+          <UButton color="error" variant="soft" icon="i-lucide-trash-2" class="hidden shrink-0 whitespace-nowrap md:inline-flex"
+                   :disabled="!pid" @click="removeProject">删除项目</UButton>
+        </template>
+
+        <template #body>
+          <div class="flex flex-col gap-4 p-2">
+            <UNavigationMenu :items="navItems" orientation="vertical" />
+            <USeparator />
+            <USelect v-model="pid" :items="projectOptions" placeholder="选择项目" class="w-full"
+                     @update:model-value="onProject" />
+            <div class="flex gap-2">
+              <UButton color="primary" icon="i-lucide-plus" class="flex-1 justify-center"
+                       @click="showCreate = true">新建项目</UButton>
+              <UButton color="error" variant="soft" icon="i-lucide-trash-2" class="flex-1 justify-center"
+                       :disabled="!pid" @click="removeProject">删除项目</UButton>
+            </div>
+            <UBadge v-if="aiMode === 'mock'" color="warning" variant="subtle" class="self-start">
+              mock 模型模式：未配置 Magpie 网关
+            </UBadge>
           </div>
-        </div>
-        <div class="project-box">
-          <div class="project-label">当前项目</div>
-          <n-select v-model:value="pid" placeholder="选择项目" :options="projectOptions"
-                    @update:value="onProject" />
-          <div class="project-actions">
-            <n-button size="small" class="sider-btn" @click="showCreate = true">
-              <template #icon><n-icon><AddOutline /></n-icon></template>新建项目
-            </n-button>
-            <n-button size="small" class="sider-btn danger" :disabled="!pid" @click="removeProject">
-              <template #icon><n-icon><TrashOutline /></n-icon></template>删除项目
-            </n-button>
-          </div>
-        </div>
-        <n-menu inverted :value="activeKey" :options="menuOptions" @update:value="go" />
-        <div class="sider-foot">需求 → 功能用例 → 接口用例<br>Git 为唯一事实源</div>
-      </aside>
-      <div class="main">
-        <header class="topbar">
-          <n-button quaternary circle class="burger" @click="siderOpen = true">
-            <template #icon><n-icon size="22"><MenuOutline /></n-icon></template>
-          </n-button>
-          <strong>{{ pageTitle }}</strong>
-          <span class="muted topbar-project">{{ currentProject?.name || '' }}</span>
-        </header>
-        <main class="content"><router-view :key="pid" :pid="pid" /></main>
-      </div>
+        </template>
+      </UHeader>
+
+      <main class="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6">
+        <RouterView v-slot="{ Component }">
+          <Transition name="page" mode="out-in">
+            <component :is="Component" :key="`${pid}-${$route.path}`" :pid="pid" />
+          </Transition>
+        </RouterView>
+      </main>
+
+      <footer class="border-t border-[#d8e2dd] px-6 py-3 text-center text-xs text-[#7a8d86]">
+        需求 → 功能用例 → 接口用例 · Git 为唯一事实源
+      </footer>
     </div>
-    <n-modal v-model:show="showCreate" preset="card" title="新建项目"
-             style="width:min(480px,94vw)">
-      <n-form label-placement="left" label-width="110">
-        <n-form-item label="项目名"><n-input v-model:value="form.name" /></n-form-item>
-        <n-form-item label="资产仓库路径">
-          <n-input v-model:value="form.asset_repo_path" placeholder="/path/to/asset-repo" />
-        </n-form-item>
-      </n-form>
-      <template #footer>
-        <div style="display:flex;justify-content:flex-end;gap:8px">
-          <n-button @click="showCreate = false">取消</n-button>
-          <n-button type="primary" @click="create">创建</n-button>
+
+    <UModal v-model:open="showCreate" title="新建项目" :ui="{ content: 'max-w-md' }">
+      <template #body>
+        <div class="flex flex-col gap-4">
+          <UFormField label="项目名"><UInput v-model="form.name" class="w-full" /></UFormField>
+          <UFormField label="资产仓库路径">
+            <UInput v-model="form.asset_repo_path" placeholder="/path/to/asset-repo" class="w-full" />
+          </UFormField>
         </div>
       </template>
-    </n-modal>
-  </n-config-provider>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="outline" @click="showCreate = false">取消</UButton>
+          <UButton color="primary" @click="create">创建</UButton>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal :open="confirmState.open" :title="confirmState.title" :ui="{ content: 'max-w-md' }"
+            @update:open="(v) => { if (!v) settleConfirm(false) }">
+      <template #body><p class="text-sm leading-relaxed">{{ confirmState.content }}</p></template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="outline" @click="settleConfirm(false)">取消</UButton>
+          <UButton color="warning" @click="settleConfirm(true)">确定</UButton>
+        </div>
+      </template>
+    </UModal>
+  </UApp>
 </template>
 
 <script setup>
-import { ref, computed, h, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { NConfigProvider, NSelect, NButton, NMenu, NModal, NForm, NFormItem, NInput, NIcon } from 'naive-ui'
-import {
-  ShieldCheckmarkOutline, AddOutline, TrashOutline, MenuOutline,
-  ChatbubblesOutline, ListOutline, CodeSlashOutline, DocumentTextOutline,
-  ServerOutline, LibraryOutline,
-} from '@vicons/ionicons5'
+import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { api } from './api'
-import { message, confirm } from './ui'
-import { themeOverrides } from './theme'
+import { message, confirm, confirmState, settleConfirm } from './ui'
 
-const route = useRoute(), router = useRouter()
-const projects = ref([]), pid = ref(null), showCreate = ref(false), siderOpen = ref(false)
+const route = useRoute()
+const projects = ref([]), pid = ref(null), showCreate = ref(false), aiMode = ref('')
 const form = ref({ name: '', asset_repo_path: '' })
 
-const icon = (c) => () => h(NIcon, null, { default: () => h(c) })
-const menuOptions = [
-  { label: '对话', key: '/chat', icon: icon(ChatbubblesOutline) },
-  { label: '功能用例', key: '/functional-cases', icon: icon(ListOutline) },
-  { label: '接口用例', key: '/api-cases', icon: icon(CodeSlashOutline) },
-  { label: '契约', key: '/contracts', icon: icon(DocumentTextOutline) },
-  { label: '环境', key: '/environments', icon: icon(ServerOutline) },
-  { label: '知识库', key: '/knowledge', icon: icon(LibraryOutline) },
-]
+const navItems = computed(() => [
+  { label: '对话', icon: 'i-lucide-messages-square', to: '/chat', active: route.path === '/chat' },
+  { label: '功能用例', icon: 'i-lucide-list-checks', to: '/functional-cases', active: route.path === '/functional-cases' },
+  { label: '接口用例', icon: 'i-lucide-code-xml', to: '/api-cases', active: route.path === '/api-cases' || route.path.startsWith('/reports') },
+  { label: '契约', icon: 'i-lucide-file-text', to: '/contracts', active: route.path === '/contracts' },
+  { label: '环境', icon: 'i-lucide-server', to: '/environments', active: route.path === '/environments' },
+  { label: '知识库', icon: 'i-lucide-library', to: '/knowledge', active: route.path === '/knowledge' },
+])
 const projectOptions = computed(() => projects.value.map(p => ({ label: p.name, value: p.id })))
 const currentProject = computed(() => projects.value.find(p => p.id === pid.value))
-const activeKey = computed(() => route.path.startsWith('/reports') ? '/api-cases' : route.path)
-const pageTitle = computed(() =>
-  menuOptions.find(m => m.key === activeKey.value)?.label || 'qa-work')
 
-function go(key) { siderOpen.value = false; router.push(key) }
 async function load() {
   projects.value = await api.projects()
   const saved = Number(localStorage.getItem('pid'))
   pid.value = projects.value.some(p => p.id === saved) ? saved : (projects.value[0]?.id || null)
   if (pid.value) localStorage.setItem('pid', pid.value)
+  aiMode.value = (await api.health()).ai_mode
 }
 async function removeProject() {
   const p = currentProject.value
@@ -113,52 +142,3 @@ async function create() {
 }
 onMounted(load)
 </script>
-
-<style scoped>
-.shell { display: flex; height: 100vh; }
-.sider {
-  width: 232px; flex: none; display: flex; flex-direction: column; gap: 18px;
-  padding: 20px 14px; color: #dcebe5; overflow-y: auto;
-  background: linear-gradient(180deg, #0a2a25 0%, #0d3830 55%, #0a2f2a 100%);
-}
-.logo { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
-.logo-name { font-size: 19px; font-weight: 700; letter-spacing: .4px; color: #fff; line-height: 1.1; }
-.logo-sub { font-size: 11.5px; color: #8fb8ab; margin-top: 2px; }
-.project-box { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1);
-  border-radius: 12px; padding: 12px; }
-.project-label { font-size: 12px; color: #8fb8ab; margin-bottom: 8px; }
-.project-actions { display: flex; gap: 8px; margin-top: 10px; }
-.project-actions .n-button { flex: 1; min-width: 0; }
-.sider-btn { --n-color: rgba(255,255,255,.1); --n-color-hover: rgba(255,255,255,.18);
-  --n-color-pressed: rgba(255,255,255,.22); --n-text-color: #dcebe5;
-  --n-text-color-hover: #fff; --n-text-color-pressed: #fff;
-  --n-border: 1px solid rgba(255,255,255,.16); --n-border-hover: 1px solid rgba(255,255,255,.3);
-  --n-padding: 0 6px; font-size: 12.5px; color: #dcebe5; }
-.sider-btn.danger { color: #f0a49c; --n-text-color: #f0a49c; --n-text-color-hover: #ffb4ab;
-  --n-color: rgba(192,57,43,.16); --n-color-hover: rgba(192,57,43,.28); }
-.sider :deep(.n-menu) { --n-item-text-color: #c4ddd4; --n-item-icon-color: #8fb8ab;
-  --n-item-text-color-hover: #ffffff; --n-item-icon-color-hover: #ffffff;
-  --n-item-color-hover: rgba(255,255,255,.08);
-  --n-item-color-active: rgba(95,211,179,.16);
-  --n-item-text-color-active: #5fd3b3; --n-item-icon-color-active: #5fd3b3;
-  --n-item-height: 42px; }
-.sider-foot { margin-top: auto; font-size: 11.5px; line-height: 1.7; color: #6f978a; padding: 0 6px; }
-.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.topbar { display: flex; align-items: center; gap: 10px; padding: 12px 22px;
-  background: rgba(255,255,255,.75); border-bottom: 1px solid #d8e2dd; backdrop-filter: blur(6px); }
-.topbar strong { font-size: 16px; }
-.topbar-project { font-size: 13px; }
-.burger { display: none; }
-.content { flex: 1; overflow: auto; padding: 20px 22px; }
-.scrim { display: none; }
-@media (max-width: 820px) {
-  .sider { position: fixed; inset: 0 auto 0 0; z-index: 1000;
-    transform: translateX(-100%); transition: transform .25s ease;
-    box-shadow: 0 0 40px rgba(0,0,0,.35); }
-  .sider.open { transform: translateX(0); }
-  .scrim { display: block; position: fixed; inset: 0; z-index: 999; background: rgba(10,30,26,.45); }
-  .burger { display: inline-flex; }
-  .content { padding: 14px; }
-  .topbar { padding: 10px 14px; }
-}
-</style>

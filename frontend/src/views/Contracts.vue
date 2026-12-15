@@ -1,79 +1,75 @@
 <template>
-  <n-alert v-if="!pid" type="info" title="请先选择或新建项目" />
+  <UAlert v-if="!pid" color="info" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
-      <n-button type="primary" :loading="syncing" @click="sync">同步 Apifox</n-button>
-      <n-button :loading="detecting" @click="detect">本地变更检测</n-button>
-      <n-button @click="openConfig">Apifox 服务配置</n-button>
+      <UButton color="primary" variant="solid" :loading="syncing" @click="sync">同步 Apifox</UButton>
+      <UButton color="neutral" variant="outline" :loading="detecting" @click="detect">本地变更检测</UButton>
+      <UButton color="neutral" variant="outline" @click="openConfig">Apifox 服务配置</UButton>
       <span class="muted">{{ serviceNames.length ? `已配置：${serviceNames.join('、')}` : '未配置 Apifox 服务' }}</span>
-      <n-tag v-if="pendingImpacts.length" type="warning" :bordered="false">
-        待处理影响 {{ pendingImpacts.length }}</n-tag>
+      <UBadge color="warning" v-if="pendingImpacts.length">
+        待处理影响 {{ pendingImpacts.length }}</UBadge>
     </div>
-    <n-alert v-if="warning" type="warning" :title="warning" style="margin-bottom:14px" />
+    <UAlert v-if="warning" color="warning" :title="warning" style="margin-bottom:14px" variant="subtle" />
 
-    <n-card v-if="lastChanges.length" size="small" title="最近同步变更清单"
-            style="margin-bottom:14px;border-radius:14px">
+    <UCard v-if="lastChanges.length" class="mb-3.5">
+      <template #header><strong>最近同步变更清单</strong></template>
       <p v-for="(t, i) in lastChanges" :key="i" style="margin:4px 0">
-        <n-tag size="small" :bordered="false" :type="t.includes('删除接口') ? 'error' : 'default'">{{ t }}</n-tag>
+        <UBadge size="sm" :color="t.includes('删除接口') ? 'error' : 'neutral'">{{ t }}</UBadge>
       </p>
-    </n-card>
+    </UCard>
 
-    <n-card size="small" style="margin-bottom:14px;border-radius:14px">
+    <UCard style="margin-bottom:14px;border-radius:14px">
       <template #header>
         <strong>变更影响清单</strong>
-        <n-radio-group v-model:value="impactFilter" size="small" style="margin-left:12px"
-                       @update:value="loadImpacts">
-          <n-radio-button value="pending">待处理</n-radio-button>
-          <n-radio-button value="">全部</n-radio-button>
-        </n-radio-group>
+        <URadioGroup v-model="impactFilter" orientation="horizontal" class="ml-3 inline-flex"
+                     :items="[{ label: '待处理', value: 'pending' }, { label: '全部', value: '' }]"
+                     @update:model-value="loadImpacts" />
       </template>
-      <n-empty v-if="!impacts.length" description="暂无影响项" />
-      <n-data-table v-else size="small" :columns="impactColumns" :data="impacts"
-                    :row-key="r => r.id" :bordered="false" :scroll-x="860" />
+      <UEmpty v-if="!impacts.length" title="暂无影响项" />
+      <div v-else class="overflow-x-auto"><UTable :columns="impactColumns" :data="impacts" /></div>
       <DraftCard v-if="syncDraftId" :draft-id="syncDraftId" :refresh-key="draftKey" @changed="onDraftChanged" />
-    </n-card>
+    </UCard>
 
-    <n-data-table :columns="columns" :data="rows" :row-key="r => r.api_key"
-                  :row-props="rowProps" :bordered="false" class="page-card" :scroll-x="760" />
-    <n-drawer v-model:show="show" width="min(720px,94vw)">
-      <n-drawer-content :title="detail?.api_key || ''" closable>
+    <div class="page-card overflow-x-auto">
+      <UTable :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
+              @select="(e, row) => open(row.original)" />
+    </div>
+    <USlideover v-model:open="show" :title="detail?.api_key || ''" :ui="{ content: 'max-w-2xl' }">
+      <template #body>
         <template v-if="detail">
           <template v-for="sec in sections" :key="sec.key">
             <h4>{{ sec.label }}</h4>
-            <n-data-table size="small" :columns="fieldColumns" :data="detail[sec.key]"
-                          :row-key="r => r.path" :bordered="false" />
+            <UTable :columns="fieldColumns" :data="detail[sec.key]" />
           </template>
         </template>
-      </n-drawer-content>
-    </n-drawer>
+      </template>
+    </USlideover>
 
-    <n-modal v-model:show="showConfig" preset="card" title="Apifox 服务配置"
-             style="width:min(720px,94vw)">
-      <n-alert v-if="warning" type="warning" :title="warning" style="margin-bottom:12px" />
+    <UModal v-model:open="showConfig" title="Apifox 服务配置" :ui="{ content: 'max-w-2xl' }">
+      <template #body>
+      <UAlert v-if="warning" color="warning" :title="warning" style="margin-bottom:12px" variant="subtle" />
       <div v-for="(row, i) in configRows" :key="i" class="config-row">
-        <n-input v-model:value="row.name" placeholder="服务名，如 vonci" style="width:150px" />
-        <n-input v-model:value="row.share_url" placeholder="Apifox 分享链接" style="flex:1;min-width:140px" />
-        <n-input v-model:value="row.password" type="password" show-password-on="click"
-                 :placeholder="row.password_set ? '已设置（*** 保留原密码）' : '分享密码'" style="width:190px" />
-        <n-tag v-if="row.password_set" size="small" :bordered="false"
-               :type="row.encrypted ? 'success' : 'warning'">
-          {{ row.encrypted ? '已加密' : '明文' }}</n-tag>
-        <n-button size="small" @click="configRows.splice(i, 1)">删除</n-button>
+        <UInput v-model="row.name" placeholder="服务名，如 vonci" style="width:150px" />
+        <UInput v-model="row.share_url" placeholder="Apifox 分享链接" style="flex:1;min-width:140px" />
+        <UInput v-model="row.password" type="password" :placeholder="row.password_set ? '已设置（*** 保留原密码）' : '分享密码'" style="width:190px" />
+        <UBadge v-if="row.password_set" size="sm" :color="row.encrypted ? 'success' : 'warning'">
+          {{ row.encrypted ? '已加密' : '明文' }}</UBadge>
+        <UButton color="neutral" variant="outline" size="sm" @click="configRows.splice(i, 1)">删除</UButton>
       </div>
-      <n-button size="small" @click="configRows.push({ name: '', share_url: '', password: '' })">加一个服务</n-button>
+      <UButton color="neutral" variant="outline" size="sm" @click="configRows.push({ name: '', share_url: '', password: '' })">加一个服务</UButton>
+      </template>
       <template #footer>
         <div style="display:flex;justify-content:flex-end;gap:8px">
-          <n-button @click="showConfig = false">取消</n-button>
-          <n-button type="primary" @click="saveConfig">保存</n-button>
+          <UButton color="neutral" variant="outline" @click="showConfig = false">取消</UButton>
+          <UButton color="primary" variant="solid" @click="saveConfig">保存</UButton>
         </div>
       </template>
-    </n-modal>
+    </UModal>
   </template>
 </template>
 <script setup>
 import { ref, computed, h, onMounted } from 'vue'
-import { NAlert, NButton, NTag, NCard, NRadioGroup, NRadioButton, NEmpty, NDataTable,
-         NDrawer, NDrawerContent, NModal, NInput, NSpace } from 'naive-ui'
+import { badge, btn, space } from '../render'
 import { message, errText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
@@ -94,47 +90,40 @@ const isApiRemoved = (row) => (row.detail?.changes || []).some(c => c.change_typ
 const err = (e) => message.error(errText(e))
 
 const columns = [
-  { title: '服务', key: 'service', width: 160 },
-  { title: '方法', key: 'method', width: 90,
-    render: (row) => h(NTag, { size: 'small', bordered: false,
-      type: row.method === 'GET' ? 'info' : 'primary' }, { default: () => row.method }) },
-  { title: '路径', key: 'path' },
-  { title: '说明', key: 'summary' },
+  { accessorKey: 'service', header: '服务' },
+  { id: 'method', header: '方法', cell: ({ row }) =>
+      badge(row.original.method === 'GET' ? 'info' : 'primary', row.original.method) },
+  { accessorKey: 'path', header: '路径' },
+  { accessorKey: 'summary', header: '说明' },
 ]
 const fieldColumns = [
-  { title: '字段', key: 'path' },
-  { title: '类型', key: 'type', width: 90 },
-  { title: '必填', key: 'required', width: 60, render: (row) => row.required ? '是' : '' },
-  { title: '说明', key: 'description' },
+  { accessorKey: 'path', header: '字段' },
+  { accessorKey: 'type', header: '类型' },
+  { id: 'required', header: '必填', cell: ({ row }) => row.original.required ? '是' : '' },
+  { accessorKey: 'description', header: '说明' },
 ]
 const impactColumns = [
-  { title: '来源', key: 'source', width: 190, render: (row) => h('div', [
-      { contract: '契约变更', functional_case: '功能用例变更', reference: '引用文件变更' }[row.source_type] || row.source_type,
-      h('div', { class: 'muted' }, row.source_id) ]) },
-  { title: '受影响', key: 'affected_asset_id', width: 110 },
-  { title: '变更说明', key: 'summary', render: (row) => h('span', [
-      row.is_breaking ? h(NTag, { size: 'small', type: 'error', bordered: false, style: 'margin-right:6px' },
-        { default: () => '破坏性' }) : null,
-      row.summary ]) },
-  { title: '状态', key: 'status', width: 90, render: (row) =>
-      h(NTag, { size: 'small', bordered: false,
-        type: { pending: 'warning', resolved: 'success', ignored: 'default' }[row.status] },
-        { default: () => ({ pending: '待处理', resolved: '已同步', ignored: '已忽略' }[row.status]) }) },
-  { title: '操作', key: 'ops', width: 280, render: (row) => row.status !== 'pending' ? null
+  { id: 'source', header: '来源', cell: ({ row }) => h('div', [
+      { contract: '契约变更', functional_case: '功能用例变更', reference: '引用文件变更' }[row.original.source_type] || row.original.source_type,
+      h('div', { class: 'muted' }, row.original.source_id) ]) },
+  { accessorKey: 'affected_asset_id', header: '受影响' },
+  { id: 'summary', header: '变更说明', cell: ({ row }) => h('span', [
+      row.original.is_breaking ? badge('error', '破坏性', { class: 'mr-1.5' }) : null,
+      row.original.summary ]) },
+  { id: 'status', header: '状态', cell: ({ row }) =>
+      badge({ pending: 'warning', resolved: 'success', ignored: 'neutral' }[row.original.status],
+        { pending: '待处理', resolved: '已同步', ignored: '已忽略' }[row.original.status]) },
+  { id: 'ops', header: '操作', cell: ({ row }) => row.original.status !== 'pending' ? null
       : h('div', [
-          h(NSpace, { size: 6 }, { default: () => [
-            h(NButton, { size: 'small', type: 'primary', loading: acting.value === row.id,
-              disabled: isApiRemoved(row), onClick: () => aiSync(row) }, { default: () => 'AI 同步' }),
-            h(NButton, { size: 'small', loading: acting.value === row.id,
-              onClick: () => ack(row) }, { default: () => '确认无需修改' }),
-            h(NButton, { size: 'small', loading: acting.value === row.id,
-              onClick: () => ignore(row) }, { default: () => '忽略' }),
-          ] }),
-          isApiRemoved(row) ? h('div', { class: 'err-text' }, '接口已删除，等人工处理') : null,
+          space([
+            btn('AI 同步', { color: 'primary', variant: 'solid', loading: acting.value === row.original.id,
+              disabled: isApiRemoved(row.original), onClick: () => aiSync(row.original) }),
+            btn('确认无需修改', { loading: acting.value === row.original.id, onClick: () => ack(row.original) }),
+            btn('忽略', { loading: acting.value === row.original.id, onClick: () => ignore(row.original) }),
+          ]),
+          isApiRemoved(row.original) ? h('div', { class: 'err-text' }, '接口已删除，等人工处理') : null,
         ]) },
 ]
-const rowProps = (row) => ({ style: 'cursor:pointer', onClick: () => open(row) })
-
 async function load() {
   if (!props.pid) return
   rows.value = await api.contracts(props.pid)

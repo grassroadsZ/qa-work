@@ -1,35 +1,34 @@
 <template>
-  <n-card v-if="draft" size="small" class="draft-card">
+  <UCard v-if="draft" class="draft-card">
     <template #header>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <strong>{{ draft.target_asset_id }} {{ draft.payload.title }}</strong>
-        <n-tag size="small" :bordered="false">{{ { functional_case: '功能用例', api_case: '接口用例', custom_function: '自定义函数', knowledge: '知识条目' }[draft.kind] || draft.kind }}</n-tag>
-        <n-tag size="small" :bordered="false" :type="draft.gate_result.passed ? 'success' : 'error'">
+        <UBadge size="sm">{{ { functional_case: '功能用例', api_case: '接口用例', custom_function: '自定义函数', knowledge: '知识条目' }[draft.kind] || draft.kind }}</UBadge>
+        <UBadge size="sm" :color="draft.gate_result.passed ? 'success' : 'error'">
           门禁{{ draft.gate_result.passed ? '通过' : draft.gate_result.errors.length + ' 项 Error' }}
-        </n-tag>
-        <n-tag v-if="draft.gate_result.warnings?.length" size="small" type="warning" :bordered="false">
+        </UBadge>
+        <UBadge color="warning" v-if="draft.gate_result.warnings?.length" size="sm">
           {{ draft.gate_result.warnings.length }} 项 Warning
-        </n-tag>
-        <n-tag size="small" :bordered="false" :type="draft.review_status === 'failed' ? 'error' : 'default'">
+        </UBadge>
+        <UBadge size="sm" :color="draft.review_status === 'failed' ? 'error' : 'neutral'">
           审稿 {{ { done: '完成', failed: '失败（不阻塞）', pending: '待审' }[draft.review_status] }}
-        </n-tag>
-        <n-tag size="small" :bordered="false">{{ draft.model_name }}</n-tag>
+        </UBadge>
+        <UBadge size="sm">{{ draft.model_name }}</UBadge>
         <span style="flex:1" />
-        <n-select v-if="draft.versions?.length > 1" v-model:value="selectedId" size="small"
-                  style="width:140px" :options="versionOptions" @update:value="load" />
-        <n-tag size="small" :bordered="false"
-               :type="{ pending: 'warning', adopted: 'success', discarded: 'default', superseded: 'default' }[draft.status]">
+        <USelect v-if="draft.versions?.length > 1" v-model="selectedId" size="sm"
+                  style="width:140px" :items="versionOptions" @update:model-value="load" />
+        <UBadge size="sm" :color="{ pending: 'warning', adopted: 'success', discarded: 'neutral', superseded: 'neutral' }[draft.status]">
           {{ { pending: '待采纳', adopted: '已采纳', discarded: '已弃用', superseded: '已被新版替代' }[draft.status] }}
-        </n-tag>
+        </UBadge>
       </div>
     </template>
 
-    <n-tabs type="line" size="small">
-      <n-tab-pane name="content" tab="内容">
+    <UTabs :items="tabItems" size="sm" variant="link">
+      <template #content>
         <template v-if="!editing">
           <template v-if="draft.kind === 'knowledge'">
             <p>
-              <n-tag size="small" :bordered="false">{{ draft.payload.source_type }}</n-tag>
+              <UBadge size="sm">{{ draft.payload.source_type }}</UBadge>
               <span class="muted" style="margin-left:6px">出处 {{ draft.payload.source_ref || '-' }} ·
                 生效 {{ draft.payload.effective_date }} · 状态 {{ draft.payload.status }}
                 <template v-if="draft.payload.supersedes?.length">
@@ -48,27 +47,26 @@
           <pre v-else class="mono">{{ draft.payload_text }}</pre>
         </template>
         <template v-else-if="draft.kind === 'knowledge'">
-          <n-form label-placement="left" label-width="90">
-            <n-form-item label="标题"><n-input v-model:value="form.title" /></n-form-item>
-            <n-form-item label="正文"><n-input v-model:value="form.content" type="textarea" :rows="8" /></n-form-item>
-            <n-form-item label="出处"><n-input v-model:value="form.source_ref" /></n-form-item>
-          </n-form>
+          <div class="flex flex-col gap-3">
+            <UFormField label="标题"><UInput class="w-full" v-model="form.title" /></UFormField>
+            <UFormField label="正文"><UTextarea class="w-full" v-model="form.content" :rows="8" /></UFormField>
+            <UFormField label="出处"><UInput class="w-full" v-model="form.source_ref" /></UFormField>
+          </div>
         </template>
         <template v-else-if="draft.kind === 'functional_case'">
-          <n-form label-placement="left" label-width="90">
-            <n-form-item label="标题"><n-input v-model:value="form.title" /></n-form-item>
-            <n-form-item label="前置条件"><n-input v-model:value="form.preconditions" type="textarea" :rows="2" placeholder="每行一条" /></n-form-item>
-            <n-form-item label="操作步骤"><n-input v-model:value="form.steps" type="textarea" :rows="2" placeholder="每行一条" /></n-form-item>
-            <n-form-item label="验证点"><n-input v-model:value="form.verification_points" type="textarea" :rows="3" placeholder="每行一条预期" /></n-form-item>
-          </n-form>
+          <div class="flex flex-col gap-3">
+            <UFormField label="标题"><UInput class="w-full" v-model="form.title" /></UFormField>
+            <UFormField label="前置条件"><UTextarea class="w-full" v-model="form.preconditions" :rows="2" placeholder="每行一条" /></UFormField>
+            <UFormField label="操作步骤"><UTextarea class="w-full" v-model="form.steps" :rows="2" placeholder="每行一条" /></UFormField>
+            <UFormField label="验证点"><UTextarea class="w-full" v-model="form.verification_points" :rows="3" placeholder="每行一条预期" /></UFormField>
+          </div>
         </template>
-        <n-input v-else v-model:value="yamlText" type="textarea" :rows="18" class="mono" />
-      </n-tab-pane>
-      <n-tab-pane name="gates" :tab="`门禁 (${draft.gate_result.items?.length || 0})`">
-        <n-alert v-if="draft.gate_result.passed && !draft.gate_result.warnings?.length"
-                 type="success" title="G1-G11 全部通过" />
+        <UTextarea v-else v-model="yamlText" :rows="18" class="mono" />
+      </template>
+      <template #gates>
+        <UAlert v-if="draft.gate_result.passed && !draft.gate_result.warnings?.length" color="success" title="G1-G11 全部通过" variant="subtle" />
         <p v-for="(i, idx) in draft.gate_result.items" :key="idx">
-          <n-tag size="small" :bordered="false" :type="i.level === 'error' ? 'error' : 'warning'">{{ i.gate }}</n-tag>
+          <UBadge size="sm" :color="i.level === 'error' ? 'error' : 'warning'">{{ i.gate }}</UBadge>
           {{ i.message }}
         </p>
         <template v-if="draft.gate_result.heal_history?.length">
@@ -77,51 +75,54 @@
             第 {{ h.attempt }} 次：{{ h.errors_before.join('；') }} → {{ h.errors_after.length ? h.errors_after.join('；') : '已修复' }}
           </p>
         </template>
-      </n-tab-pane>
-      <n-tab-pane name="review" :tab="`审稿意见 (${draft.findings.length})`">
-        <n-alert v-if="draft.review_status === 'failed'" type="error"
-                 title="审稿失败（重试1次仍失败），不阻塞采纳" />
+      </template>
+      <template #review>
+        <UAlert v-if="draft.review_status === 'failed'" color="error" title="审稿失败（重试1次仍失败），不阻塞采纳" variant="subtle" />
         <p v-else-if="!draft.findings.length">reviewer 无意见。</p>
         <p v-for="f in draft.findings" :key="f.id">
-          <n-tag size="small" :bordered="false">{{ f.category }}</n-tag>
+          <UBadge size="sm">{{ f.category }}</UBadge>
           <b>{{ f.target }}</b>：{{ f.action }}（{{ f.reason }}）
         </p>
-      </n-tab-pane>
-      <n-tab-pane v-if="draft.diff" name="diff" tab="与上一版 diff">
+      </template>
+      <template v-if="draft.diff" #diff>
         <p v-for="(d, idx) in draft.diff.items" :key="idx">
-          <n-tag size="small" :bordered="false"
-                 :type="{ added: 'success', removed: 'error', changed: 'warning' }[d.type]">{{ d.type }}</n-tag>
+          <UBadge size="sm" :color="{ added: 'success', removed: 'error', changed: 'warning' }[d.type]">{{ d.type }}</UBadge>
           {{ d.path }}：{{ JSON.stringify(d.before) }} → {{ JSON.stringify(d.after) }}
         </p>
         <pre class="mono">{{ draft.diff.text_diff }}</pre>
-      </n-tab-pane>
-    </n-tabs>
+      </template>
+    </UTabs>
 
     <div v-if="draft.status === 'pending'" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center">
       <template v-if="!editing">
-        <n-button type="primary" :disabled="!draft.gate_result.passed" @click="adopt">采纳落盘</n-button>
-        <n-button @click="startEdit">手动编辑</n-button>
-        <n-button type="error" secondary @click="discard">弃用</n-button>
+        <UButton color="primary" variant="solid" :disabled="!draft.gate_result.passed" @click="adopt">采纳落盘</UButton>
+        <UButton color="neutral" variant="outline" @click="startEdit">手动编辑</UButton>
+        <UButton color="error" variant="soft" @click="discard">弃用</UButton>
         <span v-if="!draft.gate_result.passed" class="err-text">门禁 Error 未修复，不可采纳</span>
       </template>
       <template v-else>
-        <n-button type="primary" @click="saveEdit">保存为新版（过门禁+审稿）</n-button>
-        <n-button @click="editing = false">取消</n-button>
+        <UButton color="primary" variant="solid" @click="saveEdit">保存为新版（过门禁+审稿）</UButton>
+        <UButton color="neutral" variant="outline" @click="editing = false">取消</UButton>
       </template>
     </div>
     <p v-if="draft.adopted_commit_hash" class="ok-text">commit {{ draft.adopted_commit_hash.slice(0, 8) }}</p>
-  </n-card>
+  </UCard>
 </template>
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { NCard, NTag, NSelect, NTabs, NTabPane, NAlert, NForm, NFormItem, NInput, NButton } from 'naive-ui'
 import { message, confirm, errText } from '../ui'
 import { api } from '../api'
 const props = defineProps({ draftId: Number, refreshKey: Number })
 const emit = defineEmits(['changed'])
 const draft = ref(null), selectedId = ref(null), editing = ref(false)
 const form = ref({}), yamlText = ref('')
+const tabItems = computed(() => [
+  { label: '内容', slot: 'content' },
+  { label: `门禁 (${draft.value?.gate_result.items?.length || 0})`, slot: 'gates' },
+  { label: `审稿意见 (${draft.value?.findings.length || 0})`, slot: 'review' },
+  ...(draft.value?.diff ? [{ label: '与上一版 diff', slot: 'diff' }] : []),
+])
 const versionOptions = computed(() =>
   (draft.value?.versions || []).map(v => ({ label: `v${v.version} ${v.status}`, value: v.id })))
 

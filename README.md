@@ -11,7 +11,7 @@ cd ../backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --por
 打开 http://127.0.0.1:8000
 
 ## 前端
-Vue 3 + Naive UI（图标 @vicons/ionicons5），左右布局：左侧深墨绿侧边栏（logo/项目选择/垂直菜单），右侧内容区，移动端侧边栏抽屉式折叠。主题在 `frontend/src/theme.js`（themeOverrides 墨绿/深青系），消息/确认框走 `frontend/src/ui.js` 离散 API。改完前端需 `cd frontend && npm run build`，后端托管 dist。
+Vue 3 + Nuxt UI v4（@nuxt/ui，Reka UI + Tailwind CSS v4，纯 Vue+Vite 集成：vite 插件 + vue-plugin + UApp），上下结构：顶部深墨绿毛玻璃 header（logo/水平导航/项目选择与新建删除/mock 提示），下方内容区全宽，移动端导航收进汉堡抽屉。主题在 `frontend/src/style.css`（@theme brand 墨绿/深青色板 + --ui-* 变量）与 `frontend/vite.config.js` 的 ui 选项；图标 Lucide 本地打包（clientBundle scan，不依赖 Iconify CDN）；消息走 useToast、确认框走 `frontend/src/ui.js` 全局状态 + App 内 UModal。改完前端需 `cd frontend && npm run build`，后端托管 dist。
 侧边栏「删除项目」只删平台运行时数据（对话/草案/执行/审计等），资产 Git 仓库保留在磁盘上；要彻底清除再手动删资产目录。
 
 ## dev-mock（模拟券商服务，M1-M5 自测）

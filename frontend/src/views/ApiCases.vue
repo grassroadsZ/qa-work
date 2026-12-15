@@ -1,61 +1,59 @@
 <template>
-  <n-alert v-if="!pid" type="info" title="请先选择或新建项目" />
+  <UAlert v-if="!pid" color="info" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
       <span>执行环境</span>
-      <n-select v-model:value="envId" placeholder="选择环境" style="width:220px" :options="envOptions" />
-      <n-button @click="$router.push('/environments')">管理环境</n-button>
+      <USelect v-model="envId" placeholder="选择环境" style="width:220px" :items="envOptions" />
+      <UButton color="neutral" variant="outline" @click="$router.push('/environments')">管理环境</UButton>
       <span v-if="!envs.length" class="warn-text">还没有环境，先去环境页新建（指向 dev-mock 或测试环境）</span>
       <span class="spacer" />
       <span>并发数</span>
-      <n-input-number v-model:value="concurrency" :min="1" :max="20" size="small" style="width:100px" />
-      <n-input v-model:value="batchTags" placeholder="标签筛选（逗号分隔）" size="small" style="width:180px" />
-      <n-button type="success" :loading="batchRunning" @click="executeBatch">
+      <UInputNumber v-model="concurrency" :min="1" :max="20" size="sm" style="width:100px" />
+      <UInput v-model="batchTags" placeholder="标签筛选（逗号分隔）" size="sm" style="width:180px" />
+      <UButton color="success" variant="solid" :loading="batchRunning" @click="executeBatch">
         批量执行{{ selected.length ? `（已勾选 ${selected.length} 条）` : batchTags ? '（按标签）' : '（全部）' }}
-      </n-button>
+      </UButton>
     </div>
-    <n-card v-if="batch" size="small" style="margin-bottom:14px;border-radius:14px">
+    <UCard v-if="batch" style="margin-bottom:14px;border-radius:14px">
       <template #header>
         <strong>批次 #{{ batch.id }}</strong>
-        <n-tag size="small" :bordered="false" style="margin-left:8px"
-               :type="batch.status === 'completed' ? (batch.failed_count ? 'error' : 'success') : 'warning'">
-          {{ batch.status === 'completed' ? '已完成' : '执行中' }}</n-tag>
+        <UBadge size="sm" style="margin-left:8px" :color="batch.status === 'completed' ? (batch.failed_count ? 'error' : 'success') : 'warning'">
+          {{ batch.status === 'completed' ? '已完成' : '执行中' }}</UBadge>
         <span style="margin-left:12px">进度 {{ batch.finished_count }}/{{ batch.total_count }}
           · 通过 {{ batch.counts.passed }} · 失败 {{ batch.counts.failed + batch.counts.error }}
           · 跳过 {{ batch.counts.skipped }} · 并发 {{ batch.filter.concurrency }}</span>
-        <n-progress type="line" :percentage="batch.progress_percent" style="margin-top:8px" />
+        <UProgress :model-value="batch.progress_percent" style="margin-top:8px" />
       </template>
-      <n-data-table size="small" :columns="batchColumns" :data="batch.executions"
-                    :row-key="r => r.id" :row-props="batchRowProps" :bordered="false" />
+      <UTable :columns="batchColumns" :data="batch.executions" :ui="{ tr: 'cursor-pointer' }"
+              @select="(e, row) => router.push(`/reports/${row.original.id}`)" />
       <p v-if="batch.by_functional_case?.length" style="margin:10px 0 0">
         按功能用例汇总：
-        <n-tag v-for="f in batch.by_functional_case" :key="f.fc_id" size="small" :bordered="false"
-               style="margin-right:6px"
-               :type="f.status === 'passed' ? 'success' : f.status === 'failed' ? 'error' : 'warning'">
-          {{ f.fc_id }} 通过 {{ f.passed }}/{{ f.total }}</n-tag>
+        <UBadge v-for="f in batch.by_functional_case" :key="f.fc_id" size="sm" style="margin-right:6px" :color="f.status === 'passed' ? 'success' : f.status === 'failed' ? 'error' : 'warning'">
+          {{ f.fc_id }} 通过 {{ f.passed }}/{{ f.total }}</UBadge>
       </p>
-    </n-card>
-    <n-data-table :columns="columns" :data="rows" :row-key="r => r.id" :row-props="rowProps"
-                  v-model:checked-row-keys="checkedKeys" :bordered="false" class="page-card"
-                  :scroll-x="1080" />
-    <n-drawer v-model:show="show" width="min(720px,94vw)">
-      <n-drawer-content :title="detail ? detail.id + ' ' + detail.title : ''" closable>
+    </UCard>
+    <div class="page-card overflow-x-auto">
+      <UTable v-model:row-selection="rowSelection" :columns="columns" :data="rows"
+              :get-row-id="(r) => r.id" :ui="{ tr: 'cursor-pointer' }"
+              @select="(e, row) => open(row.original)" />
+    </div>
+    <USlideover v-model:open="show" :title="detail ? detail.id + ' ' + detail.title : ''"
+                :ui="{ content: 'max-w-2xl' }">
+      <template #body>
         <template v-if="detail">
           <h4>执行历史</h4>
-          <n-data-table size="small" :columns="historyColumns" :data="history"
-                        :row-key="r => r.id" :row-props="batchRowProps" :bordered="false"
-                        style="margin-bottom:16px" />
+          <UTable :columns="historyColumns" :data="history" class="mb-4" :ui="{ tr: 'cursor-pointer' }"
+                  @select="(e, row) => router.push(`/reports/${row.original.id}`)" />
           <pre class="mono">{{ detail.raw_yaml }}</pre>
         </template>
-      </n-drawer-content>
-    </n-drawer>
+      </template>
+    </USlideover>
   </template>
 </template>
 <script setup>
 import { ref, computed, h, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { NAlert, NSelect, NButton, NInput, NInputNumber, NCard, NTag, NProgress,
-         NDataTable, NDrawer, NDrawerContent, NSpace } from 'naive-ui'
+import { badge, btn, space, checkCell, checkHeader } from '../render'
 import { message, errText } from '../ui'
 import { api } from '../api'
 const props = defineProps({ pid: Number })
@@ -63,68 +61,58 @@ const router = useRouter()
 const rows = ref([]), detail = ref(null), show = ref(false)
 const envs = ref([]), envId = ref(null), running = ref(null)
 const lastExec = ref({}), history = ref([])
-const checkedKeys = ref([]), concurrency = ref(2), batchTags = ref('')
+const rowSelection = ref({}), concurrency = ref(2), batchTags = ref('')
 const batch = ref(null), batchRunning = ref(false)
 let batchTimer = null
 const label = (s) => ({ passed: '通过', failed: '失败', error: '错误', skipped: '跳过' }[s] || s)
-const tagType = (s) => ({ passed: 'success', failed: 'error', error: 'error', skipped: 'default' }[s] || 'default')
+const tagType = (s) => ({ passed: 'success', failed: 'error', error: 'error', skipped: 'neutral' }[s] || 'neutral')
 const envOptions = computed(() => envs.value.map(e => ({ label: e.name, value: e.id })))
-const selected = computed(() => rows.value.filter(r => checkedKeys.value.includes(r.id)))
-const statusTag = (s) => h(NTag, { size: 'small', type: tagType(s), bordered: false },
-  { default: () => label(s) })
-
+const selected = computed(() => rows.value.filter(r => rowSelection.value[r.id]))
+const statusTag = (s) => badge(tagType(s), label(s))
 const columns = [
-  { type: 'selection' },
-  { title: '编号', key: 'id', width: 100 },
-  { title: '标题', key: 'title', width: 140, ellipsis: { tooltip: true } },
-  { title: '版本', key: 'version', width: 60 },
-  { title: '状态', key: 'status', width: 80 },
-  { title: '同步状态', key: 'sync', width: 130, render: (row) => h(NSpace, { size: 4 }, { default: () => [
-      h(NTag, { size: 'small', bordered: false,
-        type: row.coverage_status === 'stale' ? 'error' : row.coverage_status === 'uncovered' ? 'default' : 'success' },
-        { default: () => row.coverage_status === 'stale' ? '已过期' : row.coverage_status === 'uncovered' ? '未覆盖' : '已同步' }),
-      row.pending_impacts ? h(NTag, { size: 'small', type: 'warning', bordered: false },
-        { default: () => `待同步 ${row.pending_impacts}` }) : null,
-  ] }) },
-  { title: 'include', key: 'include', width: 100, ellipsis: { tooltip: true }, render: (row) => [
-      row.includes?.length ? `引用 ${row.includes.join(', ')}` : '',
-      row.included_by?.length ? h('span', { class: 'muted' }, ` 被 ${row.included_by.join(', ')} 引用`) : '',
-  ] },
-  { title: '覆盖验证点', key: 'covers', width: 130, ellipsis: { tooltip: true }, render: (row) => (row.covers || []).map(c => c.point).join(', ') },
-  { title: '步骤数', key: 'steps', width: 70,
-    render: (row) => (row.setup || []).length + (row.steps || []).length },
-  { title: '最近执行', key: 'last', width: 120, render: (row) => lastExec.value[row.id]
-      ? h(NTag, { size: 'small', type: tagType(lastExec.value[row.id].status), bordered: false,
-          style: 'cursor:pointer',
-          onClick: (e) => { e.stopPropagation(); router.push(`/reports/${lastExec.value[row.id].id}`) } },
-          { default: () => `#${lastExec.value[row.id].id} ${label(lastExec.value[row.id].status)}` })
+  { id: 'select', header: ({ table }) => checkHeader(table), cell: ({ row }) => checkCell(row) },
+  { accessorKey: 'id', header: '编号' },
+  { accessorKey: 'title', header: '标题' },
+  { accessorKey: 'version', header: '版本' },
+  { accessorKey: 'status', header: '状态' },
+  { id: 'sync', header: '同步状态', cell: ({ row }) => { const r = row.original; return space([
+      badge(r.coverage_status === 'stale' ? 'error' : r.coverage_status === 'uncovered' ? 'neutral' : 'success',
+        r.coverage_status === 'stale' ? '已过期' : r.coverage_status === 'uncovered' ? '未覆盖' : '已同步'),
+      ...(r.pending_impacts ? [badge('warning', `待同步 ${r.pending_impacts}`)] : []),
+  ]) } },
+  { id: 'include', header: 'include', cell: ({ row }) => { const r = row.original; return [
+      r.includes?.length ? `引用 ${r.includes.join(', ')}` : '',
+      r.included_by?.length ? h('span', { class: 'muted' }, ` 被 ${r.included_by.join(', ')} 引用`) : '',
+  ] } },
+  { id: 'covers', header: '覆盖验证点', cell: ({ row }) => (row.original.covers || []).map(c => c.point).join(', ') },
+  { id: 'steps', header: '步骤数', cell: ({ row }) => (row.original.setup || []).length + (row.original.steps || []).length },
+  { id: 'last', header: '最近执行', cell: ({ row }) => lastExec.value[row.original.id]
+      ? badge(tagType(lastExec.value[row.original.id].status),
+          `#${lastExec.value[row.original.id].id} ${label(lastExec.value[row.original.id].status)}`,
+          { class: 'cursor-pointer', onClick: (e) => { e.stopPropagation(); router.push(`/reports/${lastExec.value[row.original.id].id}`) } })
       : h('span', { class: 'muted' }, '未执行') },
-  { title: '操作', key: 'ops', width: 165, render: (row) => h(NSpace, { size: 6 }, { default: () => [
-      h(NButton, { size: 'small', type: 'primary', loading: running.value === row.id,
-        onClick: (e) => { e.stopPropagation(); execute(row) } }, { default: () => '执行' }),
-      h(NButton, { size: 'small',
-        onClick: (e) => { e.stopPropagation(); toChat(row) } }, { default: () => '对话调整' }),
-  ] }) },
+  { id: 'ops', header: '操作', cell: ({ row }) => space([
+      btn('执行', { color: 'primary', variant: 'solid', loading: running.value === row.original.id,
+        onClick: () => execute(row.original) }),
+      btn('对话调整', { onClick: () => toChat(row.original) }),
+  ]) },
 ]
 const batchColumns = [
-  { title: '接口用例', key: 'api_case_id', width: 120 },
-  { title: '结果', key: 'status', width: 100, render: (row) => statusTag(row.status) },
-  { title: '账号池账号', key: 'accounts', width: 160,
-    render: (row) => Object.values(row.summary?.picked_accounts || {}).join(', ') || '-' },
-  { title: '断言', key: 'assertions', width: 100,
-    render: (row) => `${row.summary?.passed_assertions ?? '-'}/${row.summary?.total_assertions ?? '-'}` },
-  { title: '说明', key: 'message', render: (row) => row.summary?.message || '' },
+  { accessorKey: 'api_case_id', header: '接口用例' },
+  { id: 'status', header: '结果', cell: ({ row }) => statusTag(row.original.status) },
+  { id: 'accounts', header: '账号池账号',
+    cell: ({ row }) => Object.values(row.original.summary?.picked_accounts || {}).join(', ') || '-' },
+  { id: 'assertions', header: '断言',
+    cell: ({ row }) => `${row.original.summary?.passed_assertions ?? '-'}/${row.original.summary?.total_assertions ?? '-'}` },
+  { id: 'message', header: '说明', cell: ({ row }) => row.original.summary?.message || '' },
 ]
 const historyColumns = [
-  { title: '#', key: 'id', width: 60 },
-  { title: '结果', key: 'status', width: 100, render: (row) => statusTag(row.status) },
-  { title: '开始时间', key: 'started_at' },
-  { title: '断言', key: 'assertions', width: 100,
-    render: (row) => `${row.summary?.passed_assertions}/${row.summary?.total_assertions}` },
+  { accessorKey: 'id', header: '#' },
+  { id: 'status', header: '结果', cell: ({ row }) => statusTag(row.original.status) },
+  { accessorKey: 'started_at', header: '开始时间' },
+  { id: 'assertions', header: '断言',
+    cell: ({ row }) => `${row.original.summary?.passed_assertions}/${row.original.summary?.total_assertions}` },
 ]
-const rowProps = (row) => ({ style: 'cursor:pointer', onClick: () => open(row) })
-const batchRowProps = (row) => ({ style: 'cursor:pointer', onClick: () => router.push(`/reports/${row.id}`) })
-
 async function load() {
   if (!props.pid) return
   rows.value = await api.apiCases(props.pid)

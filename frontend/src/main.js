@@ -8,6 +8,7 @@ import Contracts from './views/Contracts.vue'
 import Environments from './views/Environments.vue'
 import Report from './views/Report.vue'
 import Knowledge from './views/Knowledge.vue'
+import ui from '@nuxt/ui/vue-plugin'
 import './style.css'
 
 const router = createRouter({
@@ -23,4 +24,4 @@ const router = createRouter({
     { path: '/knowledge', component: Knowledge },
   ],
 })
-createApp(App).use(router).mount('#app')
+createApp(App).use(router).use(ui).mount('#app')
