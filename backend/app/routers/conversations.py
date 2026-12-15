@@ -21,7 +21,7 @@ from .. import models, schemas
 from ..db import get_db
 from ..services import (ai, audit, cases, context as context_svc,
                         drafts as draft_svc, git_repo, knowledge,
-                        report as report_svc)
+                        report as report_svc, tasks as task_svc)
 from ..services import requirement_points as rp_svc
 from .knowledge import record_conflicts, conflict_out
 
@@ -45,8 +45,10 @@ def _conv(db, cid):
     return c
 
 
-def _conv_out(c):
+def _conv_out(c, db=None):
+    task = task_svc.latest_task(db, c.id) if db is not None else None
     return {"id": c.id, "project_id": c.project_id, "title": c.title, "stage": c.stage,
+            "task": task_svc.task_out(db, task) if task else None,
             "intent": c.intent, "pending_plan": json.loads(c.pending_plan_json) if c.pending_plan_json else None,
             "active_draft_id": c.active_draft_id, "auto_confirm_plan": bool(c.auto_confirm_plan),
             "ai_mode": ai.ai_mode(),
@@ -56,15 +58,16 @@ def _conv_out(c):
 def _msg_out(db, m):
     run = db.get(models.AgentRun, m.agent_run_id) if m.agent_run_id else None
     return {"id": m.id, "role": m.role, "content": m.content, "draft_id": m.draft_id,
+            "task_id": m.task_id,
             "referenced_files": json.loads(m.referenced_files_json or "[]"),
             "tool_calls": json.loads(run.tool_calls_json or "[]") if run else [],
             "model_name": run.model_name if run else None,
             "created_at": m.created_at.isoformat() if m.created_at else None}
 
 
-def _add_msg(db, conv, role, content, draft_id=None, agent_run_id=None, referenced_files=None):
+def _add_msg(db, conv, role, content, draft_id=None, agent_run_id=None, referenced_files=None, task_id=None):
     m = models.Message(conversation_id=conv.id, role=role, content=content,
-                       draft_id=draft_id, agent_run_id=agent_run_id,
+                       draft_id=draft_id, agent_run_id=agent_run_id, task_id=task_id,
                        referenced_files_json=json.dumps(referenced_files or [], ensure_ascii=False))
     db.add(m)
     db.commit()
@@ -175,7 +178,7 @@ def list_conversations(pid: int, db: Session = Depends(get_db)):
 def get_conversation(cid: int, db: Session = Depends(get_db)):
     c = _conv(db, cid)
     msgs = db.query(models.Message).filter_by(conversation_id=cid).order_by(models.Message.id)
-    return {**_conv_out(c), "messages": [_msg_out(db, m) for m in msgs]}
+    return {**_conv_out(c, db), "messages": [_msg_out(db, m) for m in msgs]}
 
 
 @router.patch("/conversations/{cid}")
@@ -372,6 +375,87 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
     referenced_files = [f for f in referenced_files if context_svc.read_asset(repo, f) is not None]
     msgs = [_add_msg(db, conv, "user", text, referenced_files=referenced_files)]
 
+    # 任务运行中：取消/重试/跳过立即处理，其余消息排队，步骤间由汇总步骤读取（steering 一期）
+    if conv.stage == "task_running":
+        task = task_svc.latest_task(db, conv.id)
+        if task and task.status in ("running", "failed"):
+            if re.search(r"^\s*(取消|不要了|算了|停下?)\s*$", text) or "取消任务" in text:
+                task_svc.cancel_task(db, task)
+                msgs.append(_add_msg(db, conv, "assistant",
+                                     f"任务 #{task.id} 已请求取消，当前步骤在检查点停下。",
+                                     task_id=task.id))
+                return msgs
+            failed_step = next((st for st in task_svc._steps(db, task)
+                                if st.status == "failed"), None)
+            if task.status == "failed" and failed_step and re.search(r"重试|再试", text):
+                task_svc.retry_step(db, task, failed_step.step_key)
+                msgs.append(_add_msg(db, conv, "assistant",
+                                     f"重试步骤 {failed_step.step_key}「{failed_step.title}」。",
+                                     task_id=task.id))
+                return msgs
+            if task.status == "failed" and failed_step and re.search(r"跳过", text):
+                task_svc.skip_step(db, task, failed_step.step_key)
+                msgs.append(_add_msg(db, conv, "assistant",
+                                     f"跳过步骤 {failed_step.step_key}，继续后续步骤。",
+                                     task_id=task.id))
+                return msgs
+            task_svc.queue_message(db, task, text)
+            msgs.append(_add_msg(db, conv, "assistant",
+                                 f"任务 #{task.id} 运行中，消息已排队，步骤间会读取；"
+                                 "要停下请回复「取消任务」。",
+                                 task_id=task.id))
+            return msgs
+        conv.stage = "idle"  # 任务已结束但 stage 未同步时自愈
+        db.commit()
+
+    # 任务计划待确认：确认/取消/调整意见重新规划；显式新任务切出
+    if conv.stage == "awaiting_task_confirm":
+        task = task_svc.latest_task(db, conv.id)
+        if task and task.status == "awaiting_confirm":
+            explicit_new = bool(re.search(r"FC-\d{4}.*接口用例|生成.*功能用例", text)) \
+                or len(text) > 200
+            if explicit_new:
+                task_svc.cancel_task(db, task)
+                msgs.append(_add_msg(db, conv, "system",
+                                     "已切换到新任务，之前的任务计划已取消（零执行）。"))
+            elif re.search(r"^\s*(取消|不要了|算了|这不是我要的)\s*$", text) or "取消任务" in text:
+                task_svc.cancel_task(db, task)
+                msgs.append(_add_msg(db, conv, "assistant",
+                                     f"任务计划 #{task.id} 已取消，未执行任何动作。",
+                                     task_id=task.id))
+                return msgs
+            elif re.search(r"^\s*(确认|可以|好的|开始|执行|没问题)\s*[。！!]?\s*$", text):
+                try:
+                    task_svc.confirm_task(db, task, schemas.TaskConfirm())
+                    msgs.append(_add_msg(db, conv, "assistant",
+                                         f"任务 #{task.id} 开始执行，进度见任务卡。",
+                                         task_id=task.id))
+                except ValueError as e:
+                    db.rollback()
+                    msgs.append(_add_msg(db, conv, "assistant",
+                                         f"还不能确认：{e}（在计划卡上选环境/勾选确认，或回复调整意见）",
+                                         task_id=task.id))
+                return msgs
+            else:  # 调整意见：带原任务重新规划，旧计划取消
+                if ai.ai_mode() != "real":
+                    msgs.append(_add_msg(db, conv, "assistant",
+                                         "当前 mock 模式，配置模型（deepseek 起步）后可处理任意任务。"))
+                    return msgs
+                started = time.time()
+                plan, tool_calls = await ai.plan_task(repo, project.id, task.task_text,
+                                                      adjustment=text)
+                task_svc.cancel_task(db, task)
+                new_task = task_svc.create_task(db, conv, project, task.task_text, plan)
+                run = _record_run(db, conv, "通用任务", tool_calls, started)
+                msgs.append(_add_msg(db, conv, "assistant",
+                                     task_svc.plan_message_text(db, new_task),
+                                     agent_run_id=run.id, task_id=new_task.id))
+                return msgs
+        else:
+            conv.stage = "idle"
+            db.commit()
+
+
     # 对话沉淀：「存入知识库：xxx」直接生成 chat_note 草案
     save_match = re.match(r"存入知识库[:：]?\s*(.+)", text, re.S)
     if save_match and conv.stage == "idle":
@@ -387,8 +471,8 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
         return msgs
 
     # 知识问答：带出处回答（知识问答 Agent / mock 检索组装）
-    if conv.stage == "idle" and re.search(r"知识库|查知识|业务规则是什么|规则是什么|什么是|问一下", text) \
-            and "生成" not in text:
+    if conv.stage == "idle" and re.search(r"知识库|查知识|规则是什么|什么是|为什么|问一下", text) \
+            and not re.search(r"生成|巡检|补|重跑|同步|检查|执行|跑一|统计|覆盖|删除|采纳", text):
         started = time.time()
         result, tool_calls = await ai.answer_knowledge(repo, text)
         run = _record_run(db, conv, "知识问答", tool_calls, started)
@@ -491,17 +575,17 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
 
     # idle：意图分流
     fc_match = re.search(r"FC-\d{4}", text)
-    if "接口用例" in text:
+    if "接口用例" in text and fc_match:
         fc = next((f for f in cases.scan_functional_cases(repo)
-                   if (fc_match and f["id"] == fc_match.group()) or f["title"] in text), None)
-        if not fc:
-            msgs.append(_add_msg(db, conv, "assistant", "请指明功能用例编号（如 FC-0001）再生成接口用例。"))
+                   if f["id"] == fc_match.group()), None)
+        if fc:
+            msgs += await _make_plan(db, conv, project, "api_case",
+                                     {"fc": fc, "fc_id": fc["id"], "instruction": text})
             return msgs
-        msgs += await _make_plan(db, conv, project, "api_case",
-                                 {"fc": fc, "fc_id": fc["id"], "instruction": text})
-        return msgs
     req_file_match = re.search(r"requirements/[\w\-.]+\.md", text)
-    if req_file_match or "功能用例" in text or len(text) > 60 or "需求" in text:
+    if req_file_match or len(text) > 200 \
+            or ("功能用例" in text and "生成" in text) \
+            or (len(text) > 60 and re.search(r"需求|业务规则|验收|委托|下单|资金", text)):
         if req_file_match and (repo / req_file_match.group()).exists():
             req_file = req_file_match.group()
             req_text = (repo / req_file).read_text(encoding="utf-8")
@@ -531,13 +615,20 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
                                   "referenced_files": referenced_files,
                                   "knowledge_hits": assembled["knowledge_hits"]})
         return msgs
+    # 其余全部 → 通用任务 Agent（巡检/补覆盖/重跑/统计/组合任务/模糊句）
+    if ai.ai_mode() != "real":
+        msgs.append(_add_msg(db, conv, "assistant",
+                             "当前 mock 模式，配置模型（deepseek 起步）后可处理任意任务"
+                             "（如「对所有 GET 接口做巡检」「把未覆盖接口补上用例」）。\n"
+                             "mock 下仍可：粘贴需求生成功能用例、说「为 FC-0001 生成接口用例」、"
+                             "问知识库规则、存入知识库。"))
+        return msgs
     started = time.time()
-    result, tool_calls = await ai.answer_knowledge(repo, text)
-    run = _record_run(db, conv, "知识问答", tool_calls, started)
-    answer = result["answer"]
-    if not result["citations"]:
-        answer += "\n可以粘贴需求生成用例，或说「为 FC-0001 生成接口用例」。"
-    msgs.append(_add_msg(db, conv, "assistant", answer, agent_run_id=run.id))
+    plan, tool_calls = await ai.plan_task(repo, project.id, text)
+    task = task_svc.create_task(db, conv, project, text, plan)
+    run = _record_run(db, conv, "通用任务", tool_calls, started)
+    msgs.append(_add_msg(db, conv, "assistant", task_svc.plan_message_text(db, task),
+                         agent_run_id=run.id, task_id=task.id))
     return msgs
 
 
@@ -555,7 +646,7 @@ async def send_message(cid: int, body: schemas.MessageCreateV2, request: Request
     except Exception as exc:  # 模型/网关异常回人话，不 500
         msgs = [_ai_error_msg(db, conv, exc)]
     db.refresh(conv)
-    payload = {"conversation": _conv_out(conv), "messages": [_msg_out(db, m) for m in msgs]}
+    payload = {"conversation": _conv_out(conv, db), "messages": [_msg_out(db, m) for m in msgs]}
     if "text/event-stream" in request.headers.get("accept", ""):  # §8 SSE：逐条推消息与状态
         def stream():
             for m in payload["messages"]:
@@ -617,6 +708,10 @@ def cancel_plan(cid: int, db: Session = Depends(get_db)):
     pending = (db.query(models.Draft)
                .filter_by(conversation_id=cid, status="pending")
                .order_by(models.Draft.id).all())
+    if conv.stage == "awaiting_task_confirm":
+        task = task_svc.latest_task(db, cid)
+        if task and task.status == "awaiting_confirm":
+            task_svc.cancel_task(db, task)
     was_reviewing = conv.stage == "reviewing_draft"
     conv.stage, conv.pending_plan_json, conv.active_draft_id = "idle", None, None
     db.commit()
