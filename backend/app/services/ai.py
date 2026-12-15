@@ -505,6 +505,89 @@ def _find_api(repo, *keywords):
     return None
 
 
+_SYNONYMS = {"买入": ("订单", "下单", "order"), "卖出": ("订单", "下单", "order"),
+             "委托": ("订单", "order"), "撤单": ("撤销", "cancel"),
+             "登录": ("login",), "注册": ("register",), "查询": ("list", "detail", "query")}
+
+
+def _pick_real_api(repo, fc: dict, instruction: str = ""):
+    """演示接口不在接口库时（真实项目），按功能用例标题/步骤关键词从接口库选最相关接口。"""
+    ops = contract.scan_contracts(repo)
+    if not ops:
+        return None
+    text = " ".join([fc.get("title") or "", instruction or ""] +
+                    [str(s) for s in fc.get("steps") or []])
+    grams = {text[i:i + 2] for i in range(len(text) - 1)
+             if all("\u4e00" <= c <= "\u9fff" for c in text[i:i + 2])}
+    for word, syns in _SYNONYMS.items():
+        if word in text:
+            grams.update(syns)
+    best, best_score = None, -1
+    for o in ops:
+        hay = f"{o['summary']} {o['path']}".lower()
+        score = sum(2 if g in o["summary"] else 1 for g in grams if g.lower() in hay)
+        if o["method"] in ("POST", "PUT", "PATCH"):
+            score += 1
+        if any(k in o["path"] for k in ("cancel", "before-", "/dev", "detail", "list")):
+            score -= 2  # 主步骤优先创建/提交类接口，不选撤销/详情/列表
+        if score > best_score:
+            best, best_score = o, score
+    return best
+
+
+def _example_value(field: dict):
+    t = field.get("type") or "string"
+    if t in ("integer", "int"):
+        return 1
+    if t in ("number", "float", "double"):
+        return 1
+    if t == "boolean":
+        return True
+    if t == "array":
+        return []
+    if t == "object":
+        return {}
+    name = field.get("path", "").lower()
+    if "market" in name:
+        return "US"
+    return "test"
+
+
+def _generic_api_payload(repo, plan, fc, vps):
+    """真实接口库兜底生成：选最相关接口，必填字段填示例值，断言引用真实响应字段。"""
+    op = _pick_real_api(repo, fc, plan.get("instruction") or "")
+    if not op:
+        return None
+    step = {"name": op["summary"] or "调用接口", "api": op["api_key"]}
+    for container in ("path_params", "query"):
+        vals = {f["path"]: {"source": "constant", "value": _example_value(f)}
+                for f in op[container] if f.get("required")}
+        if vals:
+            step[container] = vals
+    body = {f["path"]: {"source": "constant", "value": _example_value(f)}
+            for f in op["body_fields"] if f.get("required") and "." not in f["path"]}
+    if body:
+        step["body"] = body
+    verifies = [vp["id"] for vp in vps]
+    asserts = [{"type": "status_code", "op": "eq", "value": 200}]
+    resp = [f["path"] for f in op["response_fields"] if "[]" not in f["path"]]
+    code_field = next((p for p in resp if p == "code" or p.endswith(".code")), None)
+    if code_field:
+        asserts.append({"type": "jsonpath", "path": code_field, "op": "eq", "value": 0,
+                        "verifies": verifies})
+    elif resp:
+        asserts.append({"type": "jsonpath", "path": resp[0], "op": "not_empty",
+                        "verifies": verifies})
+    else:
+        asserts[0]["verifies"] = verifies
+    step["assert"] = asserts
+    return {"title": fc.get("title", "接口用例"), "status": "active",
+            "tags": ["回归集"], "references": plan.get("references") or fc.get("references") or [],
+            "covers": [{"point": vp["id"], "fc_version": fc.get("version", 1),
+                        "point_hash": vp.get("point_hash", ""), "type": "full"} for vp in vps],
+            "setup": [], "steps": [step], "teardown": []}
+
+
 
 # ---------- 需求评审（完整性/一致性/可测性/风险 + 结构化疑问） ----------
 _CATEGORY_LABEL = {"completeness": "完整性", "consistency": "一致性",
@@ -710,7 +793,13 @@ def _mock_plan(repo, intent, ctx):
                   ("teardown 撤单", _find_api(repo, "cancel"))]
         apis = [a for _, a in stages if a]
         # 摘要按接口库实际有的接口裁剪，缺哪个阶段就不承诺哪个阶段
-        stage_text = "、".join(name for name, a in stages if a) or "接口库暂无可用接口，先同步接口库"
+        stage_text = "、".join(name for name, a in stages if a)
+        if not stages[1][1]:  # 演示下单接口不在库里：按真实接口库选最相关接口
+            picked = _pick_real_api(repo, fc, ctx.get("instruction") or "")
+            if picked:
+                apis = [picked["api_key"]]
+                stage_text = f"调用 {picked['api_key']}（{picked['summary']}）"
+        stage_text = stage_text or "接口库暂无可用接口，先同步接口库"
         tools.append({"tool": "get_functional_case", "input": fc.get("id"), "output": fc.get("title", "")})
         tools.append({"tool": "list_contracts", "input": "order", "output": "、".join(apis)})
         plan = {"intent": intent,
@@ -760,6 +849,18 @@ def _mock_generate(repo, plan):
     vps = fc.get("verification_points") or []
     acct, add, query, cancel = (_find_api(repo, "account/query"), _find_api(repo, "orderAdd"),
                                 _find_api(repo, "orderQuery"), _find_api(repo, "cancel"))
+    if not add:
+        # 演示接口不在接口库（真实项目）：从真实接口库选接口生成，不写死演示字段
+        generic = _generic_api_payload(repo, plan, fc, vps)
+        if generic:
+            bad = re.search(r"不存在字段\s*([A-Za-z_][A-Za-z0-9_]*)", plan.get("instruction") or "")
+            if bad:
+                generic["steps"][0].setdefault("body", {})[bad.group(1)] = \
+                    {"source": "constant", "value": 100}
+            return [generic], [{"tool": "get_contract", "input": generic["steps"][0]["api"],
+                                "output": "已读字段表"},
+                               {"tool": "create_draft", "input": "api_case",
+                                "output": "提交接口用例草案（mock，真实接口库）"}]
     insufficient = "资金不足" in (fc.get("title") or "")
     amount = 100000 if insufficient else 100
     payload = {

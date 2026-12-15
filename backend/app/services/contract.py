@@ -61,8 +61,9 @@ def _fields(schema, prefix=""):
     if schema.get("type") == "array" or "items" in schema:
         return _fields(schema.get("items", {}), prefix + "[]")
     props = schema.get("properties") or {}
-    required = set(schema.get("required") or [])
+    required = {str(r).strip() for r in schema.get("required") or []}
     for name, sub in props.items():
+        name = str(name).strip()  # 真实 Apifox 文档里有带空格的字段名
         path = f"{prefix}.{name}" if prefix else name
         sub = sub if isinstance(sub, dict) else {}
         out.append({"path": path, "type": sub.get("type", "object"),
@@ -88,7 +89,7 @@ def parse_openapi_file(path: Path, service: str) -> list[dict]:
                 p = _resolve(p, doc)
                 loc = loc_map.get(p.get("in"))
                 if loc:
-                    params[loc].append({"path": p.get("name", ""), "type": (p.get("schema") or {}).get("type", "string"),
+                    params[loc].append({"path": str(p.get("name", "")).strip(), "type": (p.get("schema") or {}).get("type", "string"),
                                         "required": bool(p.get("required")), "description": p.get("description", "")})
             body_schema = {}
             rb = op.get("requestBody") or {}
@@ -114,12 +115,26 @@ def parse_openapi_file(path: Path, service: str) -> list[dict]:
     return ops
 
 
+_scan_cache: dict[str, tuple[tuple, list[dict]]] = {}
+
+
 def scan_contracts(asset_repo: Path) -> list[dict]:
+    """扫描 contracts/*/openapi/*.yaml。真实服务几百个接口时全量解析要数秒，
+    按文件 (路径, mtime, 大小) 指纹缓存，文件没变直接返回。"""
     base = asset_repo / "contracts"
-    ops = []
     if not base.exists():
-        return ops
+        return []
+    files = []
     for svc_dir in sorted(p for p in base.iterdir() if p.is_dir()):
         for f in sorted((svc_dir / "openapi").glob("*.yaml")) + sorted((svc_dir / "openapi").glob("*.yml")):
-            ops.extend(parse_openapi_file(f, svc_dir.name))
-    return ops
+            files.append((f, svc_dir.name))
+    fingerprint = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f, _ in files)
+    key = str(base.resolve())
+    cached = _scan_cache.get(key)
+    if cached and cached[0] == fingerprint:
+        return list(cached[1])
+    ops = []
+    for f, service in files:
+        ops.extend(parse_openapi_file(f, service))
+    _scan_cache[key] = (fingerprint, ops)
+    return list(ops)

@@ -1,7 +1,8 @@
 from __future__ import annotations
 """Apifox 分享页同步（§4.2）：按用户脚本逻辑集成，去掉 aomaker 依赖。
 
-流程：分享页认证（POST shared-doc-auth）→ 抓分享页提取 api-\\d+ 链接 →
+流程：分享页认证（POST shared-doc-auth）→ 抓 llms.txt 索引（退到分享页）
+提取接口链接（真实 Apifox 为 <数字>e0.md，旧模拟为 api-<数字>）→
 并发下载每个接口的 .md → 提取内嵌 OpenAPI YAML 代码块 →
 落 contracts/<服务>/markdown|openapi|api-index.json（+manifest.json/接口索引.md，
 含时间戳，靠资产仓库 .gitignore 忽略，不进 diff）。
@@ -102,8 +103,16 @@ def save_services(project, services: dict) -> None:
 
 
 # ---------- 分享页抓取 ----------
-_API_LINK = re.compile(r"api-\d+")
+# 真实 Apifox 分享页接口链接形如 <数字>e0.md（llms.txt 索引里），
+# 早期模拟分享服务用 api-<数字>；两种都认，带 .md 后缀的优先。
+_MD_LINK = re.compile(r"((?:api-\d+)|\d+e\d+)\.md\b")
+_BARE_LINK = re.compile(r"\b(api-\d+|\d+e\d+)\b")
 _YAML_BLOCK = re.compile(r"```(?:yaml|yml)\s*\n(.*?)```", re.S)
+
+
+def _extract_api_ids(text: str) -> list[str]:
+    ids = _MD_LINK.findall(text) or _BARE_LINK.findall(text)
+    return sorted(set(ids), key=lambda s: (len(s), s))
 
 
 def _shared_id(share_url: str) -> str:
@@ -173,16 +182,19 @@ async def _fetch_service(service: str, share_url: str, password: str, dest: Path
     (tmp / "openapi").mkdir(parents=True)
     async with httpx.AsyncClient(timeout=60, follow_redirects=True, trust_env=False) as client:
         headers = await _auth(client, share_url, password)
-        page = await client.get(share_url, headers=headers)
-        if page.status_code >= 400:
-            raise ValueError(f"打开 Apifox 分享页失败 HTTP {page.status_code}: {share_url}")
-        api_ids = sorted(set(_API_LINK.findall(page.text)), key=lambda s: int(s.split("-")[1]))
-        if not api_ids:  # 分享页是 SPA 时正文可能没链接，退到 llms.txt 索引
-            llms = await client.get(urljoin(share_url.rstrip("/") + "/", "llms.txt"), headers=headers)
-            if llms.status_code < 400:
-                api_ids = sorted(set(_API_LINK.findall(llms.text)), key=lambda s: int(s.split("-")[1]))
+        # llms.txt 是分享站的接口索引（真实 Apifox 每接口一行 .md 链接），优先用它；
+        # 分享页 HTML 是 SPA，正文里没有 .md 链接，只作兜底。
+        api_ids = []
+        llms = await client.get(urljoin(share_url.rstrip("/") + "/", "llms.txt"), headers=headers)
+        if llms.status_code < 400:
+            api_ids = _extract_api_ids(llms.text)
         if not api_ids:
-            raise ValueError(f"分享页未提取到 api-* 接口链接（{share_url}），"
+            page = await client.get(share_url, headers=headers)
+            if page.status_code >= 400:
+                raise ValueError(f"打开 Apifox 分享页失败 HTTP {page.status_code}: {share_url}")
+            api_ids = _extract_api_ids(page.text)
+        if not api_ids:
+            raise ValueError(f"分享页未提取到接口链接（{share_url}），"
                              "确认链接是 Apifox 分享链接且密码正确")
 
         sem = asyncio.Semaphore(8)
@@ -190,10 +202,14 @@ async def _fetch_service(service: str, share_url: str, password: str, dest: Path
         async def download(api_id: str) -> tuple[str, str]:
             async with sem:
                 url = urljoin(share_url.rstrip("/") + "/", f"{api_id}.md")
-                r = await client.get(url, headers=headers)
-                if r.status_code >= 400:
-                    raise ValueError(f"下载 {api_id}.md 失败 HTTP {r.status_code}")
-                return api_id, r.text
+                for attempt in range(3):
+                    r = await client.get(url, headers=headers)
+                    if r.status_code < 400:
+                        return api_id, r.text
+                    if r.status_code not in (429,) and r.status_code < 500:
+                        break
+                    await asyncio.sleep(1 + attempt)  # 限流/服务端抖动退避重试
+                raise ValueError(f"下载 {api_id}.md 失败 HTTP {r.status_code}")
 
         results = await asyncio.gather(*(download(a) for a in api_ids))
 
