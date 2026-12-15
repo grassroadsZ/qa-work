@@ -1,13 +1,13 @@
 <template>
   <el-container style="height:100vh">
-    <el-header style="display:flex;align-items:center;gap:16px;border-bottom:1px solid #e4e7ed">
+    <el-header style="display:flex;align-items:center;gap:12px;border-bottom:1px solid #e4e7ed;flex-wrap:wrap;height:auto;min-height:60px;padding-top:8px;padding-bottom:8px">
       <strong>qa-work</strong>
-      <el-select v-model="pid" placeholder="选择项目" style="width:220px" @change="onProject">
+      <el-select v-model="pid" placeholder="选择项目" style="width:180px;max-width:45vw" @change="onProject">
         <el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id" />
       </el-select>
       <el-button @click="showCreate = true">新建项目</el-button>
       <el-button type="danger" plain :disabled="!pid" @click="removeProject">删除项目</el-button>
-      <el-menu mode="horizontal" :default-active="$route.path" router style="border:none;flex:1">
+      <el-menu mode="horizontal" :default-active="$route.path" router style="border:none;flex:1;min-width:0;overflow-x:auto">
         <el-menu-item index="/chat">对话</el-menu-item>
         <el-menu-item index="/functional-cases">功能用例</el-menu-item>
         <el-menu-item index="/api-cases">接口用例</el-menu-item>
