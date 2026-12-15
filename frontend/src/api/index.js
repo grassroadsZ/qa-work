@@ -33,6 +33,13 @@ export const api = {
   confirmPlan: (cid, body) => http.post(`/conversations/${cid}/confirm-plan`, body || {}).then(r => r.data),
   savePlanAnswers: (cid, answers, requirementPoints) => http.put(`/conversations/${cid}/plan-answers`, { answers, requirement_points: requirementPoints }).then(r => r.data),
   cancelPlan: (cid) => http.post(`/conversations/${cid}/cancel-plan`).then(r => r.data),
+  // 通用任务 Agent：状态轮询 / 确认 / 取消 / 步骤重试跳过 / 巡检报告分页
+  task: (tid) => http.get(`/tasks/${tid}`).then(r => r.data),
+  confirmTask: (tid, body) => http.post(`/tasks/${tid}/confirm`, body || {}).then(r => r.data),
+  cancelTask: (tid) => http.post(`/tasks/${tid}/cancel`).then(r => r.data),
+  retryTaskStep: (tid, stepKey) => http.post(`/tasks/${tid}/steps/${stepKey}/retry`).then(r => r.data),
+  skipTaskStep: (tid, stepKey) => http.post(`/tasks/${tid}/steps/${stepKey}/skip`).then(r => r.data),
+  taskReport: (tid, params) => http.get(`/tasks/${tid}/report`, { params }).then(r => r.data),
   draft: (did) => http.get(`/drafts/${did}`).then(r => r.data),
   editDraft: (did, body) => http.put(`/drafts/${did}`, body).then(r => r.data),
   adoptDraft: (did, confirmWarnings) => http.post(`/drafts/${did}/adopt`, { confirm_warnings: !!confirmWarnings }).then(r => r.data),

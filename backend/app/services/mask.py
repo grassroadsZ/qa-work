@@ -24,6 +24,8 @@ def is_sensitive_key(key) -> bool:
     k = str(key or "").lower().replace("-", "_")
     if k.endswith("_path") or k in ("header_name", "header_prefix"):
         return False  # token_path 是提取路径配置，不是密钥本身
+    if k in ("api_key", "api_keys"):
+        return False  # 本平台 api_key 是接口标识（服务+方法+路径），不是凭据；X-Api-Key 等仍打码
     return any(s in k for s in _SENSITIVE)
 
 

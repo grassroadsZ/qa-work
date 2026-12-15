@@ -89,6 +89,8 @@
       <USelect v-model="method" :items="methodOptions" style="width:130px" aria-label="方法筛选"
                @update:model-value="reloadContracts" />
       <span class="muted">{{ total }} / {{ allTotal }} 个接口{{ selectedLabel ? ` · ${selectedLabel}` : '' }}</span>
+      <UButton color="primary" variant="outline" icon="i-lucide-radar" :disabled="!total"
+               @click="inspectFiltered">巡检当前筛选</UButton>
     </div>
     <UEmpty v-if="!allTotal" title="接口库还是空的"
             description="配置 Apifox 分享链接后同步拉取；不在 Apifox 里的自定义接口，点上方「手动添加接口」。" />
@@ -368,11 +370,13 @@
 </template>
 <script setup>
 import { ref, computed, h, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { badge, btn, space } from '../render'
 import { message, errText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
 const props = defineProps({ pid: Number })
+const router = useRouter()
 const rows = ref([]), detail = ref(null), show = ref(false)
 const keyword = ref(''), method = ref('ALL'), page = ref(1), pageSize = ref(50)
 const total = ref(0), allTotal = ref(0), modules = ref([])
@@ -401,6 +405,17 @@ function toggleNode(key) {
 const isSelected = (node) => selectedService.value === node.service && selectedModule.value === node.path
 function selectModule(service, module) {
   selectedService.value = service; selectedModule.value = module; reloadContracts()
+}
+// 巡检入口不做专用流程：按当前筛选拼一句话任务，跳对话由通用任务 Agent 出计划
+function inspectFiltered() {
+  const parts = []
+  if (selectedService.value) parts.push(`服务 ${selectedService.value}`)
+  if (selectedModule.value) parts.push(`模块 ${selectedModule.value}`)
+  if (method.value !== 'ALL') parts.push(`方法 ${method.value}`)
+  if (keyword.value.trim()) parts.push(`关键词「${keyword.value.trim()}」`)
+  const scope = parts.length ? parts.join('，') : '全部接口'
+  router.push({ path: '/chat', query: {
+    prefill: `巡检当前筛选的接口（${scope}，共 ${total.value} 个）`, autosend: 1 } })
 }
 let kwTimer = null
 function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(reloadContracts, 300) }

@@ -4,20 +4,18 @@
     <div class="conv-list">
       <UButton color="primary" variant="solid" block style="margin-bottom:10px" @click="newConv">新建对话</UButton>
       <UAlert v-if="aiMode === 'mock'" color="warning" class="mb-2" variant="subtle"
-              title="mock 模型模式" description="未配置 Magpie 网关，本地规则生成器替身（同一状态机/门禁链路）" />
+              title="mock 模型模式" description="未配置 Magpie 网关，本地规则生成器替身；通用任务（巡检/补覆盖/重跑失败）需配置模型后可用" />
       <div v-for="c in conversations" :key="c.id" class="conv-item"
            :class="{ active: c.id === cid }" @click="open(c.id)">
         <div class="conv-title">{{ c.title }}</div>
-        <UBadge size="sm">
-          {{ { idle: '空闲', awaiting_plan_confirm: '待确认计划', reviewing_draft: '草案评审中' }[c.stage] }}
-        </UBadge>
+        <UBadge size="sm">{{ stageLabel(c.stage) }}</UBadge>
       </div>
     </div>
 
     <div class="chat-main">
       <div class="toolbar" style="margin-bottom:8px">
         <strong>{{ conv?.title || '对话' }}</strong>
-        <UBadge v-if="conv" size="sm" color="neutral">{{ { idle: '空闲', awaiting_plan_confirm: '待确认计划', reviewing_draft: '草案评审中' }[conv.stage] || conv.stage }}</UBadge>
+        <UBadge v-if="conv" size="sm" color="neutral">{{ stageLabel(conv.stage) }}</UBadge>
         <span class="spacer" />
         <UButton v-if="pendingDrafts > 1" color="primary" variant="solid" size="sm"
                  :loading="adoptingAll" @click="adoptAll">
@@ -29,6 +27,7 @@
       <div ref="scrollBox" class="messages">
         <p v-if="!messages.length" class="muted">
           粘贴需求文字发送，或上传需求文档（.docx/.md），AI 先出计划、确认后生成草案；也可以说「为 FC-0001 生成接口用例」。
+          通用任务直接说一句话，如「对所有 GET 接口做巡检」「把交易模块没覆盖的接口补上用例」「昨天失败的用例重跑一遍」，AI 先出任务计划、确认后执行。
         </p>
         <div v-for="m in messages" :key="m.id" class="msg" :class="m.role">
           <div class="bubble">
@@ -49,6 +48,15 @@
               </template>
             </UAccordion>
             <DraftCard v-if="m.draft_id" :draft-id="m.draft_id" :refresh-key="refreshKey" @changed="reload" />
+            <TaskCard v-if="showTaskCard(m)" :key="'task-' + conv.task.id" :task="conv.task"
+                      @changed="reload" @send="sendText" />
+          </div>
+        </div>
+
+        <div v-if="conv?.task && !messages.some(m => m.task_id === conv.task.id)" class="msg assistant">
+          <div class="bubble">
+            <TaskCard :key="'task-' + conv.task.id" :task="conv.task"
+                      @changed="reload" @send="sendText" />
           </div>
         </div>
 
@@ -158,7 +166,7 @@
         <input ref="fileInput" type="file" accept=".docx,.md,.txt" class="hidden"
                @change="(e) => { upload(e.target.files[0]); e.target.value = '' }" />
         <UButton color="neutral" variant="outline" icon="i-lucide-upload" @click="fileInput.click()">上传需求</UButton>
-        <div style="flex:1;min-width:0"><UTextarea class="w-full" v-model="input" :rows="3" placeholder="粘贴需求 / 生成指令 / 草案修改意见；输入 @ 引用需求/功能用例/知识文件（Enter 发送）" @update:model-value="onInput" @keydown.enter.exact.prevent="send" /></div>
+        <div style="flex:1;min-width:0"><UTextarea class="w-full" v-model="input" :rows="3" placeholder="粘贴需求 / 生成指令 / 一句话任务（如：对所有 GET 接口做巡检）/ 修改意见；输入 @ 引用文件（Enter 发送）" @update:model-value="onInput" @keydown.enter.exact.prevent="send" /></div>
         <UButton color="primary" variant="solid" :loading="busy" @click="send">发送</UButton>
       </div>
     </div>
@@ -171,6 +179,7 @@ import { useRoute } from 'vue-router'
 import { message, errText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
+import TaskCard from './TaskCard.vue'
 const props = defineProps({ pid: Number })
 const route = useRoute()
 const conversations = ref([]), conv = ref(null), messages = ref([]), cid = ref(null)
@@ -226,6 +235,20 @@ async function newConv() {
 async function toggleAuto(v) {
   if (cid.value) conv.value = await api.patchConversation(cid.value, { auto_confirm_plan: v })
 }
+function stageLabel(stage) {
+  return { idle: '空闲', awaiting_plan_confirm: '待确认计划', reviewing_draft: '草案评审中',
+           awaiting_task_confirm: '任务待确认', task_running: '任务运行中' }[stage] || stage
+}
+// 任务卡挂在该任务最后一条消息下（计划消息→运行进度→完成汇总同一张卡推进）
+const lastTaskMsgId = computed(() => {
+  if (!conv.value?.task) return null
+  const ms = messages.value.filter(m => m.task_id === conv.value.task.id)
+  return ms.length ? ms[ms.length - 1].id : null
+})
+function showTaskCard(m) {
+  return !!conv.value?.task && m.task_id === conv.value.task.id && m.id === lastTaskMsgId.value
+}
+async function sendText(text) { input.value = text; await send() }
 async function send() {
   if (!input.value.trim()) return
   if (!cid.value) await newConv()

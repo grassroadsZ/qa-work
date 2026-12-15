@@ -141,6 +141,12 @@ def delete_project(pid: int, db: Session = Depends(get_db)):
     if env_ids:
         deleted["account_leases"] = db.query(models.AccountLease).filter(
             models.AccountLease.environment_id.in_(env_ids)).delete(synchronize_session=False)
+    task_ids = [t.id for t in db.query(models.TaskRun).filter_by(project_id=pid)]
+    if task_ids:
+        deleted["task_steps"] = db.query(models.TaskStep).filter(
+            models.TaskStep.task_run_id.in_(task_ids)).delete(synchronize_session=False)
+        deleted["task_runs"] = db.query(models.TaskRun).filter(
+            models.TaskRun.id.in_(task_ids)).delete(synchronize_session=False)
     for model in (models.NotificationLog, models.Schedule, models.Conflict,
                   models.Impact, models.ContractSync, models.Execution,
                   models.ExecutionBatch, models.Draft, models.Conversation,
