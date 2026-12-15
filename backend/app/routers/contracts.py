@@ -5,7 +5,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -30,13 +29,28 @@ class ApifoxServicesIn(BaseModel):
 
 
 class SyncIn(BaseModel):
-    service: str | None = None  # 不填同步全部已配置服务
+    service: str | None = None  # 旧单服务参数，兼容保留
+    services: list[str] | None = None  # 勾选子集；不填（且无 service）同步全部，兼容 MCP/CI
 
 
 # ---------- Apifox 服务配置（密码脱敏） ----------
 @router.get("/projects/{pid}/apifox-services")
 def get_apifox_services(pid: int, db: Session = Depends(get_db)):
-    return apifox.services_out(_project(db, pid))
+    project = _project(db, pid)
+    out = apifox.services_out(project)
+    # 附每服务接口数与上次同步时间，供同步选择弹窗展示
+    counts: dict[str, int] = {}
+    for op in contract.scan_contracts(Path(project.asset_repo_path)):
+        counts[op["service"]] = counts.get(op["service"], 0) + 1
+    last: dict[str, str] = {}
+    for s in (db.query(models.ContractSync).filter_by(project_id=pid)
+              .order_by(models.ContractSync.id.desc())):
+        last.setdefault(s.service_name,
+                        s.created_at.isoformat() if s.created_at else "")
+    for name, cfg in out["services"].items():
+        cfg["api_count"] = counts.get(name, 0)
+        cfg["last_synced_at"] = last.get(name) or None
+    return out
 
 
 @router.put("/projects/{pid}/apifox-services")
@@ -87,11 +101,20 @@ async def _finish_sync(db, project, repo, service, old_ops, new_ops, commit_msg)
 
 @router.post("/projects/{pid}/contracts/sync")
 async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Depends(get_db)):
-    """跑 Apifox 同步：工作区有未提交变更先自动提交（不阻断）；全量替换 contracts/<服务> 后 diff+commit+impacts。"""
+    """跑 Apifox 同步：只同步勾选的服务（services 子集，未传全量兼容 MCP/CI）；
+    工作区有未提交变更先自动提交（不阻断）；逐服务替换 contracts/<服务> 后 diff+commit+impacts，
+    单个服务失败只记在该服务结果里，不阻断其他服务。"""
     project = _project(db, pid)
     repo = Path(project.asset_repo_path)
     services = apifox.load_services(project)
-    targets = [body.service] if body and body.service else list(services)
+    if body and body.services is not None:
+        targets = list(dict.fromkeys(s.strip() for s in body.services if s and s.strip()))
+        if not targets:
+            raise HTTPException(400, "未选择要同步的服务，勾选至少一个再同步")
+    elif body and body.service:
+        targets = [body.service]
+    else:
+        targets = list(services)
     if not targets:
         raise HTTPException(400, "未配置 Apifox 服务，先在接口库页配置分享链接（或用本地变更检测）")
     for t in targets:
@@ -111,16 +134,19 @@ async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Dep
                 password = apifox.decrypt_password(cfg.get("password_enc") or cfg.get("password") or "")
                 fetched = await apifox.fetch_service(service, cfg.get("share_url", ""), password,
                                                      repo / "contracts" / service)
-            except ValueError as e:
-                raise HTTPException(502, str(e))
-            except (httpx.HTTPError, httpx.InvalidURL) as e:
-                raise HTTPException(502, f"Apifox 同步请求失败: {type(e).__name__} {e}")
-            new_ops = [o for o in contract.scan_contracts(repo) if o["service"] == service]
-            r = await _finish_sync(db, project, repo, service, old_ops, new_ops,
-                             f"sync: Apifox 接口库同步 {service}")
-            r.update(fetched)
+                new_ops = [o for o in contract.scan_contracts(repo) if o["service"] == service]
+                r = await _finish_sync(db, project, repo, service, old_ops, new_ops,
+                                 f"sync: Apifox 接口库同步 {service}")
+                r.update(fetched)
+                r["ok"] = True
+            except Exception as e:  # 失败隔离：记原因继续下一个服务
+                db.rollback()
+                msg = str(e) if isinstance(e, ValueError) else f"{type(e).__name__}: {e}"
+                r = {"service": service, "ok": False, "error": msg,
+                     "changes": [], "change_texts": [], "impacts": []}
             results.append(r)
-    return {"ok": True, "results": results, "auto_committed_files": auto_committed,
+    return {"ok": all(r["ok"] for r in results), "results": results,
+            "auto_committed_files": auto_committed,
             "warning": apifox.services_out(project)["warning"]}
 
 

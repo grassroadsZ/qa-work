@@ -2,10 +2,18 @@
   <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
-      <UButton color="primary" variant="solid" :loading="syncing" @click="sync">同步 Apifox</UButton>
+      <UButton color="primary" variant="solid" :loading="syncing" @click="openSyncSelect">同步 Apifox</UButton>
       <UButton color="neutral" variant="outline" :loading="detecting" @click="detect">本地变更检测</UButton>
       <UButton color="neutral" variant="outline" @click="openConfig">Apifox 服务配置</UButton>
-      <span class="muted">{{ serviceNames.length ? `已配置：${serviceNames.join('、')}` : '未配置 Apifox 服务' }}</span>
+      <span v-if="!serviceNames.length" class="muted">未配置 Apifox 服务</span>
+      <span v-for="name in serviceNames" :key="name"
+            class="inline-flex items-center gap-1 rounded-full bg-[#f5f5f7] py-1 pr-1 pl-3 text-[13px]">
+        {{ name }}
+        <UButton color="neutral" variant="ghost" size="xs" icon="i-lucide-refresh-cw"
+                 :loading="syncingOne === name" :disabled="syncing"
+                 :aria-label="`只同步 ${name}`" :title="`只同步 ${name}`"
+                 @click="syncServices([name])" />
+      </span>
       <UBadge color="warning" v-if="pendingTotal">
         待处理影响 {{ pendingTotal }}</UBadge>
       <UButton v-if="allTotalImpacts" color="neutral" variant="link" size="sm"
@@ -132,6 +140,42 @@
       </template>
     </USlideover>
 
+    <UModal v-model:open="showSyncSelect" title="选择要同步的服务"
+            description="只同步勾选的服务，没勾的保持不变。"
+            :ui="{ content: 'w-[560px]' }">
+      <template #body>
+        <div class="flex flex-col gap-2">
+          <div v-for="name in serviceNames" :key="name" data-testid="sync-service-row"
+               class="flex items-center gap-3 rounded-2xl border border-[#e8e8ed] bg-white px-4 py-3">
+            <UCheckbox :model-value="syncChecked.includes(name)"
+                       :aria-label="`同步 ${name}`"
+                       @update:model-value="toggleSyncChecked(name, $event)" />
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-sm font-semibold">{{ name }}</div>
+              <div class="text-[13px] text-[#6e6e73]">
+                {{ serviceMeta[name]?.api_count ?? 0 }} 个接口 ·
+                {{ serviceMeta[name]?.last_synced_at
+                   ? `上次同步 ${formatTime(serviceMeta[name].last_synced_at)}` : '从未同步' }}
+              </div>
+            </div>
+            <UButton color="neutral" variant="outline" size="sm"
+                     :loading="syncingOne === name" :disabled="syncing"
+                     @click="syncServices([name])">只同步这个</UButton>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full items-center gap-2">
+          <span class="text-xs text-[#6e6e73]">将同步 {{ syncChecked.length }} 个服务</span>
+          <span class="flex-1" />
+          <UButton color="neutral" variant="outline" @click="showSyncSelect = false">取消</UButton>
+          <UButton color="primary" variant="solid" :loading="syncing"
+                   :disabled="!syncChecked.length" @click="confirmSync">
+            同步选中的 {{ syncChecked.length }} 个服务</UButton>
+        </div>
+      </template>
+    </UModal>
+
     <UModal v-model:open="showConfig" title="Apifox 服务配置"
             description="每个服务填分享链接与分享密码，同步时拉取接口定义到接口库。空行保存时自动忽略。"
             :ui="{ content: 'w-[720px]' }">
@@ -250,7 +294,8 @@ function zipChanges(changes, texts) {
     breaking: !!changes?.[i]?.is_breaking || text.includes('删除接口') }))
     .sort((a, b) => a.module.localeCompare(b.module, 'zh'))
 }
-const warning = ref(''), serviceNames = ref([])
+const warning = ref(''), serviceNames = ref([]), serviceMeta = ref({})
+const showSyncSelect = ref(false), syncChecked = ref([]), syncingOne = ref('')
 const warningDismissed = ref(localStorage.getItem('qa-secret-warning-dismissed') === '1')
 function dismissWarning() {
   warningDismissed.value = true
@@ -322,6 +367,7 @@ async function load() {
   await loadContracts()
   const cfg = await api.apifoxServices(props.pid)
   serviceNames.value = Object.keys(cfg.services)
+  serviceMeta.value = cfg.services
   warning.value = cfg.warning || ''
   const syncs = await api.contractSyncs(props.pid)
   lastChanges.value = zipChanges(syncs[0]?.diff?.changes, syncs[0]?.diff?.change_texts)
@@ -337,20 +383,56 @@ async function loadImpacts() {
 async function open(row) { detail.value = await api.contractDetail(props.pid, row.api_key); show.value = true }
 
 function showResult(r, label) {
-  const changes = r.results.flatMap(x => x.change_texts || [])
-  const imps = r.results.flatMap(x => x.impacts || [])
-  lastChanges.value = zipChanges(r.results.flatMap(x => x.changes || []), changes)
+  const done = r.results.filter(x => x.ok !== false)
+  const failed = r.results.filter(x => x.ok === false)
+  const changes = done.flatMap(x => x.change_texts || [])
+  const imps = done.flatMap(x => x.impacts || [])
+  lastChanges.value = zipChanges(done.flatMap(x => x.changes || []), changes)
   changePage.value = 1; showChanges.value = true
   const auto = r.auto_committed_files?.length
     ? `，已自动提交 ${r.auto_committed_files.length} 个未提交文件` : ''
-  message.success(`${label}完成：${changes.length} 项变更，${imps.length} 条受影响用例${auto}`)
+  if (done.length) {
+    const per = done.map(x => x.operation_count != null
+      ? `${x.service} ${x.operation_count} 个接口/${(x.changes || []).length} 项变更`
+      : x.service).join('，')
+    message.success(`${label}完成：${per}，${imps.length} 条受影响用例${auto}`)
+  }
+  for (const f of failed) message.error(`${f.service} 同步失败：${f.error}`)
   load()
 }
-async function sync() {
-  syncing.value = true
-  try { showResult(await api.syncContracts(props.pid), 'Apifox 同步') } catch (e) { err(e) }
-  syncing.value = false
+const syncSelectionKey = () => `qa-apifox-sync-selection-${props.pid}`
+function openSyncSelect() {
+  if (!serviceNames.value.length) {
+    message.warning('还没配置 Apifox 服务，先填分享链接')
+    openConfig()
+    return
+  }
+  let last = []
+  try { last = JSON.parse(localStorage.getItem(syncSelectionKey()) || '[]') } catch { last = [] }
+  const kept = last.filter(n => serviceNames.value.includes(n))
+  syncChecked.value = kept.length ? kept : [...serviceNames.value]
+  showSyncSelect.value = true
 }
+function toggleSyncChecked(name, on) {
+  syncChecked.value = on
+    ? [...syncChecked.value, name]
+    : syncChecked.value.filter(n => n !== name)
+}
+function formatTime(iso) {
+  const d = new Date(iso)
+  return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false })
+}
+async function syncServices(names) {
+  if (names.length === 1) syncingOne.value = names[0]
+  syncing.value = true
+  try {
+    localStorage.setItem(syncSelectionKey(), JSON.stringify(names))
+    showResult(await api.syncContracts(props.pid, names), 'Apifox 同步')
+    showSyncSelect.value = false
+  } catch (e) { err(e) }
+  syncing.value = false; syncingOne.value = ''
+}
+const confirmSync = () => syncServices([...syncChecked.value])
 async function detect() {
   detecting.value = true
   try {
@@ -410,6 +492,7 @@ async function saveConfig() {
     const cfg = await api.saveApifoxServices(props.pid, services)
     warning.value = cfg.warning || ''
     serviceNames.value = Object.keys(cfg.services)
+    serviceMeta.value = cfg.services
     showConfig.value = false
     message.success(`Apifox 服务配置已保存：${Object.keys(services).length} 个服务${ignored ? `，忽略 ${ignored} 个空行` : ''}`)
   } catch (e) { err(e) }

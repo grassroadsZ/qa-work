@@ -66,7 +66,8 @@ export const api = {
   // M4 接口库同步 / 变更传导
   apifoxServices: (pid) => http.get(`/projects/${pid}/apifox-services`).then(r => r.data),
   saveApifoxServices: (pid, services) => http.put(`/projects/${pid}/apifox-services`, { services }).then(r => r.data),
-  syncContracts: (pid, service) => http.post(`/projects/${pid}/contracts/sync`, { service: service || null }).then(r => r.data),
+  syncContracts: (pid, services) => http.post(`/projects/${pid}/contracts/sync`,
+    { services: services?.length ? services : null }).then(r => r.data),
   detectContracts: (pid) => http.post(`/projects/${pid}/contracts/detect`).then(r => r.data),
   contractSyncs: (pid) => http.get(`/projects/${pid}/contract-syncs`).then(r => r.data),
   impacts: (pid, params) => http.get(`/projects/${pid}/impacts`, { params }).then(r => r.data),
