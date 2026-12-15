@@ -143,8 +143,7 @@ async def create_draft(db: Session, project, kind: str, payload: dict, conversat
 
 
 def settings_model():
-    from ..config import settings
-    return settings.ai_model if ai.ai_mode() == "real" else "mock"
+    return ai.current_config()["model"] if ai.ai_mode() == "real" else "mock"
 
 
 async def _run_review(db, repo, draft):

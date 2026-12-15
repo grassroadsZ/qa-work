@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .db import init_db
-from .routers import contracts, conversations, environments, executions, knowledge, projects
+from .routers import contracts, conversations, environments, executions, knowledge, projects, settings as settings_router
 from .services import ai, backup, scheduler
 
 app = FastAPI(title="qa-work")
@@ -16,6 +16,7 @@ app.include_router(conversations.router)
 app.include_router(environments.router)
 app.include_router(executions.router)
 app.include_router(knowledge.router)
+app.include_router(settings_router.router)
 
 
 @app.on_event("startup")
@@ -30,7 +31,7 @@ def _startup():
 def health():
     backups = backup.list_backups()
     return {"status": "ok", "ai_mode": ai.ai_mode(),
-            "model": settings.ai_model if ai.ai_mode() == "real" else "mock",
+            "model": ai.current_config()["model"] if ai.ai_mode() == "real" else "mock",
             "latest_backup": backups[0] if backups else None}
 
 

@@ -2,6 +2,11 @@ import axios from 'axios'
 const http = axios.create({ baseURL: '/api' })
 export const api = {
   health: () => http.get('/health').then(r => r.data),
+  // 设置页：Magpie 网关配置
+  aiSettings: () => http.get('/settings/ai').then(r => r.data),
+  saveAiSettings: (body) => http.put('/settings/ai', body).then(r => r.data),
+  deleteAiSettings: () => http.delete('/settings/ai').then(r => r.data),
+  testAiSettings: (body) => http.post('/settings/ai/test', body).then(r => r.data),
   projects: () => http.get('/projects').then(r => r.data),
   createProject: (body) => http.post('/projects', body).then(r => r.data),
   deleteProject: (pid) => http.delete(`/projects/${pid}`).then(r => r.data),

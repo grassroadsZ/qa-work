@@ -1,7 +1,7 @@
 """AI 调用层（§6）：OpenAI Agents SDK 多 Agent 分工 + mock 模型替身。
 
-编排归后端状态机，Agent 只做生成/审稿/分析。配置了 Magpie 网关
-（config.yaml ai.base_url/api_key/model 或环境变量 MAGPIE_*）走真实模型；
+编排归后端状态机，Agent 只做生成/审稿/分析。配置了 Magpie 网关走真实模型，
+配置优先级：设置页界面配置 > 环境变量 MAGPIE_* > config.yaml（见 ai_settings）；
 未配置时走 mock 本地规则生成器，接口与真实路径一致，走同一状态机/草案/门禁链路。
 """
 import json
@@ -11,8 +11,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from ..config import settings
-from . import cases, contract, functions, gates, knowledge
+from . import ai_settings, cases, contract, functions, gates, knowledge
 
 PROMPT_VERSION = "m6-1"
 SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
@@ -23,26 +22,35 @@ SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需
                 "新需求与知识/历史口径冲突时不许自行选边，列入 clarification 待确认并呈现双方口径。")
 
 try:
-    from agents import Agent, Runner, function_tool, set_default_openai_api, set_default_openai_client, set_tracing_disabled
+    from agents import Agent, OpenAIChatCompletionsModel, Runner, function_tool, set_default_openai_api, set_default_openai_client, set_tracing_disabled
     from openai import AsyncOpenAI
     _SDK_OK = True
 except ImportError:  # 未装 openai-agents 时 mock 仍可用
     _SDK_OK = False
 
 
+def current_config() -> dict:
+    return ai_settings.effective_config()
+
+
 def ai_mode() -> str:
-    return "real" if (_SDK_OK and settings.ai_base_url and settings.ai_api_key and settings.ai_model) else "mock"
+    cfg = current_config()
+    return "real" if (_SDK_OK and cfg["base_url"] and cfg["api_key"] and cfg["model"]) else "mock"
 
 
 def init_sdk():
-    """启动初始化：关 tracing、切 Chat Completions、自定义 client 指向 Magpie（§6 两个默认坑）。"""
+    """启动/配置变更后初始化：关 tracing、切 Chat Completions、client 指向 Magpie（§6 两个默认坑）。
+
+    设置页保存/删除后调用即热生效，不重启；切回 mock 时旧 client 不再被调用（ai_mode 把关）。
+    """
     if not _SDK_OK:
         return
     set_tracing_disabled(True)
     set_default_openai_api("chat_completions")
-    if settings.ai_base_url and settings.ai_api_key:
+    cfg = current_config()
+    if cfg["base_url"] and cfg["api_key"]:
         set_default_openai_client(
-            AsyncOpenAI(base_url=settings.ai_base_url, api_key=settings.ai_api_key),
+            AsyncOpenAI(base_url=cfg["base_url"], api_key=cfg["api_key"]),
             use_for_tracing=False)
 
 
@@ -156,37 +164,47 @@ def _search_md(base: Path, keyword: str) -> list[dict]:
 
 # ---------- Agent 定义（writer/reviewer/需求分析/接口规划，配置网关即走真实模型） ----------
 def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict:
-    model, reviewer_model = settings.ai_model, settings.ai_reviewer_model or settings.ai_model
+    cfg = current_config()
+
+    def model_for(key):
+        """每 Agent 生效模型：覆盖了网关/Key 用独立 client，否则模型名走全局 client。"""
+        ac = ai_settings.agent_config(key)
+        if ac["overridden"] and (ac["base_url"] != cfg["base_url"] or ac["api_key"] != cfg["api_key"]):
+            return OpenAIChatCompletionsModel(
+                model=ac["model"],
+                openai_client=AsyncOpenAI(base_url=ac["base_url"], api_key=ac["api_key"]))
+        return ac["model"]
+
     return {
         "requirement_analyst": Agent(
-            name="需求分析", model=model, output_type=PlanOut,
+            name="需求分析", model=model_for("requirement_analyst"), output_type=PlanOut,
             instructions=f"你是需求分析 Agent。读需求+历史需求+知识库，拆业务规则、列待确认项，输出生成计划。{SYSTEM_RULES}",
             tools=_tools(repo, ["search_requirements", "search_knowledge"], captured)),
         "api_planner": Agent(
-            name="接口规划", model=model, output_type=PlanOut,
+            name="接口规划", model=model_for("api_planner"), output_type=PlanOut,
             instructions=f"你是接口规划 Agent。根据功能用例查契约，规划要用哪些接口、缺什么，输出计划。{SYSTEM_RULES}",
             tools=_tools(repo, ["list_contracts", "get_contract", "get_functional_case"], captured)),
         "fc_writer": Agent(
-            name="功能用例writer", model=model, output_type=DraftOut,
+            name="功能用例writer", model=model_for("fc_writer"), output_type=DraftOut,
             instructions=(f"你是功能用例 writer。根据需求规则生成/修订功能用例草案，调 create_draft 提交，"
                           f"payload 含 title/preconditions/steps/verification_points[{{id,expect}}]。{SYSTEM_RULES}"),
             tools=_tools(repo, ["get_functional_case", "search_requirements", "search_knowledge", "create_draft"], captured)),
         "fc_reviewer": Agent(
-            name="功能用例reviewer", model=reviewer_model, output_type=ReviewOut,
+            name="功能用例reviewer", model=model_for("fc_reviewer"), output_type=ReviewOut,
             instructions="你是功能用例 reviewer，独立审稿：冗余、逻辑、覆盖缺口。只给结构化意见，不改稿。",
             tools=[]),
         "ac_writer": Agent(
-            name="接口用例writer", model=model, output_type=DraftOut,
+            name="接口用例writer", model=model_for("ac_writer"), output_type=DraftOut,
             instructions=(f"你是接口用例 writer。根据功能用例+契约生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
                           f"前置条件必须落 setup、账号池 pick_account 或 include 已有子用例（params 覆盖 constant、extract 映射、teardown_policy defer/skip）；covers 带 point/fc_version/point_hash/type。{SYSTEM_RULES}"),
             tools=_tools(repo, ["list_contracts", "get_contract", "search_knowledge",
                                 "list_functions", "create_draft"], captured)),
         "ac_reviewer": Agent(
-            name="接口用例reviewer", model=reviewer_model, output_type=ReviewOut,
+            name="接口用例reviewer", model=model_for("ac_reviewer"), output_type=ReviewOut,
             instructions="你是接口用例 reviewer，独立审稿：断言强度、假覆盖、编造字段。只给结构化意见，不改稿。",
             tools=_tools(repo, ["get_contract"], captured)),
         "change_sync": Agent(
-            name="变更同步", model=model, output_type=DraftOut,
+            name="变更同步", model=model_for("change_sync"), output_type=DraftOut,
             instructions=("你是变更同步 Agent。输入是变更影响（契约字段 diff 或功能用例验证点变更）"
                           "+原接口用例 YAML 全文。只做最小修订：字段改名按映射改参数/断言/提取路径，"
                           "新增必填字段补合理参数，删除字段移除引用，验证点预期变化同步调整断言期望；"
@@ -194,20 +212,20 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
                           f"{SYSTEM_RULES}"),
             tools=_tools(repo, ["get_contract", "get_functional_case", "create_draft"], captured)),
         "knowledge_qa": Agent(
-            name="知识问答", model=model, output_type=KnowledgeAnswerOut,
+            name="知识问答", model=model_for("knowledge_qa"), output_type=KnowledgeAnswerOut,
             instructions=("你是知识问答 Agent。先调 search_knowledge 与 search_requirements 检索，"
                           "只依据命中的 active 知识与历史需求回答业务规则问题，"
                           "每条结论标注出处文件；没命中就明说未命中，不许编造。"
                           "口径冲突时呈现双方口径与出处，不自行选边。"),
             tools=_tools(repo, ["search_knowledge", "search_requirements"], captured)),
         "knowledge_writer": Agent(
-            name="知识writer", model=model, output_type=DraftOut,
+            name="知识writer", model=model_for("knowledge_writer"), output_type=DraftOut,
             instructions=("你是知识 writer。根据给定材料生成/修订知识条目草案并调 create_draft 提交，"
                           "payload 含 title/content/source_type/source_ref/effective_date/status/supersedes；"
                           "正文写清规则与出处，与已有知识冲突时标 CONFLICT 行不覆盖。"),
             tools=_tools(repo, ["search_knowledge", "search_requirements", "create_draft"], captured)),
         "failure_analyst": Agent(
-            name="失败分析", model=model, output_type=FailureAnalysisOut,
+            name="失败分析", model=model_for("failure_analyst"), output_type=FailureAnalysisOut,
             instructions=("你是失败分析 Agent。先调 get_report 读执行报告（已脱敏），必要时调 get_contract "
                           "核对字段口径，把失败分流为 defect（缺陷）/ case_issue（用例问题）/ "
                           "environment（环境问题）三类之一，给出证据与修复建议。"

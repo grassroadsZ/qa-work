@@ -250,3 +250,14 @@ class NotificationLog(Base):
     error: Mapped[str] = mapped_column(Text, nullable=True)
     summary: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class PlatformSetting(Base):
+    """平台级设置 KV（设置页）：如 ai.base_url / ai.api_key_enc / ai.model。
+
+    api_key 用 QA_WORK_SECRET_KEY 加密后存（无密钥明文兼容并在界面提示），不进 Git。
+    """
+    __tablename__ = "platform_settings"
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)

@@ -81,7 +81,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from './api'
 import { message, confirm, confirmState, settleConfirm } from './ui'
@@ -98,6 +98,7 @@ const NAV = [
   { label: '契约', icon: 'i-lucide-file-text', to: '/contracts' },
   { label: '环境', icon: 'i-lucide-server', to: '/environments' },
   { label: '知识库', icon: 'i-lucide-library', to: '/knowledge' },
+  { label: '设置', icon: 'i-lucide-settings', to: '/settings' },
 ]
 const isActive = (to) => route.path === to || (to === '/api-cases' && route.path.startsWith('/reports'))
 const navItems = computed(() => NAV.map(n => ({
@@ -132,4 +133,6 @@ async function create() {
   message.success('项目已创建，资产仓库已初始化'); load()
 }
 onMounted(load)
+// 设置页改完配置切页时刷新 mock/real 徽标
+watch(() => route.path, async () => { aiMode.value = (await api.health()).ai_mode })
 </script>

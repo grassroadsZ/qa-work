@@ -20,10 +20,15 @@ cd dev-mock && ../backend/.venv/bin/python -m uvicorn app:app --port 9001
 ```
 
 ## AI 模型（M2）
-配置 Magpie 网关后走真实模型（OpenAI Agents SDK）：`config.yaml` 写 `ai.base_url/api_key/model`
-（参考 config.example.yaml），或环境变量 `MAGPIE_BASE_URL/MAGPIE_API_KEY/MAGPIE_MODEL`
-（reviewer 可另配 `MAGPIE_REVIEWER_MODEL`）。未配置时自动走 mock 本地规则生成器替身，
-同一状态机/草案/门禁链路，界面与 `/api/health` 会标注 `ai_mode: mock`。
+推荐在平台「设置」页配置 Magpie 网关：全局默认（网关地址/API Key/默认模型/审稿模型）
++ 每个 Agent 可单独覆盖模型（也可覆盖网关地址/Key），保存热生效不重启，
+可先「测试连接」拉模型列表再下拉选。界面配置存平台数据库（Key 用
+`QA_WORK_SECRET_KEY` 加密，无密钥明文兼容并在界面提示），不进 Git、只回脱敏掩码；
+删除界面配置即恢复下层。优先级：界面配置 > 环境变量
+`MAGPIE_BASE_URL/MAGPIE_API_KEY/MAGPIE_MODEL`（reviewer 另配 `MAGPIE_REVIEWER_MODEL`）
+> `config.yaml` 的 `ai.base_url/api_key/model`（参考 config.example.yaml）。
+未配置时自动走 mock 本地规则生成器替身，同一状态机/草案/门禁链路，
+界面与 `/api/health` 会标注 `ai_mode: mock`。
 
 ## 执行与报告（M3）
 环境页新建环境：`base_urls` 服务映射、公共 headers、`login_config`
