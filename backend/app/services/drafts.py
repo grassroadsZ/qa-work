@@ -90,6 +90,22 @@ def _normalize(db, repo, kind, payload, parent=None, project_id=None):
 _AC_TOP_KEYS = ("id", "title", "status", "version", "tags", "requires_trading_hours",
                 "covers", "setup", "steps", "teardown")
 _POINT_RE = re.compile(r"FC-\d+-V\d+$")
+_AC_STEP_KEYS = ("name", "api", "include", "params", "body", "query", "path_params",
+                 "headers", "extract", "assert", "poll", "on_failure",
+                 "teardown_policy", "timeout", "form", "files")
+
+
+def _wrap_param_specs(node: dict) -> dict:
+    """裸值参数（cust_id: "100001"）包成 constant 规格；嵌套对象递归。"""
+    out = {}
+    for k, v in node.items():
+        if isinstance(v, dict) and "source" not in v:
+            out[k] = _wrap_param_specs(v)
+        elif isinstance(v, dict):
+            out[k] = v
+        else:
+            out[k] = {"source": "constant", "value": v}
+    return out
 
 
 def _normalize_ac(repo, p: dict) -> dict:
@@ -139,12 +155,17 @@ def _normalize_ac(repo, p: dict) -> dict:
     if covers:
         p["covers"] = covers
     for section in ("setup", "steps", "teardown"):
-        for step in p.get(section) or []:
+        for i, step in enumerate(p.get(section) or []):
             if not isinstance(step, dict):
                 continue
-            step.pop("seq", None)
-            step.pop("method", None)
-            step.pop("path", None)
+            # request:{query/body/...} 包裹形态展开到步骤顶层
+            request = step.pop("request", None)
+            if isinstance(request, dict):
+                for container in ("query", "body", "path_params", "headers", "params"):
+                    if isinstance(request.get(container), dict):
+                        step.setdefault(container, {}).update(request[container])
+            step = {k: v for k, v in step.items() if k in _AC_STEP_KEYS}
+            p[section][i] = step
             params = step.get("params")
             if isinstance(params, dict) and not step.get("include"):
                 rest = {}
@@ -158,9 +179,20 @@ def _normalize_ac(repo, p: dict) -> dict:
                     step["params"] = rest
                 else:
                     step.pop("params", None)
+            for container in ("body", "params", "query", "path_params", "headers"):
+                if isinstance(step.get(container), dict):
+                    step[container] = _wrap_param_specs(step[container])
             for a in step.get("assert") or []:
                 if not isinstance(a, dict):
                     continue
+                a["type"] = {"json_path": "jsonpath", "jsonpath_expr": "jsonpath",
+                             "status": "status_code"}.get(a.get("type"), a.get("type"))
+                if isinstance(a.get("path"), str) and a["path"].startswith("$."):
+                    a["path"] = a["path"][2:]
+                a["op"] = {"exists": "not_empty", "equals": "eq", "not_equals": "ne",
+                           "greater_than": "gt", "less_than": "lt"}.get(
+                               a.get("op"), a.get("op"))
+                a.pop("target", None)
                 if "value" not in a and "expected" in a:
                     a["value"] = a.pop("expected")
                 else:
