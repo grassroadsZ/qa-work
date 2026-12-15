@@ -16,7 +16,6 @@ import json
 import mimetypes
 import os
 import re
-import sqlite3
 import time
 from datetime import datetime, time as dtime
 from decimal import Decimal, InvalidOperation
@@ -25,7 +24,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from . import cases, dependencies, functions, mask
+from . import cases, dbconn, dependencies, functions, mask
 from .gates import GateResult, check_sql
 
 _ENV_REF = re.compile(r"\$\{ENV_([A-Za-z0-9_]+)\}")
@@ -127,53 +126,22 @@ def compare(op: str, actual, expected) -> bool:
             "lt": a < e, "le": a <= e}.get(op, False)
 
 
-# ---------- DB 只读查询 ----------
-def _resolve_db_path(path: str) -> str:
-    """相对路径按平台根目录解析（dev-mock/mock.db 示例开箱可用）。"""
-    p = Path(path).expanduser()
-    if p.is_absolute():
-        return str(p)
-    for base in (Path(__file__).resolve().parents[3], Path.cwd()):
-        if (base / p).exists():
-            return str(base / p)
-    return str(Path(__file__).resolve().parents[3] / p)
-
-
+# ---------- DB 只读查询（MySQL/PostgreSQL/SQLite，见 dbconn） ----------
 def db_query(db_config: dict | None, sql: str, params: dict):
     """只允许单条只读 SELECT（G8 同规则）。返回第一行 dict 或 None。"""
     if not db_config:
-        raise StepError("环境未配置 db_config，无法执行 sql 参数来源/DB 断言")
+        raise StepError("环境未配置数据库连接，无法执行 sql 参数来源/DB 断言（环境页「数据库连接」里填 MySQL/PostgreSQL/SQLite）")
     g = GateResult()
     check_sql(g, sql, "SQL", params)
     if g.errors:
         raise StepError(g.errors[0]["message"])
     cfg = expand_env(db_config)
-    url = cfg.get("url") or cfg.get("dsn") or ""
-    path = cfg.get("path") or cfg.get("database") if cfg.get("type") == "sqlite" else cfg.get("path")
-    if url.startswith("sqlite:///"):
-        path = url[len("sqlite:///"):]
-    if path:
-        conn = sqlite3.connect(f"file:{_resolve_db_path(path)}?mode=ro", uri=True, timeout=10)
-        conn.row_factory = sqlite3.Row
-        try:
-            row = conn.execute(sql, params).fetchone()
-            return dict(row) if row else None
-        except sqlite3.Error as e:
-            raise StepError(f"DB 查询失败: {e}") from e
-        finally:
-            conn.close()
-    if url:  # 非 sqlite 走 SQLAlchemy（驱动由部署环境提供）
-        from sqlalchemy import create_engine, text
-        engine = create_engine(url)
-        try:
-            with engine.connect() as conn:
-                row = conn.execute(text(sql), params).mappings().first()
-                return dict(row) if row else None
-        except Exception as e:
-            raise StepError(f"DB 查询失败: {e}") from e
-        finally:
-            engine.dispose()
-    raise StepError("db_config 缺少 url 或 sqlite path")
+    try:
+        return dbconn.query_first(cfg, sql, params)
+    except StepError:
+        raise
+    except Exception as e:
+        raise StepError(dbconn.human_error(e, cfg)) from e
 
 
 def _column_value(row, column):

@@ -1,8 +1,10 @@
 from __future__ import annotations
-"""环境管理 API（M3）：base_urls 服务映射 / headers / login_config / db_config /
-account_pool / webhook。密钥脱敏返回；更新时传回 "***" 表示保留原值。
-login_config 结构定死：{api, params, token_path, header_name, header_prefix}，
-密码用 ${ENV_...} 环境变量引用（明文也接受，但返回一律脱敏）。
+"""环境管理 API（M3）：服务地址映射 / 公共 headers / 自动登录 / 数据库连接 /
+账号池 / 失败通知。界面结构化表单填写，不再手写 JSON。
+db_config: {type: mysql|postgres|sqlite, host, port, database, username,
+password_enc} 或旧 {type: sqlite, path} / {url}；数据库密码加密存储、回显掩码。
+login_config: {api, params, token_path, header_name, header_prefix}。
+密钥脱敏返回；更新时传回 "***" 表示保留原值。
 """
 import json
 
@@ -11,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..db import get_db
-from ..services import audit, mask
+from ..services import audit, dbconn, mask
 
 router = APIRouter(prefix="/api", tags=["environments"])
 
@@ -29,7 +31,8 @@ def env_out(e: models.Environment) -> dict:
         "base_urls": json.loads(e.base_urls_json or "{}"),
         "headers": mask.mask_value(json.loads(e.headers_json or "{}")),
         "login_config": mask.mask_value(json.loads(e.login_config_json)) if e.login_config_json else None,
-        "db_config": mask.mask_value(json.loads(e.db_config_json)) if e.db_config_json else None,
+        "db_config": dbconn.for_display(mask.mask_value(
+            json.loads(e.db_config_json))) if e.db_config_json else None,
         "account_pool": mask.mask_value(json.loads(e.account_pool_json or "{}")),
         "webhook_url": mask.mask_url(e.webhook_url),
         "created_at": e.created_at.isoformat() if e.created_at else None,
@@ -51,9 +54,9 @@ def _validate(base_urls, login_config, db_config):
         login_config.setdefault("token_path", "data.token")
         login_config.setdefault("header_name", "Authorization")
         login_config.setdefault("header_prefix", "Bearer ")
-    if db_config is not None and not (db_config.get("url") or db_config.get("dsn")
-                                      or db_config.get("path")):
-        raise HTTPException(422, "db_config 需含 url（如 sqlite:////path/mock.db）或 {type: sqlite, path: ...}，只读连接")
+    err = dbconn.validate(db_config)
+    if err:
+        raise HTTPException(422, err)
 
 
 def _merge_masked(new, old):
@@ -88,6 +91,7 @@ def _check_name_unique(db, pid, name, exclude_id=None):
 def create_environment(pid: int, body: schemas.EnvironmentCreate, db: Session = Depends(get_db)):
     _project(db, pid)
     body.name = _check_name_unique(db, pid, body.name)
+    body.db_config = dbconn.prepare_for_store(body.db_config)
     _validate(body.base_urls, body.login_config, body.db_config)
     e = models.Environment(
         project_id=pid, name=body.name,
@@ -134,7 +138,7 @@ def update_environment(pid: int, eid: int, body: schemas.EnvironmentUpdate,
         merged = _merge_masked(body.login_config, old["login_config"] or {})
         e.login_config_json = json.dumps(merged, ensure_ascii=False) if merged else None
     if body.db_config is not None:
-        merged = _merge_masked(body.db_config, old["db_config"] or {})
+        merged = dbconn.prepare_for_store(body.db_config, old["db_config"])
         e.db_config_json = json.dumps(merged, ensure_ascii=False) if merged else None
     if body.account_pool is not None:
         e.account_pool_json = json.dumps(
@@ -148,6 +152,26 @@ def update_environment(pid: int, eid: int, body: schemas.EnvironmentUpdate,
     db.commit()
     db.refresh(e)
     return env_out(e)
+
+
+class TestDbIn(schemas.BaseModel):
+    db_config: dict
+    environment_id: int | None = None  # 编辑已有环境时传，password="***" 复用已存密码
+
+
+@router.post("/projects/{pid}/environments/test-db-connection")
+def test_db_connection(pid: int, body: TestDbIn, db: Session = Depends(get_db)):
+    """保存前测试数据库连通（SELECT 1），失败报人话原因。"""
+    _project(db, pid)
+    cfg = dict(body.db_config or {})
+    if cfg.get("password") == mask.MASK and body.environment_id:
+        e = db.get(models.Environment, body.environment_id)
+        if e and e.project_id == pid and e.db_config_json:
+            old = json.loads(e.db_config_json)
+            cfg = dbconn.prepare_for_store(cfg, old)
+    elif cfg.get("password"):
+        cfg = dbconn.prepare_for_store(cfg)
+    return dbconn.test_connection(cfg)
 
 
 @router.delete("/projects/{pid}/environments/{eid}")

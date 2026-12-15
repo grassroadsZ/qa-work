@@ -68,6 +68,13 @@ def mask_url(url):
         parts = urlsplit(str(url))
         query = [(k, MASK if is_sensitive_key(k) or k.lower() in ("key", "sign", "signature") else v)
                  for k, v in parse_qsl(parts.query, keep_blank_values=True)]
-        return urlunsplit(parts._replace(query=urlencode(query)))
+        netloc = parts.netloc
+        if parts.password:
+            userinfo = parts.username or ""
+            host = parts.hostname or ""
+            if parts.port:
+                host += f":{parts.port}"
+            netloc = f"{userinfo}:{MASK}@{host}"
+        return urlunsplit(parts._replace(netloc=netloc, query=urlencode(query)))
     except ValueError:
         return mask_text(str(url))

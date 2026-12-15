@@ -48,6 +48,8 @@ export const api = {
   createEnvironment: (pid, body) => http.post(`/projects/${pid}/environments`, body).then(r => r.data),
   updateEnvironment: (pid, eid, body) => http.put(`/projects/${pid}/environments/${eid}`, body).then(r => r.data),
   deleteEnvironment: (pid, eid) => http.delete(`/projects/${pid}/environments/${eid}`).then(r => r.data),
+  testDbConnection: (pid, db_config, environment_id) =>
+    http.post(`/projects/${pid}/environments/test-db-connection`, { db_config, environment_id }).then(r => r.data),
   execute: (pid, body) => http.post(`/projects/${pid}/executions`, body).then(r => r.data),
   executions: (pid, acId) => http.get(`/projects/${pid}/executions`, { params: acId ? { api_case_id: acId } : {} }).then(r => r.data),
   execution: (eid) => http.get(`/executions/${eid}`).then(r => r.data),
