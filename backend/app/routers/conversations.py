@@ -1,5 +1,5 @@
 from __future__ import annotations
-"""对话状态机（§6/§16）：idle→awaiting_plan_confirm→reviewing_draft→idle。
+"""对话状态机（§6/§16）：idle→awaiting_plan_confirm（需求评审+计划确认）→reviewing_draft→idle。
 
 计划段停下等确认（auto_confirm_plan 开关可跳过）；生成段 create_draft 跑门禁+审稿；
 采纳段写文件+commit。草案不满意在同一会话继续改，版本链递增。
@@ -188,20 +188,100 @@ async def _make_plan(db, conv, project, intent, ctx):
             f"{h['kb_id']}({h['file']})" for h in plan["knowledge_hits"][:3])
     if (plan.get("context") or {}).get("truncated"):
         text += "\n上下文超预算已截断：" + "；".join(plan["context"]["truncated"])
-    if plan.get("clarifications"):
+    review = plan.get("review") or {}
+    if review.get("findings"):
+        text += "\n需求评审：" + "；".join(
+            f"[{f['category']}/{f['severity']}] {f['title']}" for f in review["findings"])
+    if review.get("questions"):
+        text += "\n疑问清单（计划卡逐条回答，高严重未答阻断生成）：" + "；".join(
+            f"{q['id']}[{q['severity']}] {q['question']}" for q in review["questions"])
+    elif plan.get("clarifications"):
         text += "\n待确认：" + "；".join(plan["clarifications"])
     msgs = [_add_msg(db, conv, "assistant", text + "\n（确认后生成草案）", agent_run_id=run.id)]
-    if conv.auto_confirm_plan:
+    if conv.auto_confirm_plan and not ai.blocking_questions(plan):
         msgs += await _generate(db, conv, project)
+    elif conv.auto_confirm_plan:
+        msgs.append(_add_msg(db, conv, "assistant",
+                             "计划自动确认已开启，但有高严重程度疑问未回答，已阻断生成，请在计划卡逐条回答或显式带疑问继续。"))
+    return msgs
+
+
+
+def _apply_answers(plan, answers):
+    """把逐条回答合并进计划疑问清单。status: answered/default_accepted/deferred。"""
+    by_id = {q["id"]: q for q in (plan.get("review") or {}).get("questions") or []}
+    for a in answers or []:
+        q = by_id.get(a.id if hasattr(a, "id") else a.get("id"))
+        if not q:
+            continue
+        status = a.status if hasattr(a, "status") else a.get("status", "answered")
+        answer = (a.answer if hasattr(a, "answer") else a.get("answer", "")).strip()
+        if status == "default_accepted":
+            q["status"], q["answer"] = "default_accepted", answer or q.get("suggested_default", "")
+        elif status == "deferred":
+            q["status"], q["answer"] = "deferred", answer
+        elif answer:
+            q["status"], q["answer"] = "answered", answer
+    return plan
+
+
+async def _writeback_clarifications(db, conv, project, plan, force):
+    """确认生成时：回答写回需求文档「澄清记录」+ commit，并生成知识草案。返回提示消息列表。"""
+    questions = (plan.get("review") or {}).get("questions") or []
+    if plan.get("intent") != "functional_case" or not questions or plan.get("clarification_written"):
+        return []
+    plan["clarification_written"] = True
+    conclusions, lines = [], []
+    for q in questions:
+        if q["status"] in ("answered", "default_accepted"):
+            tag = "采纳建议默认" if q["status"] == "default_accepted" else "回答"
+            conclusions.append(f"{q['question']} → {q['answer']}")
+            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - {tag}：{q['answer']}")
+        elif q["status"] == "deferred":
+            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 暂不处理（留痕）{q['answer']}")
+        else:
+            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 未回答，带疑问继续（强制跳过留痕）")
+    plan["clarification_conclusions"] = conclusions
+    msgs = []
+    req_file = plan.get("requirement_file")
+    if req_file:
+        repo = Path(project.asset_repo_path)
+        path = repo / req_file
+        if path.exists():
+            stamp = date.today().isoformat()
+            section = (f"\n\n## 澄清记录（{stamp}，对话 #{conv.id}）\n" + "\n".join(lines) + "\n")
+            async with git_repo.repo_lock(str(repo)):
+                path.write_text(path.read_text(encoding="utf-8").rstrip() + section, encoding="utf-8")
+                commit = git_repo.commit_paths(repo, f"docs: 需求澄清记录 {req_file}", [req_file])
+            audit.add(db, project.id, "requirement_clarification", "requirement", req_file,
+                      detail={"force": force, "questions": len(questions),
+                              "answered": len(conclusions)}, commit_hash=commit)
+            db.commit()
+            msgs.append(_add_msg(db, conv, "system",
+                                 f"澄清记录已写回 {req_file} 并提交 {commit[:8]}"
+                                 + ("（含带疑问继续留痕）" if force else "")))
+    if conclusions:
+        draft = await draft_svc.create_draft(
+            db, project, "knowledge",
+            {"title": f"需求澄清结论（{req_file or '对话需求'}）",
+             "content": "需求评审疑问澄清结论：\n" + "\n".join(f"- {c}" for c in conclusions),
+             "source_type": "chat_note", "source_ref": req_file or f"conversation:{conv.id}"},
+            conversation_id=conv.id)
+        msgs.append(_add_msg(db, conv, "assistant",
+                             f"澄清结论已生成知识草案 {draft.target_asset_id}，采纳后落入知识库供后续生成引用。",
+                             draft_id=draft.id))
     return msgs
 
 
 async def _generate(db, conv, project):
     plan = json.loads(conv.pending_plan_json)
+    msgs = await _writeback_clarifications(db, conv, project, plan, bool(plan.get("force_continue")))
+    conv.pending_plan_json = json.dumps(plan, ensure_ascii=False)
+    db.commit()
     started = time.time()
     payloads, tool_calls = await ai.generate_payloads(Path(project.asset_repo_path), plan)
     run = _record_run(db, conv, "writer", tool_calls, started)
-    msgs, created = [], []
+    created = []
     for payload in payloads:
         draft = await draft_svc.create_draft(db, project, plan["intent"], payload,
                                              conversation_id=conv.id, heal=True)
@@ -278,13 +358,32 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
             conv.stage, conv.pending_plan_json = "idle", None
             db.commit()
             msgs.append(_add_msg(db, conv, "assistant", "计划已取消。"))
-        elif re.search(r"确认|可以|好的|生成|开始|没问题", text):
+        elif "带疑问继续" in text:
+            plan = json.loads(conv.pending_plan_json)
+            plan["force_continue"] = True
+            conv.pending_plan_json = json.dumps(plan, ensure_ascii=False)
+            db.commit()
+            msgs.append(_add_msg(db, conv, "system", "用户显式带疑问继续，跳过高严重疑问阻断（留痕）。"))
             msgs += await _generate(db, conv, project)
-        else:  # 计划调整意见并入 instruction，重新出计划
+        elif re.search(r"确认|可以|好的|生成|开始|没问题", text):
+            plan = json.loads(conv.pending_plan_json)
+            blocking = ai.blocking_questions(plan)
+            if blocking:
+                msgs.append(_add_msg(db, conv, "assistant",
+                                     "有高严重程度疑问未回答，已阻断生成：" +
+                                     "；".join(f"{q['id']} {q['question']}" for q in blocking) +
+                                     "\n请在计划卡逐条回答/采纳建议默认/标记暂不处理，或回复「带疑问继续」强制跳过。"))
+            else:
+                msgs += await _generate(db, conv, project)
+        else:  # 计划调整意见并入 instruction，重新出计划（保留需求/冲突/上下文）
             plan = json.loads(conv.pending_plan_json)
             plan["instruction"] = (plan.get("instruction") or "") + " " + text
             ctx = {"requirement_text": "", "instruction": plan["instruction"],
                    "requirement_file": plan.get("requirement_file"), "fc_id": plan.get("fc_id"),
+                   "context": plan.get("context"), "conflicts": plan.get("conflicts"),
+                   "references": plan.get("references"),
+                   "referenced_files": plan.get("referenced_files"),
+                   "knowledge_hits": plan.get("knowledge_hits"),
                    "fc": next((f for f in cases.scan_functional_cases(repo) if f["id"] == plan.get("fc_id")), {})}
             msgs += await _make_plan(db, conv, project, plan["intent"], ctx)
         return msgs
@@ -388,12 +487,40 @@ async def send_message(cid: int, body: schemas.MessageCreateV2, request: Request
     return payload
 
 
-@router.post("/conversations/{cid}/confirm-plan")
-async def confirm_plan(cid: int, db: Session = Depends(get_db)):
+@router.put("/conversations/{cid}/plan-answers")
+def save_plan_answers(cid: int, body: schemas.PlanConfirm, db: Session = Depends(get_db)):
+    """逐条保存疑问回答（不生成），刷新页面不丢。"""
     conv = _conv(db, cid)
     if conv.stage != "awaiting_plan_confirm" or not conv.pending_plan_json:
         raise HTTPException(409, "当前没有待确认计划")
-    msgs = await _generate(db, conv, _project(db, conv.project_id))
+    plan = _apply_answers(json.loads(conv.pending_plan_json), body.answers)
+    conv.pending_plan_json = json.dumps(plan, ensure_ascii=False)
+    db.commit()
+    return _conv_out(conv)
+
+
+@router.post("/conversations/{cid}/confirm-plan")
+async def confirm_plan(cid: int, body: schemas.PlanConfirm | None = None,
+                       db: Session = Depends(get_db)):
+    conv = _conv(db, cid)
+    if conv.stage != "awaiting_plan_confirm" or not conv.pending_plan_json:
+        raise HTTPException(409, "当前没有待确认计划")
+    body = body or schemas.PlanConfirm()
+    plan = _apply_answers(json.loads(conv.pending_plan_json), body.answers)
+    blocking = ai.blocking_questions(plan)
+    if blocking and not body.force:
+        conv.pending_plan_json = json.dumps(plan, ensure_ascii=False)
+        db.commit()
+        raise HTTPException(409, {"message": "有高严重程度疑问未回答，已阻断生成；"
+                                  "逐条回答/采纳建议默认/标记暂不处理，或带疑问继续",
+                                  "blocking_questions": blocking})
+    plan["force_continue"] = bool(body.force and blocking)
+    conv.pending_plan_json = json.dumps(plan, ensure_ascii=False)
+    db.commit()
+    msgs = []
+    if plan["force_continue"]:
+        msgs.append(_add_msg(db, conv, "system", "用户显式带疑问继续，跳过高严重疑问阻断（留痕）。"))
+    msgs += await _generate(db, conv, _project(db, conv.project_id))
     db.refresh(conv)
     return {"conversation": _conv_out(conv), "messages": [_msg_out(db, m) for m in msgs]}
 

@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from . import ai_settings, cases, contract, functions, gates, knowledge
 
-PROMPT_VERSION = "m6-1"
+PROMPT_VERSION = "m7-req-review-1"
 SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
                 "断言必须对应验证点的判定标准并带 verifies；SQL 只允许单条只读 SELECT + 绑定变量；"
                 "前置子流程用 include 引用已有接口用例不复制；参数函数先查 list_functions"
@@ -56,11 +56,29 @@ def init_sdk():
 
 
 # ---------- 结构化输出模型 ----------
+class ReviewFinding(BaseModel):
+    category: str  # completeness / consistency / testability / risk
+    severity: str = "medium"  # high / medium / low
+    title: str
+    detail: str = ""
+    evidence: str = ""  # 出处：需求原文/历史需求/知识库文件
+
+
+class ReviewQuestion(BaseModel):
+    category: str = "completeness"
+    severity: str = "medium"  # high 未回答阻断生成
+    question: str
+    why: str = ""  # 为什么重要/影响哪些用例
+    suggested_default: str = ""  # 建议默认口径，用户可一键采纳
+
+
 class PlanOut(BaseModel):
     summary: str
     items: list[str] = []
     apis: list[str] = []
     clarifications: list[str] = []
+    review_findings: list[ReviewFinding] = []
+    review_questions: list[ReviewQuestion] = []
 
 
 class DraftOut(BaseModel):
@@ -179,7 +197,15 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
     return {
         "requirement_analyst": Agent(
             name="需求分析", model=model_for("requirement_analyst"), output_type=PlanOut,
-            instructions=f"你是需求分析 Agent。读需求+历史需求+知识库，拆业务规则、列待确认项，输出生成计划。{SYSTEM_RULES}",
+            instructions=("你是需求评审 Agent。先评审需求再出生成计划，不许拿到需求直接拆用例。"
+                          "评审四维输出 review_findings：completeness 完整性（缺失的规则/边界/异常流）、"
+                          "consistency 一致性（与历史需求/知识库冲突，evidence 写双方口径与出处文件，不自行选边）、"
+                          "testability 可测性（预期不可验证的表述，如及时/正常/合理）、"
+                          "risk 风险点（资金冻结/状态流转/并发重复提交/交易时段等金融场景）；"
+                          "每项给 severity（high/medium/low）。需要用户拍板的输出 review_questions："
+                          "question + why（为什么重要、影响哪些用例）+ suggested_default（建议默认口径）+ severity，"
+                          "资金口径/异常流/口径冲突类定 high。最后输出生成计划 items。"
+                          f"{SYSTEM_RULES}"),
             tools=_tools(repo, ["search_requirements", "search_knowledge"], captured)),
         "api_planner": Agent(
             name="接口规划", model=model_for("api_planner"), output_type=PlanOut,
@@ -251,7 +277,12 @@ async def make_plan(repo: Path, intent: str, ctx: dict) -> tuple[dict, list]:
         key = "requirement_analyst" if intent == "functional_case" else "api_planner"
         out = await _run_agent(repo, key, json.dumps(ctx, ensure_ascii=False, default=str), {})
         plan = {"intent": intent, "summary": out.summary, "items": out.items,
-                "apis": out.apis, "clarifications": out.clarifications, **_plan_ctx(ctx),
+                "apis": out.apis, "clarifications": out.clarifications,
+                "review": _normalize_review(
+                    [f.model_dump() for f in out.review_findings],
+                    [q.model_dump() for q in out.review_questions], ctx, "real")
+                if intent == "functional_case" else None,
+                **_plan_ctx(ctx),
                 **{k: ctx[k] for k in ("context", "conflicts", "references",
                                        "referenced_files", "knowledge_hits") if ctx.get(k)}}
         return plan, [{"tool": key, "output": out.summary, "duration_ms": int((time.time() - started) * 1000)}]
@@ -458,10 +489,117 @@ def _find_api(repo, *keywords):
     return None
 
 
+
+# ---------- 需求评审（完整性/一致性/可测性/风险 + 结构化疑问） ----------
+_CATEGORY_LABEL = {"completeness": "完整性", "consistency": "一致性",
+                   "testability": "可测性", "risk": "风险"}
+
+
+def _normalize_review(findings: list, questions: list, ctx: dict, mode: str) -> dict:
+    """统一评审结构：补 id/status，冲突项强制进一致性发现+高严重疑问。"""
+    out_f, out_q = [], []
+    for i, f in enumerate(findings or [], 1):
+        out_f.append({"id": f"F{i}", "category": f.get("category") or "completeness",
+                      "severity": f.get("severity") or "medium", "title": f.get("title") or "",
+                      "detail": f.get("detail") or "", "evidence": f.get("evidence") or ""})
+    for i, q in enumerate(questions or [], 1):
+        out_q.append({"id": f"Q{i}", "category": q.get("category") or "completeness",
+                      "severity": q.get("severity") or "medium", "question": q.get("question") or "",
+                      "why": q.get("why") or "", "suggested_default": q.get("suggested_default") or "",
+                      "status": "pending", "answer": ""})
+    for c in ctx.get("conflicts") or []:
+        out_f.append({"id": f"F{len(out_f) + 1}", "category": "consistency", "severity": "high",
+                      "title": f"口径冲突：{c['topic']}",
+                      "detail": f"新口径「{c['new_claim']}」 vs 旧口径「{c['existing_claim']}」，不自行选边",
+                      "evidence": f"新：{c['new_source']}；旧：{c['existing_source']}"})
+        out_q.append({"id": f"Q{len(out_q) + 1}", "category": "consistency", "severity": "high",
+                      "question": f"「{c['topic']}」以哪个口径为准？新口径「{c['new_claim']}」"
+                                  f"（{c['new_source']}）还是旧口径「{c['existing_claim']}」（{c['existing_source']}）？",
+                      "why": "口径不定，相关功能用例的验证点预期无法判定，接口断言也会跟着错",
+                      "suggested_default": "以本轮需求新口径为准，旧知识条目走裁决流程 deprecated",
+                      "status": "pending", "answer": ""})
+    return {"ai_mode": mode, "findings": out_f, "questions": out_q}
+
+
+def blocking_questions(plan: dict) -> list:
+    """未回答的高严重程度疑问（阻断生成）。"""
+    return [q for q in (plan.get("review") or {}).get("questions") or []
+            if q.get("severity") == "high" and q.get("status") == "pending"]
+
+
+def _mock_requirement_review(text: str, ctx: dict) -> dict:
+    """mock 规则评审替身：按缺失关键词/模糊表述/金融风险点出评审项与疑问。"""
+    findings, questions = [], []
+
+    def add(category, severity, title, detail, question=None, why="", default=""):
+        findings.append({"category": category, "severity": severity, "title": title,
+                         "detail": detail, "evidence": "需求原文未提及" if category == "completeness" else ""})
+        if question:
+            questions.append({"category": category, "severity": severity, "question": question,
+                              "why": why, "suggested_default": default})
+
+    is_order = any(k in text for k in ("委托", "下单", "买入", "卖出", "交易"))
+    if is_order and "冻结" not in text:
+        add("completeness", "high", "未写明冻结资金口径",
+            "下单后冻结多少、何时释放没写，资金类验证点无法判定",
+            "委托下单后冻结资金口径是什么（按委托金额全额冻结？含佣金？撤单/成交后何时释放）？",
+            "影响限价买入成功、撤单成功等用例的资金验证点与接口 DB 增量断言",
+            "按委托金额（价格×数量）全额冻结，撤单后释放、成交后按成交金额扣减")
+    if is_order and not any(k in text for k in ("资金不足", "余额不足", "失败", "拒绝", "异常")):
+        add("completeness", "high", "缺异常流",
+            "只写了正常下单，没写资金不足/价格超限/状态异常时如何处理",
+            "异常场景如何处理：资金不足、委托价格超涨跌停、账户状态异常时是拒绝下单还是部分接受？返回什么错误？",
+            "异常流不补，功能用例只有正常流，接口用例的拒绝断言无依据",
+            "资金不足/超限/状态异常一律拒绝下单并返回明确错误码，资金不冻结")
+    if is_order and "撤单" not in text:
+        add("completeness", "medium", "未写撤单与状态流转",
+            "委托状态如何流转（已报/部成/已成/已撤/废单）、能否撤单没写",
+            "委托提交后状态如何流转？哪些状态可撤单？",
+            "影响撤单用例与委托查询的状态断言",
+            "已报→部成→已成；已报/部成可撤，撤后为已撤并释放剩余冻结")
+    if is_order and not any(k in text for k in ("100", "整数倍", "最小", "上限", "涨跌停", "价格笼子")):
+        add("completeness", "medium", "缺数量/价格边界",
+            "最小申报数量、数量步长、价格范围没写",
+            "申报数量与价格的边界是什么（最小数量、整数倍、价格上下限）？",
+            "边界值用例（99 股、0 股、超限价）无判定标准",
+            "买入数量为 100 股整数倍，价格在涨跌停范围内，超出拒绝")
+    if not any(k in text for k in ("开户", "状态正常", "前置", "已登录", "权限")):
+        add("completeness", "medium", "前置条件未写明",
+            "客户状态、账户状态、权限等前置没写，用例 setup 无依据",
+            "前置条件是什么：客户开户状态、资金账户状态、交易权限有何要求？",
+            "影响每条用例的 preconditions 与接口用例 setup/账号池选择",
+            "客户已开户且状态正常，资金账户可用，具备相应交易权限")
+    vague = [w for w in ("及时", "尽快", "正常处理", "合理", "适当", "等情况", "相关处理") if w in text]
+    if vague:
+        add("testability", "medium", "预期不可验证的表述",
+            f"出现模糊表述：{'、'.join(vague)}，无法转成验证点判定标准",
+            f"「{'、'.join(vague)}」具体判定标准是什么（时限/状态/数值）？",
+            "模糊预期生成的验证点只能写空话，接口断言落不了地",
+            "给出可量化标准（如 N 秒内返回、状态变为已报）")
+    if is_order and not any(k in text for k in ("交易时段", "交易时间", "非交易")):
+        add("risk", "medium", "交易时段风险",
+            "非交易时段下单如何处理没写，回归执行时段也会受影响",
+            "非交易时段提交委托如何处理（拒绝/预埋单）？",
+            "影响时段相关用例，接口用例是否需要 requires_trading_hours",
+            "非交易时段拒绝下单并返回错误；接口用例标 requires_trading_hours")
+    if is_order and not any(k in text for k in ("重复", "并发", "幂等", "防重")):
+        add("risk", "low", "重复提交风险",
+            "重复点击/并发提交是否防重没写",
+            "同一委托重复提交如何防重（幂等键/前端防抖/服务端去重）？",
+            "影响并发与重复下单用例是否要写",
+            "服务端按客户+证券+价格+数量短时去重，重复提交返回原委托")
+    if not findings:
+        findings.append({"category": "completeness", "severity": "low", "title": "评审未发现明显缺口",
+                         "detail": "规则/边界/异常流/前置均有交代，可直接生成", "evidence": ""})
+    return _normalize_review(findings, questions, ctx, "mock")
+
+
 def _mock_plan(repo, intent, ctx):
     tools = []
     if intent == "functional_case":
         text = ctx.get("requirement_text", "")
+        if not text and ctx.get("requirement_file") and (repo / ctx["requirement_file"]).exists():
+            text = (repo / ctx["requirement_file"]).read_text(encoding="utf-8")
         kb_hits = (ctx.get("context") or {}).get("knowledge_hits") or \
             knowledge.search_knowledge(repo, " ".join(knowledge.extract_terms(text)) or "委托")
         req_hits = (ctx.get("context") or {}).get("requirement_hits") or \
@@ -484,13 +622,12 @@ def _mock_plan(repo, intent, ctx):
             items.append("资金不足委托失败（验证点：拒绝下单、资金未冻结）")
         if "撤单" in text:
             items.append("委托撤单成功（验证点：状态已撤、冻结资金释放）")
-        clarifications = [] if "冻结" in text else ["需求未写明冻结资金口径，默认按委托金额冻结，待确认"]
-        for c in ctx.get("conflicts") or []:
-            clarifications.append(
-                f"口径冲突待裁决（{c['topic']}）：新口径「{c['new_claim']}」（{c['new_source']}）"
-                f" vs 旧口径「{c['existing_claim']}」（{c['existing_source']}），不自行选边，请裁决")
-        plan = {"intent": intent, "summary": f"根据需求生成 {len(items)} 条功能用例草案",
-                "items": items, "apis": [], "clarifications": clarifications, **_plan_ctx(ctx)}
+        review = _mock_requirement_review(text, ctx)
+        clarifications = [q["question"] for q in review["questions"]]
+        plan = {"intent": intent, "summary": f"需求评审完成（{len(review['findings'])} 项发现、"
+                f"{len(review['questions'])} 条疑问），确认后生成 {len(items)} 条功能用例草案",
+                "items": items, "apis": [], "clarifications": clarifications,
+                "review": review, **_plan_ctx(ctx)}
     else:
         fc = ctx.get("fc") or {}
         apis = [a for a in (_find_api(repo, "account/query"), _find_api(repo, "orderAdd"),
@@ -510,6 +647,7 @@ def _mock_generate(repo, plan):
         cite_pre = [f"参考知识：{h['paragraph']}（出处 {h['file']}）"
                     for h in (plan.get("knowledge_hits") or [])[:2]]
         cite_pre += [f"参考引用文件：{f}" for f in plan.get("referenced_files") or []]
+        cite_pre += [f"需求澄清结论：{c}" for c in plan.get("clarification_conclusions") or []]
         payloads = [{
             "title": "限价买入成功", "requirement": plan.get("requirement_file", ""), "references": refs,
             "status": "active", "tags": ["交易核心"],

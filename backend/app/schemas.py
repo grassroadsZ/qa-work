@@ -104,3 +104,14 @@ class ScheduleUpdate(BaseModel):
     fc_ids: list[str] | None = None
     tags: list[str] | None = None
     enabled: bool | None = None
+
+
+class PlanAnswer(BaseModel):
+    id: str
+    answer: str = ""
+    status: str = "answered"  # answered / default_accepted / deferred
+
+
+class PlanConfirm(BaseModel):
+    answers: list[PlanAnswer] = []
+    force: bool = False  # 带疑问继续：显式跳过高严重未答阻断，留痕

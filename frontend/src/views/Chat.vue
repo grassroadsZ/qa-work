@@ -50,11 +50,51 @@
         </div>
 
         <UCard v-if="conv?.stage === 'awaiting_plan_confirm' && conv.pending_plan" class="plan-card">
-          <template #header><strong>生成计划（待确认）</strong></template>
+          <template #header>
+            <strong>{{ conv.pending_plan.review ? '需求评审 + 生成计划（待确认）' : '生成计划（待确认）' }}</strong>
+            <UBadge v-if="conv.pending_plan.review" size="sm" color="warning" class="ml-2">
+              {{ conv.pending_plan.review.ai_mode === 'mock' ? 'mock 规则评审' : 'AI 评审' }}
+            </UBadge>
+          </template>
           <p>{{ conv.pending_plan.summary }}</p>
+          <template v-if="conv.pending_plan.review?.findings?.length">
+            <p class="review-title">评审发现（完整性 / 一致性 / 可测性 / 风险）</p>
+            <div v-for="f in conv.pending_plan.review.findings" :key="f.id" class="finding-row">
+              <UBadge size="sm" :color="sevColor(f.severity)">{{ catLabel(f.category) }} · {{ sevLabel(f.severity) }}</UBadge>
+              <span><b>{{ f.title }}</b><span v-if="f.detail"> — {{ f.detail }}</span>
+                <span v-if="f.evidence" class="muted">（出处：{{ f.evidence }}）</span></span>
+            </div>
+          </template>
+          <template v-if="conv.pending_plan.review?.questions?.length">
+            <p class="review-title">疑问清单（逐条回答；高严重未答阻断生成）</p>
+            <div v-for="q in conv.pending_plan.review.questions" :key="q.id" class="question-box"
+                 :class="{ blocking: q.severity === 'high' && qStatus(q) === 'pending' }">
+              <p style="margin:4px 0">
+                <UBadge size="sm" :color="sevColor(q.severity)">{{ q.id }} · {{ catLabel(q.category) }} · {{ sevLabel(q.severity) }}</UBadge>
+                <UBadge size="sm" :color="qStatus(q) === 'pending' ? 'neutral' : 'success'" class="ml-1">
+                  {{ { pending: '未回答', answered: '已回答', default_accepted: '已采纳默认', deferred: '暂不处理' }[qStatus(q)] }}
+                </UBadge>
+              </p>
+              <p style="margin:4px 0"><b>{{ q.question }}</b></p>
+              <p v-if="q.why" class="muted" style="margin:4px 0">为什么重要：{{ q.why }}</p>
+              <p v-if="q.suggested_default" class="muted" style="margin:4px 0">建议默认口径：{{ q.suggested_default }}</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <div style="flex:1;min-width:200px">
+                  <UInput v-model="answers[q.id]" placeholder="填写回答（确认生成时写回需求文档）" class="w-full"
+                          @update:model-value="answerStatus[q.id] = 'answered'" />
+                </div>
+                <UButton v-if="q.suggested_default" color="success" variant="outline" size="sm"
+                         @click="acceptDefault(q)">采纳建议默认</UButton>
+                <UButton color="neutral" variant="outline" size="sm" @click="deferQuestion(q)">暂不处理</UButton>
+              </div>
+            </div>
+            <UAlert v-if="blockingCount" color="error" variant="subtle" class="mt-2"
+                    :title="`还有 ${blockingCount} 条高严重程度疑问未回答，确认生成将被阻断`" />
+          </template>
+          <p class="review-title">生成计划</p>
           <ul><li v-for="i in conv.pending_plan.items" :key="i">{{ i }}</li></ul>
           <p v-if="conv.pending_plan.apis?.length">接口：{{ conv.pending_plan.apis.join('、') }}</p>
-          <p v-if="conv.pending_plan.clarifications?.length" class="warn-text">
+          <p v-if="!conv.pending_plan.review && conv.pending_plan.clarifications?.length" class="warn-text">
             待确认：{{ conv.pending_plan.clarifications.join('；') }}
           </p>
           <div v-for="c in conv.pending_plan.conflicts || []" :key="c.id" class="conflict-box">
@@ -66,8 +106,10 @@
               <UButton color="warning" variant="solid" @click="ruleConflict(c)">裁决生成知识草案</UButton>
             </div>
           </div>
-          <div style="display:flex;gap:8px;margin-top:10px">
-            <UButton color="primary" variant="solid" :loading="busy" @click="confirmPlan">确认生成草案</UButton>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+            <UButton color="primary" variant="solid" :loading="busy" @click="confirmPlan(false)">确认生成草案</UButton>
+            <UButton v-if="blockingCount" color="warning" variant="outline" :loading="busy"
+                     @click="confirmPlan(true)">带疑问继续（留痕）</UButton>
             <UButton color="neutral" variant="outline" @click="cancel">取消计划</UButton>
           </div>
         </UCard>
@@ -100,7 +142,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { message, errText } from '../ui'
 import { api } from '../api'
@@ -111,6 +153,7 @@ const conversations = ref([]), conv = ref(null), messages = ref([]), cid = ref(n
 const input = ref(route.query.prefill || ''), busy = ref(false), aiMode = ref('')
 const autoConfirm = ref(false), refreshKey = ref(0), scrollBox = ref(null)
 const referencedFiles = ref([]), suggestions = ref([]), rulings = ref({}), fileInput = ref(null)
+const answers = ref({}), answerStatus = ref({})
 
 async function loadList() {
   conversations.value = await api.conversations(props.pid)
@@ -121,6 +164,11 @@ async function open(id) {
   conv.value = await api.conversation(id)
   messages.value = conv.value.messages
   autoConfirm.value = conv.value.auto_confirm_plan
+  answers.value = {}; answerStatus.value = {}
+  for (const q of conv.value.pending_plan?.review?.questions || []) {
+    if (q.answer) answers.value[q.id] = q.answer
+    if (q.status && q.status !== 'pending') answerStatus.value[q.id] = q.status
+  }
   scroll()
 }
 async function reload() {
@@ -146,9 +194,36 @@ async function send() {
   } catch (e) { message.error(errText(e)) }
   busy.value = false
 }
-async function confirmPlan() {
+const blockingCount = computed(() =>
+  (conv.value?.pending_plan?.review?.questions || [])
+    .filter(q => q.severity === 'high' && qStatus(q) === 'pending').length)
+function catLabel(c) {
+  return { completeness: '完整性', consistency: '一致性', testability: '可测性', risk: '风险' }[c] || c
+}
+function sevLabel(s) { return { high: '高', medium: '中', low: '低' }[s] || s }
+function sevColor(s) { return { high: 'error', medium: 'warning', low: 'neutral' }[s] || 'neutral' }
+function qStatus(q) {
+  if (answerStatus.value[q.id]) return answerStatus.value[q.id]
+  if ((answers.value[q.id] || '').trim()) return 'answered'
+  return q.status || 'pending'
+}
+function collectAnswers() {
+  return (conv.value?.pending_plan?.review?.questions || []).map(q => ({
+    id: q.id, answer: answers.value[q.id] || '', status: qStatus(q),
+  })).filter(a => a.status !== 'pending')
+}
+async function acceptDefault(q) {
+  answers.value[q.id] = q.suggested_default
+  answerStatus.value[q.id] = 'default_accepted'
+  try { await api.savePlanAnswers(cid.value, collectAnswers()) } catch (e) { message.error(errText(e)) }
+}
+async function deferQuestion(q) {
+  answerStatus.value[q.id] = 'deferred'
+  try { await api.savePlanAnswers(cid.value, collectAnswers()) } catch (e) { message.error(errText(e)) }
+}
+async function confirmPlan(force) {
   busy.value = true
-  try { await api.confirmPlan(cid.value); await reload() }
+  try { await api.confirmPlan(cid.value, { answers: collectAnswers(), force: !!force }); await reload() }
   catch (e) { message.error(errText(e)) }
   busy.value = false
 }
@@ -213,6 +288,10 @@ onMounted(async () => {
 .msg.assistant .bubble { border-bottom-left-radius: 4px; }
 .plan-card { border: 1px solid #e3c58f; border-left: 4px solid #c47b12; border-radius: 14px; }
 .conflict-box { border: 1px solid #ecd9ae; border-radius: 10px; padding: 10px; margin: 8px 0; }
+.review-title { font-weight: 600; margin: 14px 0 6px; }
+.finding-row { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; flex-wrap: wrap; }
+.question-box { border: 1px solid #d8e2dd; border-radius: 10px; padding: 10px; margin: 8px 0; background: #fbfdfc; }
+.question-box.blocking { border-color: #e3a08f; border-left: 4px solid #c2410c; }
 .suggestions { border: 1px solid #d8e2dd; border-radius: 12px; background: #fff;
   margin-top: 8px; max-height: 180px; overflow: auto; }
 .suggestion { padding: 8px 12px; cursor: pointer; }

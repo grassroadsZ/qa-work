@@ -25,4 +25,9 @@ export function settleConfirm(ok) {
   else confirmState.reject?.('cancel')
   confirmState.resolve = confirmState.reject = null
 }
-export const errText = (e) => e.response?.data?.detail || e.response?.data?.message || e.message
+export const errText = (e) => {
+  const d = e.response?.data?.detail
+  if (typeof d === 'string') return d
+  if (d?.message) return d.message
+  return e.response?.data?.message || e.message
+}
