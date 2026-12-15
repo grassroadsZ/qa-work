@@ -1,3 +1,4 @@
+from __future__ import annotations
 """YAML 接口用例执行引擎（M3+M5，§4.3/§15/§16）。
 
 setup/steps/teardown 三段，teardown 必执行；五种参数来源

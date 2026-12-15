@@ -1,3 +1,4 @@
+from __future__ import annotations
 """AI 调用层（§6）：OpenAI Agents SDK 多 Agent 分工 + mock 模型替身。
 
 编排归后端状态机，Agent 只做生成/审稿/分析。配置了 Magpie 网关走真实模型，

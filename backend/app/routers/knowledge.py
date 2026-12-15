@@ -1,3 +1,4 @@
+from __future__ import annotations
 """知识库 API（M6）：KB 列表/详情/检索、冲突待确认与裁决、@ 资产联想、
 六来源知识草案入口、Excel 存量导入、草案列表。
 

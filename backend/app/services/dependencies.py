@@ -1,3 +1,4 @@
+from __future__ import annotations
 """接口用例 include 依赖图（M5，§4.3/§16）。
 
 依赖关系只从 Git 里的 api-cases/*.yaml 扫描，不落库：

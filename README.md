@@ -4,7 +4,7 @@
 
 ## 启动
 ```bash
-cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cd backend && python3 -m venv .venv  # Python 3.9+ 均可（macOS 自带 3.9 已验证） && .venv/bin/pip install -r requirements.txt
 cd ../frontend && npm install && npm run build
 cd ../backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```

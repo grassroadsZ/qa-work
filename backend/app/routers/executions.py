@@ -1,3 +1,4 @@
+from __future__ import annotations
 """执行 API（M3+M5）：单条执行、批量并发 execution_batches、报告、AI 失败分析、函数清单。
 
 单条同步跑完返回；批量按 ac_ids/fc_ids/tags 筛选、并发数可配，后台线程池执行，

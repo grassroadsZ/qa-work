@@ -1,3 +1,4 @@
+from __future__ import annotations
 """草案服务：create_draft（门禁+自愈+审稿）、版本链、结构化 diff、采纳落盘/弃用。"""
 import copy
 import difflib

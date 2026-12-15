@@ -1,3 +1,4 @@
+from __future__ import annotations
 """环境管理 API（M3）：base_urls 服务映射 / headers / login_config / db_config /
 account_pool / webhook。密钥脱敏返回；更新时传回 "***" 表示保留原值。
 login_config 结构定死：{api, params, token_path, header_name, header_prefix}，

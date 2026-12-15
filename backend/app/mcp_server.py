@@ -1,3 +1,4 @@
+from __future__ import annotations
 """MCP Server（M6）：把平台工具暴露给外部 Agent（Claude Code 等），stdio 传输。
 
 只读工具：list_projects/list_contracts/get_contract/list_functional_cases/

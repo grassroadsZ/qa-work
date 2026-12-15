@@ -1,3 +1,4 @@
+from __future__ import annotations
 """审计日志（§15/§16，M5 补齐各操作）：谁/何时/改了什么/commit 号，存 audit_logs 可查。"""
 import json
 

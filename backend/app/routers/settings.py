@@ -1,3 +1,4 @@
+from __future__ import annotations
 """设置页 API：Magpie 网关配置界面化（查看脱敏/保存热生效/删除恢复/测试连接）。"""
 import time
 
@@ -62,7 +63,7 @@ async def test_ai(body: AiConfigIn):
     """用表单值测连接（未保存也可测）；api_key 留空用当前生效配置的 key。"""
     cfg = ai_settings.effective_config()
     base_url = (body.base_url.strip().rstrip("/") or cfg["base_url"]).rstrip("/")
-    key = body.api_key.strip() or cfg["api_key"]
+    key = body.api_key.strip() or cfg['api_key']
     model = body.model.strip() or cfg["model"]
     if not base_url:
         return {"ok": False, "error": "未填网关地址", "models": [], "latency_ms": 0}
@@ -78,7 +79,7 @@ async def test_ai(body: AiConfigIn):
             try:
                 resp = await client.get(url, headers=headers)
             except httpx.HTTPError as e:
-                last_error = f"连接失败: {_scrub(str(e), key, cfg["api_key"])}"
+                last_error = f"连接失败: {_scrub(str(e), key, cfg['api_key'])}"
                 continue
             latency = int((time.monotonic() - started) * 1000)
             if resp.status_code == 200:
@@ -89,7 +90,7 @@ async def test_ai(body: AiConfigIn):
                     models = []
                 return {"ok": True, "error": "", "models": models, "latency_ms": latency,
                         "model_available": (model in models) if model and models else None}
-            last_error = f"网关返回 HTTP {resp.status_code}: {_scrub(resp.text[:300], key, cfg["api_key"])}"
+            last_error = f"网关返回 HTTP {resp.status_code}: {_scrub(resp.text[:300], key, cfg['api_key'])}"
             if resp.status_code in (401, 403):
                 break  # 认证失败换路径也没用
     return {"ok": False, "error": last_error or "连接失败", "models": [],

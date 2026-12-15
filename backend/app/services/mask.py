@@ -1,3 +1,4 @@
+from __future__ import annotations
 """敏感数据脱敏（§15/§16）：报告与 API 返回前统一过一遍。
 
 字段名黑名单（password/token/authorization/secret/api_key/身份证/银行卡等）

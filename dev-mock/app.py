@@ -1,3 +1,4 @@
+from __future__ import annotations
 """本地模拟券商服务：7 个接口 + SQLite fund_account/orders，供 M1-M5 自测验收。
 启动: uvicorn app:app --port 9001（在 dev-mock 目录，用 backend/.venv）"""
 import sqlite3

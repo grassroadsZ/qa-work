@@ -1,3 +1,4 @@
+from __future__ import annotations
 """企微/飞书 Webhook 通知 + CI 回调（M6）：只发摘要，不含敏感数据。
 
 webhook_url 按域名区分格式：qyapi.weixin.qq.com → 企业微信 markdown；

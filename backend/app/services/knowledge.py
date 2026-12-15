@@ -1,3 +1,4 @@
+from __future__ import annotations
 """知识库（M6，方案 §12 知识库数据来源）：KB 文件解析/渲染、带出处检索、冲突检测、六来源蒸馏。
 
 KB 文件：knowledge/KB-0001.md，frontmatter（id/title/source_type/source_ref/

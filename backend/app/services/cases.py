@@ -1,3 +1,4 @@
+from __future__ import annotations
 """功能用例（Markdown+frontmatter）与接口用例（YAML）解析、渲染、覆盖率。"""
 import hashlib
 import re

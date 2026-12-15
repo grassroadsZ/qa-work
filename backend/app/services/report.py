@@ -1,3 +1,4 @@
+from __future__ import annotations
 """执行报告落盘与 HTML 渲染（§3/§10）：data/reports/<project_id>/<时间>-<AC>-exec<id>/。
 
 报告进文件不进 Git；写入前已由执行引擎脱敏，这里只负责渲染。

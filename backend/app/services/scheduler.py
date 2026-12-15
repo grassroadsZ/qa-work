@@ -1,3 +1,4 @@
+from __future__ import annotations
 """定时回归调度（M6）：后台线程每 2 秒扫 schedules，到点触发 execution_batches。
 
 支持 interval_seconds（短间隔验收可用）与 5 段 cron（分 时 日 月 周，

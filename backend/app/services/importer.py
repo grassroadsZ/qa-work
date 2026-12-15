@@ -1,3 +1,4 @@
+from __future__ import annotations
 """Excel 存量导入（M6）：openpyxl 解析功能用例，列映射容错，批量生成草案逐条采纳。
 
 列映射：标题/用例标题/用例名称、 前置条件/前置、 步骤/操作步骤/测试步骤、

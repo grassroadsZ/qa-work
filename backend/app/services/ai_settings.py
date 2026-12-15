@@ -1,3 +1,4 @@
+from __future__ import annotations
 """Magpie 网关配置（设置页）：界面配置存平台数据库，优先级 界面 > 环境变量 > config.yaml。
 
 api_key 复用 Apifox 密码加密逻辑（QA_WORK_SECRET_KEY 加密，无密钥明文兼容并提示）；

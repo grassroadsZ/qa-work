@@ -1,3 +1,4 @@
+from __future__ import annotations
 """对话状态机（§6/§16）：idle→awaiting_plan_confirm→reviewing_draft→idle。
 
 计划段停下等确认（auto_confirm_plan 开关可跳过）；生成段 create_draft 跑门禁+审稿；

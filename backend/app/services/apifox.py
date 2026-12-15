@@ -1,3 +1,4 @@
+from __future__ import annotations
 """Apifox 分享页同步（§4.2）：按用户脚本逻辑集成，去掉 aomaker 依赖。
 
 流程：分享页认证（POST shared-doc-auth）→ 抓分享页提取 api-\\d+ 链接 →

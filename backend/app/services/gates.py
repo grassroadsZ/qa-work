@@ -1,3 +1,4 @@
+from __future__ import annotations
 """门禁 G1-G11（§7/§16）：纯代码检查，不调模型。Error 不许采纳，Warning 可确认后采纳。
 
 G1 schema / G2 接口存在 / G3 字段存在 / G4 ref·file 引用 / G5 断言非空非恒真 /

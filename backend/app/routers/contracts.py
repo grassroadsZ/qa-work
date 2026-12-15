@@ -1,3 +1,4 @@
+from __future__ import annotations
 """契约同步与变更传导 API（M4）：Apifox 配置、同步、本地变更检测、impacts 处理。"""
 import json
 import subprocess

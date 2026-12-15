@@ -1,3 +1,4 @@
+from __future__ import annotations
 """运行时数据表。功能用例/接口用例/契约/知识库正文绝不落库，只存 Git 文件。"""
 from datetime import datetime, timezone
 

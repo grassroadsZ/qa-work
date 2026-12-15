@@ -1,3 +1,4 @@
+from __future__ import annotations
 """函数注册表（§4.3/§16，M5）：内置函数 + 资产仓库 functions/*.py 项目函数。
 
 - 项目函数 importlib 动态加载（按文件 mtime 缓存），与内置重名时项目优先并标注

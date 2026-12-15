@@ -1,3 +1,4 @@
+from __future__ import annotations
 """契约 diff 与变更传导（§11/§16）：impacts 表只存变更事件，
 覆盖状态（synced/stale/uncovered）永远实时计算，不靠 impacts 判定。"""
 import json

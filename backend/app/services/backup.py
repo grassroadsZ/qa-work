@@ -1,3 +1,4 @@
+from __future__ import annotations
 """平台数据库每日自动备份（§15/§16，M5）：SQLite backup API 热备到 data/backups/。
 
 启动时检查当天备份，缺失立即补一份；后台线程每小时检查一次，跨天自动生成新备份。
