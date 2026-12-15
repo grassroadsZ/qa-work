@@ -26,6 +26,13 @@ cd ../backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --por
 ```
 打开 http://127.0.0.1:8000
 
+日常用脚本（macOS/Linux）：
+```bash
+bash scripts/start.sh    # 启动（首次自动装依赖+构建前端）
+bash scripts/stop.sh     # 停止
+bash scripts/update.sh   # 一键更新：git pull + 后端依赖 + 前端 build + 重启
+```
+
 ## 前端
 Vue 3 + Nuxt UI v4（@nuxt/ui，Reka UI + Tailwind CSS v4，纯 Vue+Vite 集成：vite 插件 + vue-plugin + UApp），左侧菜单栏上下结构：左侧 240px 深墨绿固定侧边栏（logo/项目选择与新建删除/垂直菜单/底部 mock 提示，组件 frontend/src/components/AppSidebar.vue），右侧细页名条 + 内容区，移动端侧边栏收进汉堡抽屉。主题在 `frontend/src/style.css`（@theme brand 墨绿/深青色板 + --ui-* 变量）与 `frontend/vite.config.js` 的 ui 选项；图标 Lucide 本地打包（clientBundle scan，不依赖 Iconify CDN）；消息走 useToast、确认框走 `frontend/src/ui.js` 全局状态 + App 内 UModal。改完前端需 `cd frontend && npm run build`，后端托管 dist。
 侧边栏项目卡片显示当前项目资产仓库完整路径。新建项目时资产仓库路径可留空（自动建到
