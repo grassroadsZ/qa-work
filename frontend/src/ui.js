@@ -1,9 +1,10 @@
 import { reactive } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
 
-// 全局 toast：UApp 提供，useToast 为单例状态
+// 全局 toast：UApp 顶部居中（App.vue toaster position），成功 4 秒 / 错误警告 6 秒，带关闭按钮
+const DURATIONS = { success: 4000, info: 4000, warning: 6000, error: 6000 }
 function toast(title, color, icon) {
-  useToast().add({ title, color, icon, duration: 3500 })
+  useToast().add({ title, color, icon, duration: DURATIONS[color], close: true })
 }
 export const message = {
   success: (t) => toast(t, 'success', 'i-lucide-circle-check'),

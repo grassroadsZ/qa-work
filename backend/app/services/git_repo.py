@@ -25,6 +25,11 @@ def is_clean(repo: Path) -> bool:
     return _git(repo, "status", "--porcelain") == ""
 
 
+def dirty_files(repo: Path) -> list[str]:
+    out = _git(repo, "-c", "core.quotepath=false", "status", "--porcelain")
+    return [line[3:].strip('"') for line in out.splitlines() if line.strip()]
+
+
 def init_asset_repo(path: str) -> Path:
     repo = Path(path).expanduser().resolve()
     repo.mkdir(parents=True, exist_ok=True)

@@ -83,7 +83,7 @@ async def _finish_sync(db, project, repo, service, old_ops, new_ops, commit_msg)
 
 @router.post("/projects/{pid}/contracts/sync")
 async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Depends(get_db)):
-    """跑 Apifox 同步：工作区不干净中止；全量替换 contracts/<服务> 后 diff+commit+impacts。"""
+    """跑 Apifox 同步：工作区有未提交变更先自动提交（不阻断）；全量替换 contracts/<服务> 后 diff+commit+impacts。"""
     project = _project(db, pid)
     repo = Path(project.asset_repo_path)
     services = apifox.load_services(project)
@@ -94,8 +94,11 @@ async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Dep
         if t not in services:
             raise HTTPException(404, f"服务 {t} 未配置 Apifox 分享链接")
     async with git_repo.repo_lock(str(repo)):
-        if not git_repo.is_clean(repo):
-            raise HTTPException(409, "资产仓库工作区不干净，先处理未提交变更再同步（防止覆盖本地修改）")
+        dirty = git_repo.dirty_files(repo)
+        auto_committed = []
+        if dirty:
+            git_repo.commit_all(repo, "chore: Apifox 同步前自动提交工作区变更")
+            auto_committed = dirty
         results = []
         for service in targets:
             cfg = services[service]
@@ -111,7 +114,7 @@ async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Dep
                              f"sync: Apifox 接口库同步 {service}")
             r.update(fetched)
             results.append(r)
-    return {"ok": True, "results": results,
+    return {"ok": True, "results": results, "auto_committed_files": auto_committed,
             "warning": apifox.services_out(project)["warning"]}
 
 
@@ -149,8 +152,11 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
         allowed = ("contracts/", "requirements/", "knowledge/", "functional-cases/",
                    "api-cases/", "functions/")
         other = [f for f in dirty if not f.startswith(allowed)]
+        auto_committed = []
         if other:
-            raise HTTPException(409, f"工作区有其他未提交变更，先处理再检测：{other}")
+            git_repo.commit_paths(repo, "chore: 本地变更检测前自动提交其他文件", other)
+            auto_committed = other
+            dirty = [f for f in dirty if f not in other]
         contract_dirty = [f for f in dirty if f.startswith("contracts/")]
         ref_dirty = [f for f in dirty if f.startswith(("requirements/", "knowledge/"))]
         fc_dirty = [f for f in dirty if f.startswith("functional-cases/")]
@@ -212,7 +218,7 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
         audit.add(db, pid, "detect_local_changes", "project", pid,
                   detail={"dirty_files": dirty, "impacts": [i.id for i in extra]})
         db.commit()
-    return {"ok": True, "results": results}
+    return {"ok": True, "results": results, "auto_committed_files": auto_committed}
 
 
 @router.get("/projects/{pid}/contract-syncs")

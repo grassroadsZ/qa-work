@@ -2,7 +2,7 @@
   <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
-      <span>覆盖率：<b class="ok-text">已同步 {{ cov.summary?.synced ?? 0 }}</b> /
+      <span>覆盖率（系统统计）：<b class="ok-text">已同步 {{ cov.summary?.synced ?? 0 }}</b> /
         <b class="warn-text">已过期 {{ cov.summary?.stale ?? 0 }}</b> /
         <b class="err-text">未覆盖 {{ cov.summary?.uncovered ?? 0 }}</b></span>
       <span class="spacer" />

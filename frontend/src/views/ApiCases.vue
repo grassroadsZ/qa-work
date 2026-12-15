@@ -14,7 +14,7 @@
         批量执行{{ selected.length ? `（已勾选 ${selected.length} 条）` : batchTags ? '（按标签）' : '（全部）' }}
       </UButton>
     </div>
-    <UCard v-if="batch" style="margin-bottom:14px;border-radius:16px">
+    <UCard v-if="batch" style="margin-bottom:24px;border-radius:16px">
       <template #header>
         <strong>批次 #{{ batch.id }}</strong>
         <UBadge size="sm" style="margin-left:8px" :color="batch.status === 'completed' ? (batch.failed_count ? 'error' : 'success') : 'warning'">

@@ -31,12 +31,13 @@ cd ../backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --por
 bash scripts/start.sh    # 启动（首次自动装依赖+构建前端）
 bash scripts/stop.sh     # 停止
 bash scripts/update.sh   # 一键更新：git pull + 后端依赖 + 前端 build + 重启
+backend/.venv/bin/python scripts/ui-check.py  # UI 交互验收：逐个弹窗点击断言可见、toast 可见、Apifox 两服务保存、默认路径与同步自动提交回归（需先装 playwright + chromium）
 ```
 
 ## 前端
 Vue 3 + Nuxt UI v4（@nuxt/ui，Reka UI + Tailwind CSS v4，纯 Vue+Vite 集成：vite 插件 + vue-plugin + UApp），左侧菜单栏上下结构：左侧 240px 白色固定侧边栏（标识/项目选择与新建编辑删除/垂直菜单/底部模型状态，组件 frontend/src/components/AppSidebar.vue），右侧大标题页名条 + 内容区。界面按 90/8/2 配色（白/#F5F5F7 底板、深墨排版、深青 #0e6b5c 单一强调）、8px 间距网格、同心圆角（卡片 16/按钮输入 10/标签胶囊）、240ms 阻尼动效，移动端侧边栏收进汉堡抽屉。主题在 `frontend/src/style.css`（@theme brand 深青色板 + --ui-* 变量 + 动效）与 `frontend/vite.config.js` 的 ui 选项；图标 Lucide 本地打包（clientBundle scan，不依赖 Iconify CDN）；消息走 useToast、确认框走 `frontend/src/ui.js` 全局状态 + App 内 UModal。改完前端需 `cd frontend && npm run build`，后端托管 dist。
 侧边栏项目卡片显示当前项目资产仓库完整路径。新建项目时资产仓库路径可留空（自动建到
-平台 `data/assets/<项目名slug>/`，创建成功提示完整路径）；填相对路径按用户主目录解析
+用户主目录 `~/qa-work-assets/<项目名slug>/`（目录撞车自动加后缀 -2/-3，不覆盖已有目录），创建成功提示完整路径）；填相对路径按用户主目录解析
 （不按后端启动目录），`~/` 自动展开。侧边栏「编辑项目」可改项目名与资产仓库路径
 （改路径在新目录初始化资产结构，旧目录保留不动、资产不自动迁移）。
 侧边栏「删除项目」只删平台运行时数据（对话/草案/执行/审计等），资产 Git 仓库保留在磁盘上；要彻底清除再手动删资产目录。

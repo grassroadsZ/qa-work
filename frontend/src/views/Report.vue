@@ -10,7 +10,7 @@
       <UButton color="primary" variant="solid" :loading="analyzing" @click="analyze">AI 分析失败</UButton>
       <UButton color="neutral" variant="outline" @click="toChat">跳对话分析</UButton>
     </div>
-    <UAlert v-if="report.message" :title="report.message" style="margin-bottom:14px" :color="exec.status === 'passed' ? 'success' : exec.status === 'skipped' ? 'info' : 'error'" variant="subtle" />
+    <UAlert v-if="report.message" :title="report.message" style="margin-bottom:24px" :color="exec.status === 'passed' ? 'success' : exec.status === 'skipped' ? 'info' : 'error'" variant="subtle" />
     <p class="muted">
       环境 {{ report.environment_name }} · {{ report.started_at }} · 耗时 {{ report.duration_ms }}ms ·
       步骤通过 {{ report.summary?.passed_steps }}/{{ report.summary?.total_steps }} ·

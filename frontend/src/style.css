@@ -113,3 +113,93 @@ button { border-radius: 10px !important; }
 input, select, textarea, [role="combobox"] { border-radius: 10px !important; }
 main [data-slot="root"], aside .rounded-2xl { border-radius: 16px !important; }
 [role="alert"] { border-radius: 16px !important; background: #fffdf5 !important; box-shadow: none !important; }
+
+/* Toast：顶部居中、最高层级、完整可见不被裁切（验收断言视口内） */
+[data-slot="viewport"] {
+  z-index: 100 !important;
+  top: 16px !important;
+  width: min(440px, calc(100vw - 32px)) !important;
+  max-width: calc(100vw - 32px) !important;
+}
+[data-slot="viewport"] [data-slot="root"] {
+  border-radius: 16px !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12) !important;
+  background: #ffffff !important;
+}
+
+/* 弹窗/抽屉：不超出视口，内容区滚动，页脚常驻可见 */
+[role="dialog"][data-slot="content"] {
+  max-width: calc(100vw - 32px) !important;
+  max-height: calc(100dvh - 32px) !important;
+  display: flex;
+  flex-direction: column;
+}
+[role="dialog"][data-slot="content"] > [data-slot="body"] {
+  overflow-y: auto;
+  min-height: 0;
+}
+[role="dialog"][data-slot="content"] > [data-slot="header"],
+[role="dialog"][data-slot="content"] > [data-slot="footer"] {
+  flex-shrink: 0;
+}
+
+/* ===== 右侧内容区逐页排版层（90/8/2 + 8px 网格 + 留白） ===== */
+/* 工具栏：与下方内容拉开 24px，元素 8px 间隔，次要说明降为 13px 灰 */
+main .toolbar { gap: 8px; margin-bottom: 24px; min-height: 40px; }
+main .toolbar .muted { font-size: 13px; }
+/* 区块标题层级：h3 17px / h4 14px，段前留白大于段内间距 */
+main h3 { margin: 32px 0 16px; }
+main h3:first-child { margin-top: 0; }
+main h4 { margin: 24px 0 8px; }
+main p { line-height: 1.65; }
+main ol, main ul { padding-left: 20px; line-height: 1.7; }
+/* 卡片：白底细边框无投影，外圆角 16，内边距 24（同心：内嵌 10 圆角元素距边 >= 6） */
+main div[data-slot="root"]:has(> [data-slot="header"]),
+main div[data-slot="root"]:has(> [data-slot="body"]) {
+  background: #fff; border: 1px solid #e8e8ed; border-radius: 16px;
+  box-shadow: none; overflow: hidden;
+}
+main div[data-slot="root"] > [data-slot="header"] { padding: 20px 24px 16px; }
+main div[data-slot="root"] > [data-slot="body"] { padding: 24px; }
+main div[data-slot="root"] > [data-slot="footer"] { padding: 16px 24px; }
+main .page-card { margin-bottom: 24px; }
+/* 表格：行高舒展、分隔线极细、表头降噪、行悬停浅灰 */
+main table { width: 100%; border-collapse: collapse; }
+main thead th {
+  padding: 14px 16px; font-size: 12px; font-weight: 600; color: #6e6e73;
+  background: #fff; border-bottom: 1px solid #e8e8ed; text-align: left; white-space: nowrap;
+}
+main tbody td {
+  padding: 14px 16px; font-size: 14px; color: #111111;
+  border-bottom: 1px solid #ececf0; vertical-align: middle;
+}
+main tbody tr:last-child td { border-bottom: none; }
+main tbody tr { transition: background-color 240ms var(--ease-spring); }
+main tbody tr:hover { background: #f5f5f7; }
+/* 按钮层级：统一 40px 高、16px 横向内边距；小按钮 32px */
+main button[data-slot="base"]:not([role="radio"]):not([role="switch"]):not([role="checkbox"]),
+[role="dialog"] button[data-slot="base"]:not([role="radio"]):not([role="switch"]):not([role="checkbox"]) {
+  min-height: 40px; padding-left: 16px; padding-right: 16px; font-size: 14px;
+}
+main td button[data-slot="base"]:not([role="radio"]):not([role="switch"]):not([role="checkbox"]) { min-height: 32px; padding-left: 12px; padding-right: 12px; font-size: 13px; }
+/* 表单：标签 13px 与输入间隔 6px，输入 40px 高，字段间 16px */
+main label, [role="dialog"] label { font-size: 13px; font-weight: 600; color: #111111; }
+main input, main select, [role="dialog"] input, [role="dialog"] select {
+  min-height: 40px; padding-left: 12px; padding-right: 12px; font-size: 14px;
+}
+main textarea, [role="dialog"] textarea { padding: 12px; font-size: 14px; line-height: 1.6; }
+/* 徽章克制：胶囊、小字、淡底 */
+main span[data-slot="base"], [role="dialog"] span[data-slot="base"] {
+  border-radius: 999px; padding: 2px 8px; font-size: 11px; line-height: 1.5; font-weight: 600;
+}
+/* 提示条与空状态：留白充足，不堆色 */
+main [role="alert"] { padding: 16px 20px; margin-bottom: 24px; }
+main .mono { background: #f5f5f7; border-radius: 10px; padding: 16px; }
+/* 弹窗层级高于移动抽屉（z-60），确认框永远可点 */
+[data-slot="overlay"] { z-index: 70; }
+[role="dialog"][data-slot="content"] { z-index: 80; }
+[data-slot="viewport"] { z-index: 100 !important; }
+/* Nuxt UI 圆角随 --ui-radius 放大（rounded-2xl 实测 40px），压回同心圆角定版 */
+main .rounded-2xl, [role="dialog"] .rounded-2xl { border-radius: 16px !important; }
+main .rounded-xl, [role="dialog"] .rounded-xl { border-radius: 12px !important; }
+main .rounded-lg, [role="dialog"] .rounded-lg { border-radius: 10px !important; }

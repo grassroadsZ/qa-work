@@ -299,9 +299,9 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.chat-layout { display: flex; gap: 16px; height: calc(100vh - 264px); min-height: 480px; }
+.chat-layout { display: flex; gap: 24px; height: calc(100vh - 264px); min-height: 480px; }
 .conv-list { width: 238px; flex: none; overflow: auto; padding-right: 4px; }
-.conv-item { padding: 12px 16px; cursor: pointer; border-radius: 16px; margin-bottom: 8px;
+.conv-item { padding: 16px; cursor: pointer; border-radius: 16px; margin-bottom: 8px;
   background: #fff; border: 1px solid #e8e8ed; }
 .conv-item:hover { border-color: #d2d2d7; }
 .conv-item.active { background: #f5f5f7; border-color: #0e6b5c; }
@@ -311,20 +311,20 @@ onMounted(async () => {
 .msg { display: flex; margin: 12px 0; }
 .msg.user { justify-content: flex-end; }
 .bubble { max-width: min(860px, 92%); background: #fff; border: 1px solid #e8e8ed;
-  border-radius: 16px; padding: 16px 24px; }
+  border-radius: 16px; padding: 20px 24px; }
 .msg.user .bubble { background: #f5f5f7; border-color: #e8e8ed; border-bottom-right-radius: 4px; }
 .msg.assistant .bubble { border-bottom-left-radius: 4px; }
 .plan-card { border: 1px solid #e8e8ed; border-left: 2px solid #b25e09; border-radius: 16px; }
 .conflict-box { border: 1px solid #ececf0; border-radius: 10px; padding: 16px; margin: 8px 0; }
 .review-title { font-weight: 600; margin: 14px 0 6px; }
 .finding-row { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; flex-wrap: wrap; }
-.question-box { border: 1px solid #e8e8ed; border-radius: 10px; padding: 16px; margin: 8px 0; background: #ffffff; }
+.question-box { border: 1px solid #e8e8ed; border-radius: 16px; padding: 16px 20px; margin: 12px 0; background: #ffffff; }
 .question-box.blocking { border-color: #e3a08f; border-left: 2px solid #c2410c; }
 .suggestions { border: 1px solid #e8e8ed; border-radius: 16px; background: #fff;
   margin-top: 8px; max-height: 180px; overflow: auto; }
 .suggestion { padding: 8px 12px; cursor: pointer; }
 .suggestion:hover { background: #f5f5f7; }
-.composer { display: flex; gap: 8px; margin-top: 16px; align-items: flex-end; }
+.composer { display: flex; gap: 8px; margin-top: 24px; padding: 16px; background: #fff; border: 1px solid #e8e8ed; border-radius: 16px; align-items: flex-end; }
 @media (max-width: 820px) {
   .chat-layout { flex-direction: column; height: auto; }
   .conv-list { width: auto; max-height: 180px; }

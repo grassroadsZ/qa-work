@@ -2,7 +2,7 @@
   <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
-      <span>需求点追溯：<b class="ok-text">已覆盖 {{ summary.covered ?? 0 }}</b> /
+      <span>需求点追溯（系统统计）：<b class="ok-text">已覆盖 {{ summary.covered ?? 0 }}</b> /
         <b class="warn-text">需复查 {{ summary.needs_review ?? 0 }}</b> /
         <b class="err-text">未覆盖 {{ summary.uncovered ?? 0 }}</b> /
         已废弃 {{ summary.deprecated ?? 0 }}</span>
@@ -10,10 +10,10 @@
       <UButton color="neutral" variant="outline" icon="i-lucide-sparkles" @click="showSuggest = true">AI 补点</UButton>
       <UButton color="primary" icon="i-lucide-plus" @click="openCreate">新增需求点</UButton>
     </div>
-    <p class="muted" style="margin:0 0 10px">
+    <p class="muted" style="margin:0 0 24px">
       链路：需求 → 需求评审 → 需求点 → 功能用例 → 接口用例。途中补充新点先落盘为未覆盖，
       改规则后关联功能用例标需复查，可一键生成/修订草案。</p>
-    <div class="page-card overflow-x-auto">
+    <div v-if="rows.length" class="page-card overflow-x-auto">
       <UTable :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
@@ -48,7 +48,7 @@
             <div class="muted">验证点 {{ fc.verification_points.join('、') || '无' }} →
               接口用例 {{ fc.api_cases.join('、') || '未覆盖' }}</div>
           </div>
-          <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+          <div style="display:flex;gap:8px;margin-top:24px;flex-wrap:wrap">
             <UButton color="primary" :loading="busy" @click="generateDraft(detail)">
               {{ detail.coverage_status === 'needs_review' ? '一键修订功能用例草案' : '一键生成功能用例草案' }}
             </UButton>
@@ -192,5 +192,5 @@ async function generateDraft(row) {
 onMounted(load)
 </script>
 <style scoped>
-.trace-row { border: 1px solid #e8e8ed; border-radius: 10px; padding: 10px; margin: 8px 0; }
+.trace-row { border: 1px solid #e8e8ed; border-radius: 16px; padding: 16px 20px; margin: 12px 0; background: #fff; }
 </style>

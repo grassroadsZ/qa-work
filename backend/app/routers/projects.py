@@ -32,13 +32,24 @@ def _project_out(p: models.Project) -> dict:
             "created_at": p.created_at.isoformat() if p.created_at else None}
 
 
-def _resolve_asset_path(raw: str, name: str) -> Path:
-    """资产仓库路径解析：留空自动建 data/assets/<slug>/；~/ 展开；
-    相对路径拼用户主目录（不按后端启动目录，避免建到 backend/ 下找不到）。"""
+def _resolve_asset_path(db: Session, raw: str, name: str) -> Path:
+    """资产仓库路径解析：留空自动建 ~/qa-work-assets/<slug>/；~/ 展开；
+    相对路径拼用户主目录（不按后端启动目录，避免建到 backend/ 下找不到）。
+    默认目录撞车（已存在且非空，或已被其他项目使用）自动加后缀 -2/-3，
+    绝不覆盖合并已有目录。"""
     raw = (raw or "").strip()
     if not raw:
         slug = re.sub(r"[^\w\-]+", "-", name.strip(), flags=re.UNICODE).strip("-") or "project"
-        return (settings.data_dir / "assets" / slug).resolve()
+        base = Path.home() / "qa-work-assets"
+        candidate, n = base / slug, 1
+        while True:
+            taken = db.query(models.Project).filter_by(
+                asset_repo_path=str(candidate.resolve())).first()
+            occupied = candidate.exists() and any(candidate.iterdir())
+            if not taken and not occupied:
+                return candidate.resolve()
+            n += 1
+            candidate = base / f"{slug}-{n}"
     path = Path(raw).expanduser()
     if not path.is_absolute():
         path = Path.home() / path
@@ -66,7 +77,7 @@ async def create_project(body: schemas.ProjectCreate, db: Session = Depends(get_
         raise HTTPException(422, "项目名不能为空")
     if db.query(models.Project).filter_by(name=name).first():
         raise HTTPException(409, "项目名已存在")
-    path = _resolve_asset_path(body.asset_repo_path, name)
+    path = _resolve_asset_path(db, body.asset_repo_path, name)
     _check_path_free(db, path)
     async with git_repo.repo_lock(str(path)):
         repo = git_repo.init_asset_repo(str(path))
@@ -95,7 +106,7 @@ async def update_project(pid: int, body: schemas.ProjectUpdate, db: Session = De
             raise HTTPException(409, "项目名已存在")
         p.name = name
     if body.asset_repo_path is not None and body.asset_repo_path.strip():
-        path = _resolve_asset_path(body.asset_repo_path, p.name)
+        path = _resolve_asset_path(db, body.asset_repo_path, p.name)
         if str(path) != p.asset_repo_path:
             _check_path_free(db, path, exclude_id=pid)
             async with git_repo.repo_lock(str(path)):

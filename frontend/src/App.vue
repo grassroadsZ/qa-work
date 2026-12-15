@@ -1,5 +1,5 @@
 <template>
-  <UApp>
+  <UApp :toaster="{ position: 'top-center', expand: true }">
     <div class="flex min-h-screen">
       <!-- 左侧菜单栏（桌面固定） -->
       <aside class="sticky top-0 hidden h-screen w-60 shrink-0 lg:block">
@@ -15,7 +15,7 @@
                       :asset-path="currentProject?.asset_repo_path || ''"
                       @update:pid="onProject" @create="drawerOpen = false; showCreate = true"
                       @edit="drawerOpen = false; openEdit()"
-                      @remove="removeProject" @navigate="drawerOpen = false" />
+                      @remove="drawerOpen = false; removeProject()" @navigate="drawerOpen = false" />
         </template>
       </USlideover>
 
@@ -52,8 +52,8 @@
         <div class="flex flex-col gap-4">
           <UFormField label="项目名"><UInput v-model="form.name" class="w-full" /></UFormField>
           <UFormField label="资产仓库路径（可选）"
-                      help="存需求/功能用例/接口用例/接口库/知识库的 Git 仓库。留空自动创建到平台 data/assets/项目名/；填相对路径按你的主目录解析。">
-            <UInput v-model="form.asset_repo_path" placeholder="留空自动创建，或填 ~/qa-assets/项目名" class="w-full" />
+                      help="存需求/功能用例/接口用例/接口库/知识库的 Git 仓库。留空自动创建到 ~/qa-work-assets/项目名/；填相对路径按你的主目录解析。">
+            <UInput v-model="form.asset_repo_path" placeholder="留空自动创建到 ~/qa-work-assets/项目名/" class="w-full" />
           </UFormField>
         </div>
       </template>

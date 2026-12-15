@@ -4,7 +4,8 @@
     <div class="toolbar">
       <UInput v-model="query" placeholder="检索知识（只返回 active，带出处）" style="width:300px;max-width:70vw" @keyup.enter="search" />
       <UButton color="neutral" variant="outline" @click="search">检索</UButton>
-      <USelect v-model="statusFilter" style="width:150px" :items="statusOptions"
+      <span class="text-[13px] text-[#6e6e73]">筛选</span>
+      <USelect v-model="statusFilter" style="width:150px" :items="statusOptions" aria-label="知识状态筛选"
                 @update:model-value="load" />
       <span class="spacer" />
       <UButton color="neutral" variant="outline" @click="extract">接口库码值提取</UButton>
@@ -22,7 +23,7 @@
 
     <UCard v-if="pendingConflicts.length" class="conflict-card">
       <template #header><strong>冲突待确认（{{ pendingConflicts.length }}）— 不自行选边，用户裁决后生成知识草案</strong></template>
-      <div v-for="c in pendingConflicts" :key="c.id" style="margin-bottom:14px">
+      <div v-for="c in pendingConflicts" :key="c.id" style="margin-bottom:24px">
         <p><b>{{ c.topic }}</b></p>
         <p>新口径：{{ c.new_claim }} <UBadge size="sm">{{ c.new_source }}</UBadge></p>
         <p>旧口径：{{ c.existing_claim }} <UBadge size="sm">{{ c.existing_source }}</UBadge></p>
@@ -42,7 +43,7 @@
       </template>
     </UAlert>
 
-    <div v-if="pendingDrafts.length" style="margin-bottom:14px">
+    <div v-if="pendingDrafts.length" style="margin-bottom:24px">
       <h4>待采纳知识草案（六来源：需求蒸馏/冲突裁决/对话沉淀/接口库提取/失败教训/人工）</h4>
       <DraftCard v-for="d in pendingDrafts" :key="d.id" :draft-id="d.id"
                  :refresh-key="refreshKey" @changed="load" />
