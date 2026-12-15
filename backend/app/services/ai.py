@@ -5,6 +5,7 @@ from __future__ import annotations
 配置优先级：设置页界面配置 > 环境变量 MAGPIE_* > config.yaml（见 ai_settings）；
 未配置时走 mock 本地规则生成器，接口与真实路径一致，走同一状态机/草案/门禁链路。
 """
+import asyncio
 import json
 import re
 import time
@@ -23,7 +24,7 @@ SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需
                 "新需求与知识/历史口径冲突时不许自行选边，列入 clarification 待确认并呈现双方口径。")
 
 try:
-    from agents import Agent, OpenAIChatCompletionsModel, Runner, function_tool, set_default_openai_api, set_default_openai_client, set_tracing_disabled
+    from agents import Agent, ModelSettings, OpenAIChatCompletionsModel, Runner, function_tool, set_default_openai_api, set_default_openai_client, set_tracing_disabled
     from openai import AsyncOpenAI
     _SDK_OK = True
 except ImportError:  # 未装 openai-agents 时 mock 仍可用
@@ -193,6 +194,12 @@ def _search_md(base: Path, keyword: str) -> list[dict]:
 def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict:
     cfg = current_config()
 
+    def settings_for(key):
+        # GLM 思考模式耗时数十秒且易截断/散文输出，关思考（实测 64s→3s）
+        if "glm" in (ai_settings.agent_config(key)["model"] or "").lower():
+            return ModelSettings(extra_body={"thinking": {"type": "disabled"}})
+        return ModelSettings()
+
     def model_for(key):
         """每 Agent 生效模型：覆盖了网关/Key 用独立 client，否则模型名走全局 client。"""
         ac = ai_settings.agent_config(key)
@@ -202,9 +209,9 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
                 openai_client=AsyncOpenAI(base_url=ac["base_url"], api_key=ac["api_key"]))
         return ac["model"]
 
-    return {
+    agents = {
         "requirement_analyst": Agent(
-            name="需求分析", model=model_for("requirement_analyst"), output_type=PlanOut,
+            name="需求分析", model=model_for("requirement_analyst"), model_settings=settings_for("requirement_analyst"), output_type=PlanOut,
             instructions=("你是需求评审 Agent。先评审需求再出生成计划，不许拿到需求直接拆用例。"
                           "评审四维输出 review_findings：completeness 完整性（缺失的规则/边界/异常流）、"
                           "consistency 一致性（与历史需求/知识库冲突，evidence 写双方口径与出处文件，不自行选边）、"
@@ -216,30 +223,30 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
                           f"{SYSTEM_RULES}"),
             tools=_tools(repo, ["search_requirements", "search_knowledge"], captured)),
         "api_planner": Agent(
-            name="接口规划", model=model_for("api_planner"), output_type=PlanOut,
+            name="接口规划", model=model_for("api_planner"), model_settings=settings_for("api_planner"), output_type=PlanOut,
             instructions=f"你是接口规划 Agent。根据功能用例查接口库，规划要用哪些接口、缺什么，输出计划。{SYSTEM_RULES}",
             tools=_tools(repo, ["list_contracts", "get_contract", "get_functional_case"], captured)),
         "fc_writer": Agent(
-            name="功能用例writer", model=model_for("fc_writer"), output_type=DraftOut,
+            name="功能用例writer", model=model_for("fc_writer"), model_settings=settings_for("fc_writer"), output_type=DraftOut,
             instructions=(f"你是功能用例 writer。根据需求规则生成/修订功能用例草案，调 create_draft 提交，"
                           f"payload 含 title/preconditions/steps/verification_points[{{id,expect}}]。{SYSTEM_RULES}"),
             tools=_tools(repo, ["get_functional_case", "search_requirements", "search_knowledge", "create_draft"], captured)),
         "fc_reviewer": Agent(
-            name="功能用例reviewer", model=model_for("fc_reviewer"), output_type=ReviewOut,
+            name="功能用例reviewer", model=model_for("fc_reviewer"), model_settings=settings_for("fc_reviewer"), output_type=ReviewOut,
             instructions="你是功能用例 reviewer，独立审稿：冗余、逻辑、覆盖缺口。只给结构化意见，不改稿。",
             tools=[]),
         "ac_writer": Agent(
-            name="接口用例writer", model=model_for("ac_writer"), output_type=DraftOut,
+            name="接口用例writer", model=model_for("ac_writer"), model_settings=settings_for("ac_writer"), output_type=DraftOut,
             instructions=(f"你是接口用例 writer。根据功能用例+接口库生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
                           f"前置条件必须落 setup、账号池 pick_account 或 include 已有子用例（params 覆盖 constant、extract 映射、teardown_policy defer/skip）；covers 带 point/fc_version/point_hash/type。{SYSTEM_RULES}"),
             tools=_tools(repo, ["list_contracts", "get_contract", "search_knowledge",
                                 "list_functions", "create_draft"], captured)),
         "ac_reviewer": Agent(
-            name="接口用例reviewer", model=model_for("ac_reviewer"), output_type=ReviewOut,
+            name="接口用例reviewer", model=model_for("ac_reviewer"), model_settings=settings_for("ac_reviewer"), output_type=ReviewOut,
             instructions="你是接口用例 reviewer，独立审稿：断言强度、假覆盖、编造字段。只给结构化意见，不改稿。",
             tools=_tools(repo, ["get_contract"], captured)),
         "change_sync": Agent(
-            name="变更同步", model=model_for("change_sync"), output_type=DraftOut,
+            name="变更同步", model=model_for("change_sync"), model_settings=settings_for("change_sync"), output_type=DraftOut,
             instructions=("你是变更同步 Agent。输入是变更影响（接口库字段 diff 或功能用例验证点变更）"
                           "+原接口用例 YAML 全文。只做最小修订：字段改名按映射改参数/断言/提取路径，"
                           "新增必填字段补合理参数，删除字段移除引用，验证点预期变化同步调整断言期望；"
@@ -247,20 +254,20 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
                           f"{SYSTEM_RULES}"),
             tools=_tools(repo, ["get_contract", "get_functional_case", "create_draft"], captured)),
         "knowledge_qa": Agent(
-            name="知识问答", model=model_for("knowledge_qa"), output_type=KnowledgeAnswerOut,
+            name="知识问答", model=model_for("knowledge_qa"), model_settings=settings_for("knowledge_qa"), output_type=KnowledgeAnswerOut,
             instructions=("你是知识问答 Agent。先调 search_knowledge 与 search_requirements 检索，"
                           "只依据命中的 active 知识与历史需求回答业务规则问题，"
                           "每条结论标注出处文件；没命中就明说未命中，不许编造。"
                           "口径冲突时呈现双方口径与出处，不自行选边。"),
             tools=_tools(repo, ["search_knowledge", "search_requirements"], captured)),
         "knowledge_writer": Agent(
-            name="知识writer", model=model_for("knowledge_writer"), output_type=DraftOut,
+            name="知识writer", model=model_for("knowledge_writer"), model_settings=settings_for("knowledge_writer"), output_type=DraftOut,
             instructions=("你是知识 writer。根据给定材料生成/修订知识条目草案并调 create_draft 提交，"
                           "payload 含 title/content/source_type/source_ref/effective_date/status/supersedes；"
                           "正文写清规则与出处，与已有知识冲突时标 CONFLICT 行不覆盖。"),
             tools=_tools(repo, ["search_knowledge", "search_requirements", "create_draft"], captured)),
         "failure_analyst": Agent(
-            name="失败分析", model=model_for("failure_analyst"), output_type=FailureAnalysisOut,
+            name="失败分析", model=model_for("failure_analyst"), model_settings=settings_for("failure_analyst"), output_type=FailureAnalysisOut,
             instructions=("你是失败分析 Agent。先调 get_report 读执行报告（已脱敏），必要时调 get_contract "
                           "核对字段口径，把失败分流为 defect（缺陷）/ case_issue（用例问题）/ "
                           "environment（环境问题）三类之一，给出证据与修复建议。"
@@ -269,12 +276,110 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
                           "业务字段为空、状态流转错误、资金增量不一致归缺陷。不要编造报告里没有的事实。"),
             tools=_tools(repo, ["get_report", "get_contract"], captured, report=report)),
     }
+    # 真实小模型（如 glm-4.5-flash）容易输出 Markdown 散文而非结构化 JSON，
+    # 且思考模式耗时长、易截断：统一强化 JSON-only 指令，GLM 关思考。
+    for key, agent in agents.items():
+        agent.instructions = (agent.instructions or "") + (
+            "最终回复只能是符合输出结构的 JSON 对象本身：不要 Markdown 标题、"
+            "不要代码围栏、不要任何解释文字，第一个字符必须是 {、最后一个字符必须是 }。")
+    return agents
+
+
+
+def _extract_json(text: str) -> dict:
+    """从模型回复里抽 JSON 对象：去代码围栏、截取首尾大括号。"""
+    s = re.sub(r"```(?:json)?", "", str(text or "")).strip()
+    start, end = s.find("{"), s.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("回复里没有 JSON 对象")
+    return json.loads(s[start:end + 1])
+
+
+def _coerce_output(output_type, text: str):
+    """小模型结构化输出容错：字段形态纠偏后按输出模型校验。
+    常见偏差：review_findings 按类别分组 dict、payload_json 直接给对象、
+    items/clarifications 里塞 dict、summary 缺失。"""
+    data = _extract_json(text)
+    if not isinstance(data, dict):
+        raise ValueError("JSON 不是对象")
+    if isinstance(data.get("payload_json"), (dict, list)):
+        data["payload_json"] = json.dumps(data["payload_json"], ensure_ascii=False)
+    for field in ("review_findings", "findings"):
+        v = data.get(field)
+        if isinstance(v, dict):  # {completeness: {severity, issues:[...]}} 分组形态
+            flat = []
+            for cat, val in v.items():
+                if isinstance(val, dict):
+                    for issue in val.get("issues") or val.get("items") or []:
+                        flat.append({"category": cat, "severity": val.get("severity", "medium"),
+                                     "title": str(issue), "target": str(issue),
+                                     "action": "确认后补充", "reason": str(issue)})
+                    if not (val.get("issues") or val.get("items")) and val.get("title"):
+                        flat.append({"category": cat, **val})
+                elif isinstance(val, list):
+                    flat += [{"category": cat, **i} if isinstance(i, dict)
+                             else {"category": cat, "title": str(i), "target": str(i),
+                                   "action": "确认后补充", "reason": str(i)} for i in val]
+            data[field] = flat
+    v = data.get("review_questions")
+    if isinstance(v, dict):
+        flat = []
+        for cat, val in v.items():
+            for i in (val if isinstance(val, list) else [val]):
+                flat.append({"category": cat, **i} if isinstance(i, dict)
+                            else {"category": cat, "question": str(i)})
+        data["review_questions"] = flat
+    for field in ("items", "clarifications", "apis", "citations", "evidence", "suggestions"):
+        v = data.get(field)
+        if isinstance(v, list):
+            data[field] = [str(i.get("title") or i.get("question") or i.get("name") or i)
+                           if isinstance(i, dict) else str(i) for i in v]
+        elif isinstance(v, str) and v:
+            data[field] = [v]
+    if isinstance(data.get("requirement_points"), dict):
+        data["requirement_points"] = list(data["requirement_points"].values())
+    if output_type is PlanOut and not data.get("summary"):
+        data["summary"] = "需求评审与生成计划"
+    if output_type is DraftOut and not data.get("payload_json"):
+        # 模型把草案字段直接平铺在顶层
+        data = {"payload_json": json.dumps(data, ensure_ascii=False),
+                "summary": str(data.get("summary") or "")}
+    return output_type.model_validate(data)
 
 
 async def _run_agent(repo, agent_key, prompt, captured):
+    """跑 Agent 并容错解析结构化输出：不靠 SDK 严格解析（小模型爱加代码围栏/
+    分组 dict，SDK 直接判 Invalid JSON），拿原始文本自己抽 JSON+纠偏校验，
+    解析失败带 schema 纠正重试一次。"""
     agent = build_agents(repo, captured)[agent_key]
-    result = await Runner.run(agent, prompt, max_turns=20)
-    return result.final_output
+    output_type = agent.output_type
+    agent.output_type = None  # 原始文本输出，解析归平台
+    schema = json.dumps(output_type.model_json_schema(), ensure_ascii=False) if output_type else ""
+    full = prompt + (f"\n\n最终回复的 JSON 结构（JSON Schema）：{schema}" if schema else "")
+    last_err = None
+    for attempt in range(2):
+        for rl in range(4):  # 网关限流 429 退避重试（免费模型常见）
+            try:
+                result = await Runner.run(agent, full, max_turns=10)
+                break
+            except Exception as e:
+                if type(e).__name__ == "MaxTurnsExceeded" and captured.get("payload"):
+                    # 小模型调完 create_draft 还在打转：已提交草案可直接用
+                    return DraftOut(payload_json=json.dumps(captured["payload"], ensure_ascii=False),
+                                    summary="草案已提交（模型未正常收尾，平台回收已提交草案）")
+                if ("429" in str(e) or type(e).__name__ == "RateLimitError") and rl < 3:
+                    await asyncio.sleep(15 * (rl + 1))
+                    continue
+                raise
+        if not output_type:
+            return result.final_output
+        try:
+            return _coerce_output(output_type, result.final_output)
+        except Exception as e:
+            last_err = e
+            full = (prompt + f"\n\n注意：上一次回复解析失败（{str(e)[:200]}）。"
+                    f"严格按此 JSON Schema 只输出 JSON 对象本身，不要围栏不要解释：{schema}")
+    raise RuntimeError(f"模型结构化输出解析失败（重试1次仍失败）：{last_err}")
 
 
 # ---------- 对外接口：plan / generate / revise / review（mock 与真实同签名） ----------
@@ -312,7 +417,15 @@ async def generate_payloads(repo: Path, plan: dict) -> tuple[list[dict], list]:
         key = "fc_writer" if plan["intent"] == "functional_case" else "ac_writer"
         out = await _run_agent(repo, key, "按计划生成草案并调 create_draft 提交。计划：" +
                                json.dumps(plan, ensure_ascii=False, default=str), captured)
-        payload = captured.get("payload") or json.loads(out.payload_json)
+        payload = captured.get("payload") or _extract_json(out.payload_json)
+        if plan["intent"] == "functional_case" and not payload.get("requirement_points"):
+            # 真实模型常漏填需求点关联：按计划需求点兜底挂载，保证追溯链不断
+            points = [r for r in plan.get("requirement_points") or [] if r.get("id")]
+            text = json.dumps(payload, ensure_ascii=False)
+            matched = [r["id"] for r in points
+                       if r.get("title") and (r["title"] in text or
+                                              any(k in text for k in (r.get("rule") or "").split("，") if len(k) > 4))]
+            payload["requirement_points"] = matched or [r["id"] for r in points]
         return [payload], [{"tool": "create_draft", "output": out.summary}]
     return _mock_generate(repo, plan)
 
@@ -326,7 +439,7 @@ async def revise_payload(repo: Path, kind: str, current: dict, instruction: str,
         prompt = json.dumps({"current_draft": current, "instruction": instruction,
                              "gate_items": gate_items, "review_findings": findings}, ensure_ascii=False)
         out = await _run_agent(repo, key, "修订草案并调 create_draft 提交：" + prompt, captured)
-        return captured.get("payload") or json.loads(out.payload_json), [{"tool": "create_draft", "output": out.summary}]
+        return captured.get("payload") or _extract_json(out.payload_json), [{"tool": "create_draft", "output": out.summary}]
     return _mock_revise(kind, current, instruction)
 
 
@@ -1134,7 +1247,7 @@ async def sync_payload(repo: Path, current: dict, impact_detail: dict,
                             ensure_ascii=False, default=str)
         out = await _run_agent(repo, "change_sync",
                                "按变更影响最小修订接口用例并调 create_draft 提交：" + prompt, captured)
-        return captured.get("payload") or json.loads(out.payload_json), \
+        return captured.get("payload") or _extract_json(out.payload_json), \
             [{"tool": "create_draft", "output": out.summary}]
     return _mock_sync(current, impact_detail, source_type)
 

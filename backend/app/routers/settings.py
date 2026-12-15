@@ -74,14 +74,16 @@ async def test_ai(body: AiConfigIn):
         [f"{base_url}/v1/models", f"{base_url}/models"]
     started = time.monotonic()
     last_error = ""
-    async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+    # 先走系统代理（公司网络/出站代理环境），失败再直连；两者都试
+    for trust_env in (True, False):
+     async with httpx.AsyncClient(timeout=15, trust_env=trust_env) as client:
         for url in candidates:
             try:
                 resp = await client.get(url, headers=headers)
-            except httpx.HTTPError as e:
-                raw = _scrub(str(e), key, cfg['api_key'])
+            except Exception as e:  # 含代理环境变量解析失败等非 HTTPError
+                raw = _scrub(str(e) or type(e).__name__, key, cfg['api_key'])
                 hint = ("连不上这个地址，检查网关是否启动、地址和端口是否正确（地址要写到 /v1）"
-                        if "connection" in raw.lower() or "connect" in raw.lower()
+                        if any(w in raw.lower() for w in ("connection", "connect", "timeout", "timed out"))
                         else "检查网关地址、API Key 和模型名")
                 last_error = f"{hint}（原始错误：{raw}）"
                 continue
