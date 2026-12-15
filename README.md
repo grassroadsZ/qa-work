@@ -84,6 +84,11 @@ cd dev-mock && ../backend/.venv/bin/python -m uvicorn app:app --port 9001
 > `config.yaml` 的 `ai.base_url/api_key/model`（参考 config.example.yaml）。
 未配置时自动走 mock 本地规则生成器替身，同一状态机/草案/门禁链路，
 界面与 `/api/health` 会标注 `ai_mode: mock`。
+接口用例 writer 不自己探索接口库：生成/修订/自愈前平台预取注入关联功能用例全文、
+计划（或当前草案）选中接口的字段表全文与可用函数清单，writer 只保留
+`get_contract`（补查计划外接口，最多 2 次）+ `create_draft` 两个工具；
+小模型多轮不提交时平台自动兜底重试一次（只给 `create_draft`、3 轮、必须立即提交），
+仍失败报人话错误，不靠加大轮次掩盖。
 
 ## 执行与报告（M3）
 环境页新建环境是结构化表单（不用手写 JSON）：服务地址行编辑（服务名下拉来自

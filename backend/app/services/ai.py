@@ -15,12 +15,12 @@ from pydantic import BaseModel
 
 from . import ai_settings, cases, contract, functions, gates, knowledge
 
-PROMPT_VERSION = "m8-req-points-1"
-SYSTEM_RULES = ("只能引用工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
+PROMPT_VERSION = "m9-ac-writer-prefetch-1"
+SYSTEM_RULES = ("只能引用注入材料或工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
                 "断言必须对应验证点的判定标准并带 verifies；SQL 只允许单条只读 SELECT + 绑定变量；"
-                "前置子流程用 include 引用已有接口用例不复制；参数函数先查 list_functions"
-                "（含项目函数），没有合适的才提议 custom_function 草案（纯计算、AST 白名单）；"
-                "生成前先 search_knowledge/search_requirements 查业务规则并标注出处文件，"
+                "前置子流程用 include 引用已有接口用例不复制；参数函数以注入的可用函数清单为准"
+                "（未注入时查 list_functions，含项目函数），没有合适的才提议 custom_function 草案（纯计算、AST 白名单）；"
+                "业务规则以注入材料或 search_knowledge/search_requirements 检索结果为准并标注出处文件，"
                 "新需求与知识/历史口径冲突时不许自行选边，列入 clarification 待确认并呈现双方口径。")
 
 try:
@@ -191,7 +191,8 @@ def _search_md(base: Path, keyword: str) -> list[dict]:
 
 
 # ---------- Agent 定义（writer/reviewer/需求分析/接口规划，配置网关即走真实模型） ----------
-def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict:
+def build_agents(repo: Path, captured: dict, report: dict | None = None,
+                 tool_overrides: dict | None = None) -> dict:
     cfg = current_config()
 
     def settings_for(key):
@@ -235,12 +236,19 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None) -> dict
             name="功能用例reviewer", model=model_for("fc_reviewer"), model_settings=settings_for("fc_reviewer"), output_type=ReviewOut,
             instructions="你是功能用例 reviewer，独立审稿：冗余、逻辑、覆盖缺口。只给结构化意见，不改稿。",
             tools=[]),
+        # ac_writer 只给 get_contract+create_draft：功能用例全文/计划接口字段表/函数清单
+        # 由平台预取注入（见 _ac_material），不给 list/search 类探索工具，小模型易在探索里打转不收尾。
+        # 修订/自愈同样注入当前草案引用接口的字段表，收窄不丢能力；计划外接口仍可 get_contract 补查。
         "ac_writer": Agent(
             name="接口用例writer", model=model_for("ac_writer"), model_settings=settings_for("ac_writer"), output_type=DraftOut,
-            instructions=(f"你是接口用例 writer。根据功能用例+接口库生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
-                          f"前置条件必须落 setup、账号池 pick_account 或 include 已有子用例（params 覆盖 constant、extract 映射、teardown_policy defer/skip）；covers 带 point/fc_version/point_hash/type。{SYSTEM_RULES}"),
-            tools=_tools(repo, ["list_contracts", "get_contract", "search_knowledge",
-                                "list_functions", "create_draft"], captured)),
+            instructions=(f"你是接口用例 writer。根据注入的功能用例全文+接口字段表生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
+                          f"前置条件必须落 setup、账号池 pick_account 或 include 已有子用例（params 覆盖 constant、extract 映射、teardown_policy defer/skip）；covers 带 point/fc_version/point_hash/type。"
+                          f"收尾预算（写死）：注入材料足够时第一步就直接 create_draft，不要先探索；"
+                          f"只有要用注入材料之外的接口时才 get_contract 补查，最多补查 2 次、同一接口不许重复查；"
+                          f"create_draft 返回门禁 Error 时只按错误修正后重新提交，不要重新探索；"
+                          f"create_draft 提交成功后立即收尾，只输出 DraftOut JSON，不再调任何工具。{SYSTEM_RULES}"),
+            tools=_tools(repo, (tool_overrides or {}).get(
+                "ac_writer", ["get_contract", "create_draft"]), captured)),
         "ac_reviewer": Agent(
             name="接口用例reviewer", model=model_for("ac_reviewer"), model_settings=settings_for("ac_reviewer"), output_type=ReviewOut,
             instructions="你是接口用例 reviewer，独立审稿：断言强度、假覆盖、编造字段。只给结构化意见，不改稿。",
@@ -347,11 +355,104 @@ def _coerce_output(output_type, text: str):
     return output_type.model_validate(data)
 
 
-async def _run_agent(repo, agent_key, prompt, captured):
+def _ac_material(repo: Path, plan: dict | None = None, payload: dict | None = None) -> dict:
+    """接口用例 writer 预取材料：功能用例全文 + 计划/草案选中接口的字段表全文 + 可用函数清单。
+
+    确定性减负：writer 不必自己 list/search 探索才能开工（小模型实测会在探索里
+    反复调工具不提交 create_draft，10 轮耗尽）。只注入选中的接口控制体积；
+    定位不到功能用例/接口时在材料里明说兜底口径，不让模型编造。"""
+    plan, payload = plan or {}, payload or {}
+    fc_ids = [plan.get("fc_id"), (plan.get("fc") or {}).get("id")]
+    fc_ids += re.findall(r"FC-\d+", json.dumps(
+        {k: plan.get(k) for k in ("summary", "items", "instruction")}, ensure_ascii=False))
+    fc_ids += [str(c.get("point", "")).rsplit("-V", 1)[0]
+               for c in payload.get("covers") or [] if isinstance(c, dict)]
+    fcs = cases.scan_functional_cases(repo)
+    fc = next((f for fid in fc_ids if fid for f in fcs if f["id"] == fid), None)
+    if fc is None and (plan.get("fc") or {}).get("verification_points"):
+        fc = plan["fc"]  # 计划里带的功能用例全文（尚未落盘时）
+    wanted = list(plan.get("apis") or [])
+    wanted += [s.get("api") for _, s in gates.all_steps(payload) if s.get("api")]
+    ops = contract.scan_contracts(repo)
+    contracts, missing, seen = [], [], set()
+    for name in dict.fromkeys(str(w) for w in wanted if w):
+        op = next((o for o in ops if o["api_key"] == name), None) or next(
+            (o for o in ops if name in o["api_key"] or o["api_key"] in name
+             or (o["summary"] and name == o["summary"])), None)
+        if op is None:
+            missing.append(name)
+        elif op["api_key"] not in seen:
+            seen.add(op["api_key"])
+            contracts.append({k: v for k, v in op.items() if k != "source_file"})
+    overflow = [c["api_key"] for c in contracts[12:]]
+    funcs, func_chars = [], 0
+    for fn in functions.list_functions(repo):
+        func_chars += len(json.dumps(fn, ensure_ascii=False))
+        if func_chars > 4000:
+            break
+        funcs.append(fn)
+    material = {"contracts": contracts[:12], "available_functions": funcs}
+    if fc:
+        material["functional_case"] = fc
+    else:
+        material["functional_case_missing"] = (
+            "未定位到关联功能用例：不要编造验证点编号，covers 只填计划中明确出现的"
+            "验证点编号，没有就留空并在 summary 说明待人工关联功能用例。")
+    if missing:
+        material["apis_not_in_contract_library"] = missing + [
+            "以上接口在接口库里不存在，不要编造其字段；改用已注入接口，"
+            "确需计划外接口时 get_contract 补查（最多 2 次）。"]
+    if overflow:
+        material["contracts_not_injected_over_limit"] = overflow + [
+            "接口过多只注入前 12 个字段表，其余确需使用时 get_contract 补查（最多 2 次），"
+            "优先只用已注入接口完成草案。"]
+    return material
+
+
+def _ac_prompt(task: str, material: dict) -> str:
+    return (task + "\n\n平台已预取以下材料（功能用例全文/选中接口字段表/可用函数清单），"
+            "足够生成草案：第一步就调 create_draft(kind=\"api_case\") 提交完整草案，"
+            "不要先探索；只有要用材料之外的接口时才 get_contract 补查（最多 2 次）；"
+            "提交成功后只输出 DraftOut JSON 收尾。\n预取材料："
+            + json.dumps(material, ensure_ascii=False, default=str))
+
+
+async def _run_agent(repo, agent_key, prompt, captured, fallback_prompt=None):
+    """跑 Agent；fallback_prompt 非空时（仅接口用例 writer 传入），超轮次且无已提交
+    草案做一次受控兜底：只给 create_draft 一个工具、3 轮、必须立即提交。
+    其他 Agent 不传 fallback_prompt，路径与原来一致。"""
+    try:
+        return await _run_agent_once(repo, agent_key, prompt, captured, max_turns=10)
+    except Exception as e:
+        if type(e).__name__ != "MaxTurnsExceeded" or captured.get("payload") \
+                or not fallback_prompt:
+            raise
+    try:
+        return await _run_agent_once(
+            repo, agent_key, fallback_prompt, captured, max_turns=3,
+            tool_overrides={agent_key: ["create_draft"]})
+    except Exception as e:
+        if captured.get("payload"):
+            return DraftOut(payload_json=json.dumps(captured["payload"], ensure_ascii=False),
+                            summary="草案已提交（模型未正常收尾，平台回收已提交草案）")
+        if "429" in str(e) or type(e).__name__ == "RateLimitError":
+            raise
+        raise RuntimeError(
+            "接口用例 writer 多轮调用工具未提交草案，平台已用仅 create_draft 工具"
+            f"兜底重试仍未提交（{type(e).__name__}: {str(e)[:200]}）。"
+            "请换更强的模型，或缩小计划选中的接口数后重试。") from e
+
+
+async def _run_agent_once(repo, agent_key, prompt, captured, max_turns=10,
+                          tool_overrides=None):
     """跑 Agent 并容错解析结构化输出：不靠 SDK 严格解析（小模型爱加代码围栏/
     分组 dict，SDK 直接判 Invalid JSON），拿原始文本自己抽 JSON+纠偏校验，
     解析失败带 schema 纠正重试一次。"""
-    agent = build_agents(repo, captured)[agent_key]
+    agent = build_agents(repo, captured, tool_overrides=tool_overrides)[agent_key]
+    if tool_overrides:
+        agent.instructions = (agent.instructions or "") + (
+            "本轮你只有 create_draft 一个工具，没有任何查询工具："
+            "用已注入材料现在必须调 create_draft 提交完整草案，提交后只输出 DraftOut JSON。")
     output_type = agent.output_type
     agent.output_type = None  # 原始文本输出，解析归平台
     schema = json.dumps(output_type.model_json_schema(), ensure_ascii=False) if output_type else ""
@@ -360,7 +461,7 @@ async def _run_agent(repo, agent_key, prompt, captured):
     for attempt in range(2):
         for rl in range(4):  # 网关限流 429 退避重试（免费模型常见）
             try:
-                result = await Runner.run(agent, full, max_turns=10)
+                result = await Runner.run(agent, full, max_turns=max_turns)
                 break
             except Exception as e:
                 if type(e).__name__ == "MaxTurnsExceeded" and captured.get("payload"):
@@ -415,8 +516,17 @@ async def generate_payloads(repo: Path, plan: dict) -> tuple[list[dict], list]:
     if ai_mode() == "real":
         captured = {}
         key = "fc_writer" if plan["intent"] == "functional_case" else "ac_writer"
-        out = await _run_agent(repo, key, "按计划生成草案并调 create_draft 提交。计划：" +
-                               json.dumps(plan, ensure_ascii=False, default=str), captured)
+        prompt = "按计划生成草案并调 create_draft 提交。计划：" + \
+            json.dumps(plan, ensure_ascii=False, default=str)
+        fallback = None
+        if key == "ac_writer":
+            material = _ac_material(repo, plan=plan)
+            prompt = _ac_prompt(prompt, material)
+            fallback = _ac_prompt(
+                "上一轮你反复调用工具没有提交草案。现在必须提交完整草案，"
+                "不许再做任何查询。计划：" + json.dumps(plan, ensure_ascii=False, default=str),
+                material)
+        out = await _run_agent(repo, key, prompt, captured, fallback_prompt=fallback)
         payload = captured.get("payload") or _extract_json(out.payload_json)
         if plan["intent"] == "functional_case" and not payload.get("requirement_points"):
             # 真实模型常漏填需求点关联：按计划需求点兜底挂载，保证追溯链不断
@@ -426,7 +536,14 @@ async def generate_payloads(repo: Path, plan: dict) -> tuple[list[dict], list]:
                        if r.get("title") and (r["title"] in text or
                                               any(k in text for k in (r.get("rule") or "").split("，") if len(k) > 4))]
             payload["requirement_points"] = matched or [r["id"] for r in points]
-        return [payload], [{"tool": "create_draft", "output": out.summary}]
+        tool_calls = [{"tool": "create_draft", "output": out.summary}]
+        if key == "ac_writer":
+            fc = material.get("functional_case") or {}
+            tool_calls.insert(0, {"tool": "prefetch", "output":
+                                  f"预取注入功能用例 {fc.get('id', '未定位到')} 全文、"
+                                  f"计划接口字段表 {len(material['contracts'])} 个、"
+                                  f"可用函数 {len(material['available_functions'])} 个"})
+        return [payload], tool_calls
     return _mock_generate(repo, plan)
 
 
@@ -438,7 +555,15 @@ async def revise_payload(repo: Path, kind: str, current: dict, instruction: str,
         key = {"functional_case": "fc_writer", "knowledge": "knowledge_writer"}.get(kind, "ac_writer")
         prompt = json.dumps({"current_draft": current, "instruction": instruction,
                              "gate_items": gate_items, "review_findings": findings}, ensure_ascii=False)
-        out = await _run_agent(repo, key, "修订草案并调 create_draft 提交：" + prompt, captured)
+        task = "修订草案并调 create_draft 提交：" + prompt
+        fallback = None
+        if kind == "api_case":  # 修订同样预取注入，ac_writer 收窄工具不丢字段依据
+            material = _ac_material(repo, payload=current)
+            task = _ac_prompt(task, material)
+            fallback = _ac_prompt(
+                "上一轮你反复调用工具没有提交草案。现在必须提交修订后的完整草案，"
+                "不许再做任何查询。修订输入：" + prompt, material)
+        out = await _run_agent(repo, key, task, captured, fallback_prompt=fallback)
         return captured.get("payload") or _extract_json(out.payload_json), [{"tool": "create_draft", "output": out.summary}]
     return _mock_revise(kind, current, instruction)
 
@@ -1186,7 +1311,15 @@ async def heal_payload(repo, kind, payload, errors, attempt):
         captured = {}
         key = "fc_writer" if kind == "functional_case" else "ac_writer"
         prompt = json.dumps({"draft": payload, "gate_errors": errors}, ensure_ascii=False)
-        out = await _run_agent(repo, key, "草案门禁未过，修正后重新调 create_draft：" + prompt, captured)
+        task = "草案门禁未过，修正后重新调 create_draft：" + prompt
+        fallback = None
+        if kind == "api_case":
+            material = _ac_material(repo, payload=payload)
+            task = _ac_prompt(task, material)
+            fallback = _ac_prompt(
+                "上一轮你反复调用工具没有提交草案。现在必须提交修正后的完整草案，"
+                "不许再做任何查询。门禁输入：" + prompt, material)
+        out = await _run_agent(repo, key, task, captured, fallback_prompt=fallback)
         return captured.get("payload") or json.loads(out.payload_json)
     import copy
     p = copy.deepcopy(payload)
