@@ -131,7 +131,7 @@ def _structure_missing(op: dict, raw_body) -> list[str]:
     return missing
 
 
-def _run_one(repo: Path, env: dict, op: dict, token_header, timeout: float,
+def _run_one(repo: Path, env: dict, op: dict, auth: dict | None, timeout: float,
              cancel: threading.Event | None = None) -> dict:
     base = {"api_key": op["api_key"], "service": op["service"], "method": op["method"],
             "path": op["path"], "module": op.get("module") or "未分组",
@@ -145,8 +145,13 @@ def _run_one(repo: Path, env: dict, op: dict, token_header, timeout: float,
         return {**base, "status": "skipped", "category": "skipped", "status_code": None,
                 "duration_ms": 0, "message": f"必填参数无示例值：{', '.join(miss)}",
                 "request": None, "response": None}
-    runner = executor.Runner(repo, env, execution_id=0)
-    runner.ctx.token_header = token_header
+    runner = executor.Runner(repo, env, execution_id=0,
+                             login_cache=(auth or {}).get("cache"))
+    if auth:
+        runner.ctx.auth_headers = dict(auth.get("headers") or {})
+        runner.auth_entries = [dict(e) for e in auth.get("entries") or []]
+        for name, value in (auth.get("cookies") or {}).items():
+            runner.client.cookies.set(name, value)
     step = _step_for(op)
     step["timeout"] = timeout
     try:
@@ -187,7 +192,8 @@ def _run_one(repo: Path, env: dict, op: dict, token_header, timeout: float,
 
 def run_inspection(task_id, repo: Path, env: dict, scope: dict,
                    concurrency: int = 5, timeout: float = 10.0, on_progress=None,
-                   cancel_event: threading.Event | None = None) -> dict:
+                   cancel_event: threading.Event | None = None,
+                   login_case: dict | None = None, auth_headers: dict | None = None) -> dict:
     """同步执行巡检（后台线程调用）；on_progress(done,total,counts) 回报进度。
 
     并发默认 5、上限 10，单接口超时默认 10 秒；cancel_event 置位后未开始的
@@ -196,13 +202,34 @@ def run_inspection(task_id, repo: Path, env: dict, scope: dict,
     cancel = cancel_event or threading.Event()
     _cancel_events[task_id] = cancel
     started = time.time()
-    # 自动登录一次，token 共享给各 worker（只存内存）
-    token_header, login_error = None, None
-    if env.get("login_config"):
-        runner = executor.Runner(repo, env, execution_id=0)
+    # 登录前置整批只跑一次：跑 login_case 的 setup（login: true 步骤走批次缓存），
+    # 提取变量按 auth_headers 模板注入鉴权头，cookie 直接共享（只存内存）
+    auth, login_error = None, None
+    if login_case:
+        cache = executor.LoginCache()
+        runner = executor.Runner(repo, env, execution_id=0, login_cache=cache)
         try:
-            runner.login()
-            token_header = runner.ctx.token_header
+            records, failed_phase = runner._run_sections(
+                login_case, ("setup",), 0, [login_case.get("id")])
+            if failed_phase:
+                bad = executor._first_bad(records)
+                raise executor.StepError(
+                    f"登录前置失败：步骤「{bad['name'] if bad else '?'}」"
+                    f"{(bad.get('error') if bad else '') or '断言未通过'}")
+            flat = {}
+            for step_vars in runner.ctx.vars.values():
+                flat.update(step_vars)
+            templates = auth_headers or ({"Authorization": "Bearer {token}"}
+                                         if "token" in flat else {})
+            headers = {k: v.format(**flat) for k, v in templates.items()}
+            entries = []
+            for e in runner.auth_entries:
+                e = dict(e)
+                e["auth_headers"] = templates
+                entries.append(e)
+            auth = {"cache": cache, "headers": headers, "entries": entries,
+                    "cookies": dict(runner.client.cookies.items()),
+                    "login_stats": dict(runner.login_stats)}
         except Exception as e:
             login_error = mask.mask_text(f"{type(e).__name__}: {e}")[:300]
         finally:
@@ -214,7 +241,7 @@ def run_inspection(task_id, repo: Path, env: dict, scope: dict,
                     "path": op["path"], "module": op.get("module") or "未分组",
                     "summary": op.get("summary") or "", "status": "failed", "category": "auth",
                     "status_code": None, "duration_ms": 0,
-                    "message": f"自动登录失败：{login_error}", "request": None, "response": None}
+                    "message": f"登录前置失败：{login_error}", "request": None, "response": None}
                    for op in ops]
         counts["failed"] = len(results)
         if on_progress:
@@ -222,7 +249,7 @@ def run_inspection(task_id, repo: Path, env: dict, scope: dict,
     else:
         workers = max(1, min(int(concurrency or 5), 10))
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {pool.submit(_run_one, repo, env, op, token_header, timeout, cancel): op
+            futures = {pool.submit(_run_one, repo, env, op, auth, timeout, cancel): op
                        for op in ops}
             for fut in as_completed(futures):
                 # 取消后未开始的接口在 _run_one 检查点直接返回 cancelled，
@@ -250,6 +277,7 @@ def run_inspection(task_id, repo: Path, env: dict, scope: dict,
     return {"total": len(ops), "done": len(results), **counts,
             "by_category": by_category,
             "cancelled": cancel.is_set(),
+            "login": (auth or {}).get("login_stats") or {"performed": 0, "reused": 0, "relogin": 0},
             "duration_ms": int((time.time() - started) * 1000),
             "results": results}
 

@@ -1,0 +1,35 @@
+# 用户端登录前置模板：复制到资产仓库 api-cases/ 改编号后，业务用例 setup 里
+# include 本用例并 extract 映射 token，或直接把 setup 步骤抄进业务用例。
+# login: true 标记的步骤走批次缓存：同批同账号只真正登录一次，401 自动重登。
+id: AC-LOGIN-USER
+title: 用户端登录（前置模板）
+status: active
+tags: [登录前置]
+params:
+  cust_id: {source: constant, value: "100001"}
+  password: {source: constant, value: "${ENV_LOGIN_PASSWORD}"}
+setup:
+  - name: 登录
+    login: true
+    api: "vonci POST /api/login"
+    body:
+      cust_id: {source: ref, ref: "params.cust_id"}
+      password: {source: ref, ref: "params.password"}
+    extract:
+      token: data.token
+      cust_id: data.cust_id
+    assert:
+      - {type: jsonpath, path: data.token, op: not_empty}
+steps: []
+teardown: []
+# 业务用例引用方式：
+# setup:
+#   - name: 用户登录
+#     include: AC-LOGIN-USER
+#     params: {cust_id: {source: func, func: pick_account, args: {pool: funded}}}
+#     extract: {token: "登录.token", cust_id: "登录.cust_id"}
+# steps:
+#   - name: 委托下单
+#     headers:
+#       Authorization: {source: func, func: bearer,
+#                       args: {token: {source: ref, ref: "用户登录.token"}}}

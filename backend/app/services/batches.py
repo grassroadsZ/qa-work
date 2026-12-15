@@ -16,7 +16,7 @@ from . import audit, cases, executor, notify, report as report_svc
 
 
 def _run_execution(db: Session, project, env, case: dict, execution: models.Execution,
-                   notify_single: bool = True) -> dict:
+                   notify_single: bool = True, login_cache=None) -> dict:
     """跑一条用例并落报告/executions/audit（单条与批量共用，db 会话由调用方持有）。"""
     repo = Path(project.asset_repo_path)
     execution.status = "running"
@@ -24,7 +24,8 @@ def _run_execution(db: Session, project, env, case: dict, execution: models.Exec
     db.commit()
     env_cfg = executor.env_config(env)
     try:
-        report = executor.run_case(repo, env_cfg, copy.deepcopy(case), execution.id)
+        report = executor.run_case(repo, env_cfg, copy.deepcopy(case), execution.id,
+                                   login_cache=login_cache)
     except Exception as e:  # 引擎异常也要落报告，不留 running 僵尸记录
         report = {"execution_id": execution.id, "api_case_id": execution.api_case_id,
                   "title": case.get("title", ""), "environment_id": env.id,
@@ -85,6 +86,7 @@ def select_batch_cases(repo: Path, body: schemas.ExecutionBatchCreate) -> list[d
 
 def _run_batch(batch_id: int, case_ids: list[str], concurrency: int):
     """后台线程池并发执行；每条用例独立 DB 会话，账号租约保证不串号。"""
+    login_cache = executor.LoginCache()  # 整批共享：同账号登录前置只登一次
     def worker(execution_id: int, ac_id: str):
         db = SessionLocal()
         try:
@@ -94,7 +96,8 @@ def _run_batch(batch_id: int, case_ids: list[str], concurrency: int):
             repo = Path(project.asset_repo_path)
             case = next(c for c in cases.scan_api_cases(repo) if c["id"] == ac_id)
             case.pop("raw_yaml", None)
-            _run_execution(db, project, env, case, execution, notify_single=False)
+            _run_execution(db, project, env, case, execution, notify_single=False,
+                           login_cache=login_cache)
         except Exception as e:
             try:
                 execution = db.get(models.Execution, execution_id)

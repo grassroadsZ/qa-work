@@ -150,7 +150,6 @@ def list_environments(db, project_id: int) -> dict:
             .order_by(models.Environment.id):
         rows.append({"id": e.id, "name": e.name,
                      "base_urls": json.loads(e.base_urls_json or "{}"),
-                     "has_login_config": bool(e.login_config_json),
                      "is_production": is_production_env(e.name)})
     return {"total": len(rows), "items": rows}
 

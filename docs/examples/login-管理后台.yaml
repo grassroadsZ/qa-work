@@ -1,0 +1,25 @@
+# 管理后台登录前置模板：cookie 会话登录，与用户端 token header 并存。
+# 登录响应 Set-Cookie 由执行器自动携带并进批次缓存，业务步骤不用写 cookie。
+id: AC-LOGIN-ADMIN
+title: 管理后台登录（前置模板）
+status: active
+tags: [登录前置]
+params:
+  username: {source: constant, value: "admin"}
+  password: {source: constant, value: "${ENV_ADMIN_PASSWORD}"}
+setup:
+  - name: 管理后台登录
+    login: true
+    api: "admin POST /api/admin/login"
+    body:
+      username: {source: ref, ref: "params.username"}
+      password: {source: ref, ref: "params.password"}
+    extract:
+      username: data.username
+      session_cookie: {header: set-cookie}
+    assert:
+      - {type: status_code, op: eq, value: 200}
+steps: []
+teardown: []
+# 业务用例 setup include 本用例后，后续步骤自动带 cookie；
+# 服务名 admin 在环境 base_urls 里配管理后台地址。

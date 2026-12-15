@@ -103,7 +103,7 @@
 
 | 工具名 | 入参 | 出参 | 对应 | 状态 |
 |---|---|---|---|---|
-| inspect_apis | 范围（service/module/method/keyword）, environment_id, concurrency=5 | 巡检汇总（通过/失败/跳过分类）+ 报告 id | **新建** inspection 服务：逐接口组请求（示例值填参、自动登录、公共头）→ 状态码/耗时/响应必填字段校验 | **新建**（核心新能力；注意工作区已有未提交的 inspection.py 半成品，开发时先核对去留） |
+| inspect_apis | 范围（service/module/method/keyword）, environment_id, concurrency=5 | 巡检汇总（通过/失败/跳过分类）+ 报告 id | **新建** inspection 服务：逐接口组请求（示例值填参、login_case_id 登录前置整批登一次、公共头）→ 状态码/耗时/响应必填字段校验 | **新建**（核心新能力；注意工作区已有未提交的 inspection.py 半成品，开发时先核对去留） |
 | run_api_cases | ac_ids[] 或筛选条件, environment_id | 批次 id + 通过/失败汇总 | routers/executions 批量执行逻辑抽服务函数 | 部分已有（路由层有，抽 service 供工具调） |
 | rerun_failed | since?, environment_id? | 批次 id + 汇总 | list_executions 取失败 ac_ids → run_api_cases | **新建**（组合工具，平台代码实现） |
 | sync_apifox | services[] | 每服务接口数/变更数/影响数 | apifox 同步服务 | 部分已有（路由层有，抽 service） |
@@ -127,7 +127,7 @@
 ```json
 {
   "task_summary": "巡检 vonci 所有 GET 接口",
-  "understanding": "范围：vonci 服务全部 GET 接口共 213 个；环境：测试环境（自动登录）；必填参数无示例值的 17 个将跳过并列出",
+  "understanding": "范围：vonci 服务全部 GET 接口共 213 个；环境：测试环境（登录前置 AC-LOGIN-USER）；必填参数无示例值的 17 个将跳过并列出",
   "steps": [
     {"id": "s1", "title": "巡检 213 个 GET 接口", "tool": "inspect_apis",
      "args": {"service": "vonci", "method": "GET", "environment_id": 2, "concurrency": 5},

@@ -42,7 +42,7 @@ ALLOWED_ARGS = {
     "get_report": {"execution_id"}, "list_impacts": {"status", "page"},
     "list_functions": set(),
     "inspect_apis": {"service", "module", "method", "methods", "keyword", "api_keys",
-                     "environment_id", "concurrency"},
+                     "environment_id", "concurrency", "login_case_id", "auth_headers"},
     "run_api_cases": {"ac_ids", "fc_ids", "tags", "environment_id", "concurrency"},
     "rerun_failed": {"since", "environment_id", "concurrency"},
     "sync_apifox": {"services"}, "detect_changes": set(),
@@ -544,10 +544,18 @@ async def _execute_step(db, task, step, project) -> dict:
                     row.progress_current, row.progress_total = done, total
                     pdb.commit()
 
+        login_case = None
+        if args.get("login_case_id"):
+            from . import cases as cases_svc
+            login_case = next((c for c in cases_svc.scan_api_cases(repo)
+                               if c["id"] == args["login_case_id"]), None)
+            if not login_case:
+                raise ValueError(f"登录前置用例 {args['login_case_id']} 不存在")
+            login_case.pop("raw_yaml", None)
         summary = await asyncio.to_thread(
             inspection.run_inspection, task.id, repo, executor.env_config(env), args,
             max(1, min(int(args.get("concurrency") or 5), 10)), 10.0,
-            on_progress, cancel)
+            on_progress, cancel, login_case, args.get("auth_headers"))
         report_path = inspection.write_report_file(
             task.id, {"environment_id": env.id, "environment_name": env.name,
                       "scope": args, "status": "cancelled" if summary["cancelled"] else "done",

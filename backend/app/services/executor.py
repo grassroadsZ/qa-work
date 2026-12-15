@@ -5,7 +5,8 @@ setup/steps/teardown 三段，teardown 必执行；五种参数来源
 constant/func/ref/sql/file(multipart)；嵌套 body 叶子解析；
 params（方案格式）与 body（M2 生成格式）兼容，另支持 query/path_params/headers；
 断言 status_code/duration_ms/jsonpath/db（retry、eq_delta+base_ref 增量）；
-poll 轮询、requires_trading_hours 跳过、自动登录 + 401 重登一次（token 只存内存）。
+poll 轮询、requires_trading_hours 跳过。登录是普通 setup 前置步骤（标 login: true），
+批次内同环境+同登录请求只真正登录一次、提取变量与 cookie 缓存复用，401 自动重登刷新。
 M5 include 子流程：params 覆盖子用例 constant、extract 映射回父用例、
 teardown_policy defer（延迟到父用例末尾逆序）/skip、报告 sub_steps 展开明细、
 子用例失败定位到具体子步骤；账号池正式租约与项目函数见 functions.py。
@@ -16,6 +17,7 @@ import json
 import mimetypes
 import os
 import re
+import threading
 import time
 from datetime import datetime, time as dtime
 from decimal import Decimal, InvalidOperation
@@ -41,7 +43,6 @@ def env_config(env) -> dict:
         "id": env.id, "name": env.name,
         "base_urls": json.loads(env.base_urls_json or "{}"),
         "headers": json.loads(env.headers_json or "{}"),
-        "login_config": json.loads(env.login_config_json) if env.login_config_json else None,
         "db_config": json.loads(env.db_config_json) if env.db_config_json else None,
         "account_pool": json.loads(env.account_pool_json or "{}"),
         "webhook_url": env.webhook_url,
@@ -163,7 +164,7 @@ class Context:
         self.vars: dict[str, dict] = {}  # 步骤名 -> {变量: 值}
         self.fn_ctx = {"account_pool": env.get("account_pool") or {}, "repo": str(repo),
                        "environment_id": env.get("id"), "execution_id": execution_id}
-        self.token_header: tuple[str, str] | None = None  # (header 名, 值)，只存内存
+        self.auth_headers: dict[str, str] = {}  # 巡检登录前置注入的鉴权头，只存内存
 
     def ref(self, ref: str):
         ref = str(ref or "")
@@ -316,15 +317,74 @@ def parse_api(api, env: dict) -> tuple[str, str, str]:
     raise StepError(f"api 格式应为 '服务名 方法 路径': {api}")
 
 
+
+class LoginCache:
+    """批次级登录缓存：同环境+同登录请求（接口+账号参数）只真正登录一次。
+
+    缓存提取变量与响应 cookie（只存内存）；每 key 一把锁，并发同账号
+    只发一次登录请求，其余等待复用。401 时 invalidate 后重登刷新。"""
+
+    def __init__(self):
+        self._entries: dict[str, dict] = {}
+        self._locks: dict[str, threading.Lock] = {}
+        self._guard = threading.Lock()
+        self.stats = {"logins": 0, "reused": 0, "relogins": 0}
+
+    def lock_for(self, key: str) -> threading.Lock:
+        with self._guard:
+            return self._locks.setdefault(key, threading.Lock())
+
+    def get(self, key: str):
+        with self._guard:
+            entry = self._entries.get(key)
+            return copy.deepcopy(entry) if entry else None
+
+    def put(self, key: str, entry: dict):
+        with self._guard:
+            self._entries[key] = copy.deepcopy(entry)
+
+    def invalidate(self, key: str):
+        with self._guard:
+            self._entries.pop(key, None)
+
+
+def _login_cache_key(env_id, prebuilt) -> str:
+    method, url, headers, query, body, form, _files = prebuilt
+    payload = json.dumps({"env": env_id, "method": method, "url": url,
+                          "query": query, "body": form if form is not None else body,
+                          "headers": headers},
+                         ensure_ascii=False, sort_keys=True, default=str)
+    return payload
+
+
+
+def _extract_vars(step: dict, raw_body, raw_headers: dict):
+    """按 extract 规格提取变量：值是路径字符串查响应体，
+    {header: "set-cookie"} 查响应头。任一缺失返回 None。"""
+    out = {}
+    for var, spec in (step.get("extract") or {}).items():
+        if isinstance(spec, dict) and spec.get("header"):
+            value = (raw_headers or {}).get(str(spec["header"]).lower())
+        else:
+            path = spec.get("path") or spec.get("jsonpath") if isinstance(spec, dict) else spec
+            value = jsonpath_get(raw_body, path or "")
+        if value is None:
+            return None
+        out[var] = value
+    return out
+
 class Runner:
-    def __init__(self, repo: Path, env: dict, execution_id: int, transport=None):
+    def __init__(self, repo: Path, env: dict, execution_id: int, transport=None,
+                 login_cache: LoginCache | None = None):
         self.ctx = Context(repo, env, execution_id)
         self.env = env
         self.client = httpx.Client(timeout=30, transport=transport, follow_redirects=True, trust_env=False)
-        self.login_record = None
         self.repo = repo
         self._case_map = None
         self.deferred = []  # include 子用例延迟 teardown 栈（LIFO 逆序执行）
+        self.login_cache = login_cache or LoginCache()
+        self.auth_entries: list[dict] = []  # 本用例已执行的登录前置（401 重登用）
+        self.login_stats = {"performed": 0, "reused": 0, "relogin": 0}
 
     def case_map(self):
         if self._case_map is None:
@@ -334,25 +394,6 @@ class Runner:
     def close(self):
         self.client.close()
         functions.release_leases(self.ctx.fn_ctx)
-
-    # 自动登录：token 只存内存 ctx.token_header，报告里请求/响应脱敏
-    def login(self, relogin=False) -> dict:
-        cfg = self.env.get("login_config")
-        if not cfg:
-            raise StepError("环境未配置 login_config")
-        record = self._request_step(
-            {"name": "自动登录" + ("（401 重登）" if relogin else ""), "api": cfg.get("api"),
-             "body": cfg.get("params") or cfg.get("body") or {}},
-            phase="login", skip_auth=True)
-        token = jsonpath_get((record.get("_raw_body")), cfg.get("token_path") or "data.token")
-        if record["response"].get("status_code", 0) >= 400 or not token:
-            record["status"] = "error"
-            record["error"] = "自动登录失败：未提取到 token（检查 login_config 的 api/params/token_path）"
-            raise _LoginFailed(record)
-        header_name = cfg.get("header_name") or "Authorization"
-        self.ctx.token_header = (header_name, f"{cfg.get('header_prefix', 'Bearer ')}{token}")
-        record["status"] = "passed"
-        return record
 
     def _build_request(self, step: dict, skip_auth=False):
         ctx, env = self.ctx, self.env
@@ -385,8 +426,8 @@ class Runner:
             if body == {}:
                 body = None
         headers = {str(k): str(v) for k, v in expand_env(env.get("headers") or {}).items()}
-        if ctx.token_header and not skip_auth:
-            headers[ctx.token_header[0]] = ctx.token_header[1]
+        if ctx.auth_headers and not skip_auth:
+            headers.update(ctx.auth_headers)
         for k, v in (step.get("headers") or {}).items():
             headers[str(k)] = str(expand_env(resolve(ctx, v)))
         files, form = {}, None
@@ -405,8 +446,8 @@ class Runner:
         url = base.rstrip("/") + "/" + path.lstrip("/")
         return method, url, headers, query, body, form, files
 
-    def _send(self, step: dict, skip_auth=False):
-        method, url, headers, query, body, form, files = self._build_request(step, skip_auth)
+    def _send(self, step: dict, skip_auth=False, prebuilt=None):
+        method, url, headers, query, body, form, files = prebuilt or self._build_request(step, skip_auth)
         started = time.time()
         try:
             resp = self.client.request(method, url, headers=headers, params=query or None,
@@ -427,22 +468,63 @@ class Runner:
         response = {"status_code": resp.status_code,
                     "headers": mask.mask_value(dict(resp.headers)),
                     "body": mask.mask_value(resp_body)}
-        return request, response, resp_body, duration
+        return request, response, resp_body, duration, dict(resp.headers)
 
-    def _request_step(self, step: dict, phase: str, skip_auth=False) -> dict:
-        """发一次请求（401 自动重登一次），返回步骤记录（含未脱敏 _raw_body 供提取，落盘前删除）。"""
-        request, response, raw_body, duration = self._send(step, skip_auth)
-        relogin_record = None
-        if response["status_code"] == 401 and not skip_auth and self.env.get("login_config"):
-            relogin_record = self.login(relogin=True)  # 重登失败抛 _LoginFailed
-            request, response, raw_body, duration = self._send(step)
+    def _request_step(self, step: dict, phase: str, skip_auth=False, prebuilt=None) -> dict:
+        """发一次请求；401 且本用例有登录前置时重登刷新后重试一次。
+        返回步骤记录（含未脱敏 _raw_body/_raw_headers 供提取，落盘前删除）。"""
+        request, response, raw_body, duration, raw_headers = self._send(step, skip_auth, prebuilt)
+        relogin = False
+        if response["status_code"] == 401 and not skip_auth and self.auth_entries \
+                and not step.get("login"):
+            self._relogin_all()  # 重登失败抛 StepError，步骤记 error
+            relogin = True
+            request, response, raw_body, duration, raw_headers = self._send(step, skip_auth)
         record = {"phase": phase, "name": step.get("name", ""), "api": step.get("api", ""),
                   "status": "passed", "duration_ms": duration, "attempts": 1,
                   "request": request, "response": response, "assertions": [],
-                  "extract": {}, "error": None, "_raw_body": raw_body}
-        if relogin_record:
+                  "extract": {}, "error": None, "_raw_body": raw_body,
+                  "_raw_headers": raw_headers}
+        if relogin:
             record["relogin"] = True
+            record["message"] = "401 已自动重登后重试"
         return record
+
+    # ---------- 登录前置（login: true）+ 批次缓存 ----------
+    def _apply_login_entry(self, entry: dict, step_name: str):
+        self.ctx.vars[step_name] = copy.deepcopy(entry["vars"])
+        for name, value in (entry.get("cookies") or {}).items():
+            self.client.cookies.set(name, value)
+
+    def _do_login_request(self, step: dict, phase: str, prebuilt) -> tuple[dict, dict]:
+        """真正发登录请求，返回 (record, cache_entry)；断言/提取在 run_step 统一做，
+        这里只发请求并捕获 cookie。"""
+        record = self._request_step(step, phase, skip_auth=True, prebuilt=prebuilt)
+        cookies = {}
+        for name, value in self.client.cookies.items():
+            cookies[name] = value
+        return record, {"vars": {}, "cookies": cookies}
+
+    def _relogin_all(self):
+        """401：失效本用例登录缓存并逐个重登刷新提取变量与 cookie。"""
+        for entry in self.auth_entries:
+            key = entry["key"]
+            with self.login_cache.lock_for(key):
+                self.login_cache.invalidate(key)
+                record, fresh = self._do_login_request(entry["step"], "setup", entry["prebuilt"])
+                raw = record.pop("_raw_body", None)
+                raw_headers = record.pop("_raw_headers", {})
+                extracted = _extract_vars(entry["step"], raw, raw_headers)
+                if record["response"].get("status_code", 0) >= 400 or extracted is None:
+                    raise StepError(f"401 重登失败：登录前置「{entry['step'].get('name', '')}」"
+                                    f"返回 {record['response'].get('status_code')}")
+                fresh["vars"] = extracted
+                self.login_cache.put(key, fresh)
+                self.login_cache.stats["relogins"] += 1
+                self.login_stats["relogin"] += 1
+                self._apply_login_entry(fresh, entry["step"].get("name", ""))
+                for hname, tmpl in (entry.get("auth_headers") or {}).items():
+                    self.ctx.auth_headers[hname] = tmpl.format(**extracted)
 
     def run_step(self, step: dict, phase: str, depth: int = 0,
                  include_path: list | None = None) -> dict:
@@ -451,6 +533,8 @@ class Runner:
             return self._run_include(step, phase, depth, include_path)
         started = time.time()
         try:
+            if step.get("login"):
+                return self._run_login_step(step, phase, depth, include_path, started)
             poll = step.get("poll") or {}
             if poll:
                 record = self._run_poll(step, phase, poll)
@@ -462,27 +546,19 @@ class Runner:
                 record["status"] = "passed" if all(a["passed"] for a in record["assertions"]) else "failed"
             # extract（断言失败也尽量提取，teardown 清理要用 entrust_no 等）
             raw = record.pop("_raw_body", None)
+            raw_headers = record.pop("_raw_headers", {})
             extracted = {}
             for var, spec in (step.get("extract") or {}).items():
-                path = spec.get("path") or spec.get("jsonpath") if isinstance(spec, dict) else spec
-                value = jsonpath_get(raw, path or "")
-                if value is None:
+                one = _extract_vars({"extract": {var: spec}}, raw, raw_headers)
+                if one is None:
                     if record["status"] == "passed":
                         record["status"] = "failed"
-                    record["error"] = (record.get("error") or "") + f"提取变量 {var} 失败：响应无 {path}；"
+                    record["error"] = (record.get("error") or "") + f"提取变量 {var} 失败：响应无 {spec}；"
                 else:
-                    extracted[var] = value
+                    extracted[var] = one[var]
             self.ctx.vars[step.get("name", "")] = extracted
             record["extract"] = mask.mask_value(extracted)
             record["duration_ms"] = int((time.time() - started) * 1000) or record["duration_ms"]
-            record.update(depth=depth, include_path=include_path,
-                          case_id=include_path[-1] if include_path else None)
-            return record
-        except _LoginFailed as e:
-            record = e.record
-            record.pop("_raw_body", None)
-            record["phase"], record["name"] = phase, step.get("name", "")
-            record["error"] = f"401 重登失败：{record.get('error')}"
             record.update(depth=depth, include_path=include_path,
                           case_id=include_path[-1] if include_path else None)
             return record
@@ -495,6 +571,56 @@ class Runner:
                     "case_id": include_path[-1] if include_path else None}
 
     # ---------- M5 include 子流程 ----------
+    def _run_login_step(self, step: dict, phase: str, depth: int,
+                        include_path: list, started: float) -> dict:
+        """登录前置：批次缓存命中则复用提取变量+cookie 不发请求；
+        未命中真正登录并写入缓存。记录标注 login_reused。"""
+        prebuilt = self._build_request(step, skip_auth=True)
+        key = _login_cache_key(self.env.get("id"), prebuilt)
+        entry = {"key": key, "step": copy.deepcopy(step), "prebuilt": prebuilt}
+        if entry not in self.auth_entries:
+            self.auth_entries.append(entry)
+        with self.login_cache.lock_for(key):
+            cached = self.login_cache.get(key)
+            if cached:
+                self.login_cache.stats["reused"] += 1
+                self.login_stats["reused"] += 1
+                self._apply_login_entry(cached, step.get("name", ""))
+                return {"phase": phase, "name": step.get("name", ""), "api": step.get("api", ""),
+                        "status": "passed", "duration_ms": 0, "attempts": 0,
+                        "request": {}, "response": {}, "assertions": [],
+                        "extract": mask.mask_value(cached["vars"]), "error": None,
+                        "login": True, "login_reused": True,
+                        "message": "登录态复用批次缓存，未重复登录",
+                        "depth": depth, "include_path": include_path,
+                        "case_id": include_path[-1] if include_path else None}
+            record, fresh = self._do_login_request(step, phase, prebuilt)
+            record["assertions"] = eval_assertions(
+                self.ctx, step, record["response"]["status_code"],
+                record["_raw_body"], record["duration_ms"])
+            record["status"] = "passed" if all(a["passed"] for a in record["assertions"]) else "failed"
+            raw = record.pop("_raw_body", None)
+            raw_headers = record.pop("_raw_headers", {})
+            extracted = _extract_vars(step, raw, raw_headers)
+            if extracted is None:
+                if record["status"] == "passed":
+                    record["status"] = "failed"
+                record["error"] = (record.get("error") or "") + "登录提取变量失败：响应无对应字段；"
+                extracted = {}
+            self.ctx.vars[step.get("name", "")] = extracted
+            record["extract"] = mask.mask_value(extracted)
+            record["login"] = True
+            record["login_reused"] = False
+            if record["status"] == "passed":
+                fresh["vars"] = extracted
+                self.login_cache.put(key, fresh)
+                self.login_cache.stats["logins"] += 1
+                self.login_stats["performed"] += 1
+            record["duration_ms"] = int((time.time() - started) * 1000) or record["duration_ms"]
+            record.update(depth=depth, include_path=include_path,
+                          case_id=include_path[-1] if include_path else None)
+            return record
+
     def _run_sections(self, case: dict, phases, depth: int, include_path: list):
         """按段执行 setup/steps/teardown；失败后跳过非 teardown 段，teardown 必执行。
         返回 (records, failed_phase)。"""
@@ -670,11 +796,6 @@ class Runner:
         return record
 
 
-class _LoginFailed(Exception):
-    def __init__(self, record):
-        self.record = record
-
-
 def _apply_overrides(child: dict, overrides: dict):
     """params 覆盖子用例 constant：顶层声明 + 各步骤参数叶子同名字段。"""
     if not overrides:
@@ -733,7 +854,8 @@ def _skipped(step: dict, phase: str, reason: str) -> dict:
     return rec
 
 
-def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=None) -> dict:
+def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=None,
+             login_cache: LoginCache | None = None) -> dict:
     """执行一条接口用例，返回脱敏报告 dict（不落盘，调用方写文件+落库）。"""
     started = time.time()
     started_at = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
@@ -741,7 +863,7 @@ def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=Non
               "title": case.get("title", ""), "environment_id": env.get("id"),
               "environment_name": env.get("name", ""), "status": "running",
               "failure_phase": None, "started_at": started_at, "steps": [],
-              "message": None, "login": {"performed": False}}
+              "message": None, "login": {"performed": 0, "reused": 0, "relogin": 0}}
     sections = [(phase, case.get(phase) or []) for phase in ("setup", "steps", "teardown")]
 
     if case.get("requires_trading_hours") and not in_trading_hours(case):
@@ -751,29 +873,8 @@ def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=Non
                            for phase, steps in sections for s in steps]
         return _finish(report, started)
 
-    runner = Runner(repo, env, execution_id, transport=transport)
+    runner = Runner(repo, env, execution_id, transport=transport, login_cache=login_cache)
     try:
-        if env.get("login_config"):
-            try:
-                record = runner.login()
-                record.pop("_raw_body", None)
-                report["steps"].append(record)
-                report["login"] = {"performed": True, "api": env["login_config"].get("api")}
-            except _LoginFailed as e:
-                record = e.record
-                record.pop("_raw_body", None)
-                report["steps"].append(record)
-                report.update(status="error", failure_phase="login",
-                              message=record.get("error"))
-                report["steps"] += [_skipped(s, phase, "自动登录失败，未执行")
-                                    for phase, steps in sections for s in steps]
-                return _finish(report, started)
-            except StepError as e:
-                report.update(status="error", failure_phase="login", message=mask.mask_text(str(e)))
-                report["steps"] += [_skipped(s, phase, "自动登录失败，未执行")
-                                    for phase, steps in sections for s in steps]
-                return _finish(report, started)
-
         records, failed_phase = runner._run_sections(
             case, ("setup", "steps", "teardown"), 0, [case.get("id")])
         report["steps"] += records
@@ -791,6 +892,7 @@ def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=Non
                                  f"{bad.get('error') or '断言未通过'}")
         else:
             report["status"] = "passed"
+        report["login"] = dict(runner.login_stats)
         if runner.ctx.fn_ctx.get("picked_accounts"):
             report["picked_accounts"] = mask.mask_value(
                 {pool: functions._account_key(acc)
@@ -801,7 +903,7 @@ def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=Non
 
 
 def _finish(report: dict, started: float) -> dict:
-    steps = [s for s in _leaf_steps(report["steps"]) if s["phase"] != "login"]
+    steps = _leaf_steps(report["steps"])
     asserts = [a for s in _leaf_steps(report["steps"]) for a in s.get("assertions") or []]
     report["summary"] = {
         "total_steps": len(steps),
@@ -816,4 +918,5 @@ def _finish(report: dict, started: float) -> dict:
     report["finished_at"] = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
     for s in _leaf_steps(report["steps"]) + report["steps"]:
         s.pop("_raw_body", None)
+        s.pop("_raw_headers", None)
     return mask.mask_value(report)

@@ -7,7 +7,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Cookie, FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel
 
 DB = Path(__file__).parent / "mock.db"
@@ -36,6 +36,7 @@ def init():
 
 
 init()
+LOGIN_COUNTS = {"user": 0, "admin": 0}
 
 
 class LoginIn(BaseModel):
@@ -77,6 +78,7 @@ def ok(data):
 
 @app.post("/api/login")
 def login(body: LoginIn):
+    LOGIN_COUNTS["user"] += 1
     if body.password != "123456":
         return {"code": 1001, "message": "密码错误", "data": None}
     return ok({"token": f"mock-token-{body.cust_id}", "cust_id": body.cust_id})
@@ -188,3 +190,30 @@ def order_cancel(body: QueryIn, authorization: str = Header(default="")):
     c.commit()
     c.close()
     return ok({"entrust_no": body.entrust_no, "status": "已撤"})
+
+
+class AdminLoginIn(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/api/admin/login")
+def admin_login(body: AdminLoginIn, response: Response):
+    """管理后台登录：cookie 会话（与用户端 token header 两种方式并存）。"""
+    LOGIN_COUNTS["admin"] += 1
+    if body.password != "admin123":
+        return {"code": 1001, "message": "密码错误", "data": None}
+    response.set_cookie("admin_session", f"mock-admin-{body.username}", httponly=True)
+    return ok({"username": body.username, "role": "admin"})
+
+
+@app.get("/api/admin/whoami")
+def admin_whoami(admin_session: str = Cookie(default="")):
+    if not admin_session.startswith("mock-admin-"):
+        raise HTTPException(401, "未登录")
+    return ok({"username": admin_session.removeprefix("mock-admin-"), "role": "admin"})
+
+
+@app.get("/__stats")
+def stats():
+    return {"login_counts": dict(LOGIN_COUNTS)}

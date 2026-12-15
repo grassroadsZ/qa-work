@@ -204,7 +204,7 @@ const textQuestions = computed(() =>
 const needsEnv = computed(() =>
   task.value.steps.some(s => ['inspect_apis', 'run_api_cases', 'rerun_failed'].includes(s.tool)))
 const envOptions = computed(() => task.value.environments.map(e => ({
-  label: e.name + (e.is_production ? '（生产）' : '') + (e.has_login_config ? ' · 自动登录' : ''),
+  label: e.name + (e.is_production ? '（生产）' : ''),
   value: e.id,
 })))
 const selectedEnv = computed(() =>

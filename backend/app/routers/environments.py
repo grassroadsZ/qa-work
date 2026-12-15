@@ -1,9 +1,10 @@
 from __future__ import annotations
-"""环境管理 API（M3）：服务地址映射 / 公共 headers / 自动登录 / 数据库连接 /
+"""环境管理 API（M3）：服务地址映射 / 公共 headers / 数据库连接 /
 账号池 / 失败通知。界面结构化表单填写，不再手写 JSON。
 db_config: {type: mysql|sqlite（postgres 暂未支持）, host, port, database, username,
 password_enc} 或旧 {type: sqlite, path} / {url}；数据库密码加密存储、回显掩码。
-login_config: {api, params, token_path, header_name, header_prefix}。
+login_config 已移除：登录是接口用例 setup 前置步骤（login: true），环境不配登录；
+存量 login_config_json 保留兼容读、不再使用，写入忽略。
 密钥脱敏返回；更新时传回 "***" 表示保留原值。
 """
 import json
@@ -39,21 +40,12 @@ def env_out(e: models.Environment) -> dict:
     }
 
 
-def _validate(base_urls, login_config, db_config):
+def _validate(base_urls, db_config):
     if not isinstance(base_urls, dict) or not base_urls:
         raise HTTPException(422, "base_urls 必须是服务名到地址的映射，如 {\"vonci\": \"http://127.0.0.1:9001\"}")
     for svc, url in base_urls.items():
         if not str(url).startswith(("http://", "https://")):
             raise HTTPException(422, f"base_urls.{svc} 必须是 http(s) 地址: {url}")
-    if login_config is not None:
-        if not isinstance(login_config, dict) or not login_config.get("api"):
-            raise HTTPException(422, "login_config 结构定死为 {api, params, token_path, header_name, header_prefix}，api 必填")
-        if len(str(login_config["api"]).split()) != 3:
-            raise HTTPException(422, "login_config.api 格式应为 '服务名 方法 路径'，如 'vonci POST /api/login'")
-        login_config.setdefault("params", {})
-        login_config.setdefault("token_path", "data.token")
-        login_config.setdefault("header_name", "Authorization")
-        login_config.setdefault("header_prefix", "Bearer ")
     err = dbconn.validate(db_config)
     if err:
         raise HTTPException(422, err)
@@ -92,12 +84,12 @@ def create_environment(pid: int, body: schemas.EnvironmentCreate, db: Session = 
     _project(db, pid)
     body.name = _check_name_unique(db, pid, body.name)
     body.db_config = dbconn.prepare_for_store(body.db_config)
-    _validate(body.base_urls, body.login_config, body.db_config)
+    _validate(body.base_urls, body.db_config)
     e = models.Environment(
         project_id=pid, name=body.name,
         base_urls_json=json.dumps(body.base_urls, ensure_ascii=False),
         headers_json=json.dumps(body.headers, ensure_ascii=False),
-        login_config_json=json.dumps(body.login_config, ensure_ascii=False) if body.login_config else None,
+        login_config_json=None,
         db_config_json=json.dumps(body.db_config, ensure_ascii=False) if body.db_config else None,
         account_pool_json=json.dumps(body.account_pool, ensure_ascii=False),
         webhook_url=body.webhook_url)
@@ -125,7 +117,6 @@ def update_environment(pid: int, eid: int, body: schemas.EnvironmentUpdate,
     if not e or e.project_id != pid:
         raise HTTPException(404, "环境不存在")
     old = {"headers": json.loads(e.headers_json or "{}"),
-           "login_config": json.loads(e.login_config_json) if e.login_config_json else None,
            "db_config": json.loads(e.db_config_json) if e.db_config_json else None,
            "account_pool": json.loads(e.account_pool_json or "{}")}
     if body.name:
@@ -134,9 +125,6 @@ def update_environment(pid: int, eid: int, body: schemas.EnvironmentUpdate,
         e.base_urls_json = json.dumps(body.base_urls, ensure_ascii=False)
     if body.headers is not None:
         e.headers_json = json.dumps(_merge_masked(body.headers, old["headers"]), ensure_ascii=False)
-    if body.login_config is not None:
-        merged = _merge_masked(body.login_config, old["login_config"] or {})
-        e.login_config_json = json.dumps(merged, ensure_ascii=False) if merged else None
     if body.db_config is not None:
         merged = dbconn.prepare_for_store(body.db_config, old["db_config"])
         e.db_config_json = json.dumps(merged, ensure_ascii=False) if merged else None
@@ -146,7 +134,6 @@ def update_environment(pid: int, eid: int, body: schemas.EnvironmentUpdate,
     if body.webhook_url is not None:
         e.webhook_url = body.webhook_url or None
     _validate(json.loads(e.base_urls_json or "{}"),
-              json.loads(e.login_config_json) if e.login_config_json else None,
               json.loads(e.db_config_json) if e.db_config_json else None)
     audit.add(db, pid, "update_environment", "environment", e.id, detail={"name": e.name})
     db.commit()

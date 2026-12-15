@@ -102,6 +102,15 @@ def next_trading_day(offset: int = 1, format: str = "%Y%m%d") -> str:
     return d.strftime(format)
 
 
+def bearer(token: str = "") -> str:
+    """拼 Authorization 头：Bearer <token>（token 用 ref 引用登录前置提取值）。"""
+    return f"Bearer {token}"
+
+
+def concat(prefix: str = "", value: str = "", suffix: str = "") -> str:
+    return f"{prefix}{value}{suffix}"
+
+
 def md5(text: str = "") -> str:
     return hashlib.md5(str(text).encode()).hexdigest()
 
@@ -123,6 +132,8 @@ _REGISTRY = {
     "now": (now, "当前时间", {"format": "%Y-%m-%d %H:%M:%S"}),
     "date_offset": (date_offset, "日期偏移", {"days": 1, "format": "%Y%m%d"}),
     "next_trading_day": (next_trading_day, "下一交易日（简单版跳周末）", {"offset": 1}),
+    "bearer": (bearer, "拼 Bearer 鉴权头（token 用 ref）", {"token": ""}),
+    "concat": (concat, "字符串拼接 prefix+value+suffix", {"prefix": "", "value": "", "suffix": ""}),
     "md5": (md5, "MD5 签名", {"text": ""}),
     "sha256": (sha256, "SHA256 签名", {"text": ""}),
     "pick_account": (None, "从环境账号池取账号（account_leases 正式租约，TTL600s）",

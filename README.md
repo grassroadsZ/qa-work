@@ -92,8 +92,7 @@ cd dev-mock && ../backend/.venv/bin/python -m uvicorn app:app --port 9001
 
 ## 执行与报告（M3）
 环境页新建环境是结构化表单（不用手写 JSON）：服务地址行编辑（服务名下拉来自
-已配置 Apifox 服务）、公共请求头键值行、自动登录开关（登录接口从接口库搜索选择、
-参数键值行、密码掩码，执行前自动登录注入 token、401 自动重登一次，token 只存内存）、
+已配置 Apifox 服务）、公共请求头键值行、
 数据库连接（MySQL 填主机/端口/库名/只读账号/密码，SQLite 填文件路径，PostgreSQL 暂未支持；
 「测试连接」保存前验证，失败报人话原因；DB 断言与 SQL 参数来源只读查询，
 驱动 PyMySQL 随 requirements 安装）、账号池、失败通知 Webhook
@@ -101,6 +100,13 @@ cd dev-mock && ../backend/.venv/bin/python -m uvicorn app:app --port 9001
 数据库密码用 `QA_WORK_SECRET_KEY` 加密存储（无密钥明文兼容），回显一律掩码，
 编辑保留 `***` 不改原值；旧环境 JSON 数据（`{type: sqlite, path}` / `{url}` 连接串）
 兼容读入表单。
+登录不配在环境里：需要登录的接口用例把登录接口写成 setup 第一步并标
+`login: true`，extract 提取 token，后续步骤 headers 用 ref/bearer 函数引用；
+cookie 登录响应 cookie 自动携带。不同系统（用户端/管理后台）各写各的登录前置，
+可 include 登录子用例复用，模板见 docs/examples/login-用户端.yaml 与
+docs/examples/login-管理后台.yaml。同一批次同环境+同登录请求只真正登录一次，
+提取变量与 cookie 缓存复用（报告标注复用），401 自动重登刷新；巡检传
+login_case_id 指定登录前置用例，整批只登一次。
 接口用例页选环境点「执行」，报告在 `data/reports/<project_id>/<时间>-<AC>-exec<id>/`
 （report.json/report.html，不进 Git，密码/token/身份证/银行卡脱敏），报告页可展开步骤明细、
 失败标红、点「AI 分析失败」分流缺陷/用例问题/环境问题（mock 规则替身，配置网关走失败分析 Agent）。

@@ -291,7 +291,7 @@ TASK_AGENT_RULES = """你是通用任务 Agent。用户一句话任务，你先�
 
 可用步骤工具（tool 字段只能填这些，args 按说明填）：
 - 只读（kind=readonly）：list_contracts{keyword,service,module,method,page} / get_contract{api_key} / count_contracts{service,module,method} / list_functional_cases{keyword,page} / get_functional_case{fc_id} / list_api_cases{keyword,tag,page} / get_api_case{ac_id} / coverage_report{service,module,page} / list_requirement_points{status,page} / search_knowledge{keyword} / search_requirements{keyword} / list_environments{} / list_executions{status,since,page} / get_report{execution_id} / list_impacts{status,page} / list_functions{}
-- 执行（kind=execute，须用户确认范围+环境）：inspect_apis{service,module,method,keyword,environment_id,concurrency} 接口巡检逐个调用；run_api_cases{ac_ids 或 fc_ids/tags 筛选,environment_id,concurrency} 批量执行接口用例；rerun_failed{since,environment_id} 重跑失败用例；sync_apifox{services:[服务名]} 同步接口库；detect_changes{} 本地变更检测生成影响清单
+- 执行（kind=execute，须用户确认范围+环境）：inspect_apis{service,module,method,keyword,environment_id,concurrency,login_case_id,auth_headers} 接口巡检逐个调用（需登录时传 login_case_id 指向带 login:true 前置的用例，整批只登一次；auth_headers 为模板如 {"Authorization":"Bearer {token}"}，cookie 登录不用传）；run_api_cases{ac_ids 或 fc_ids/tags 筛选,environment_id,concurrency} 批量执行接口用例；rerun_failed{since,environment_id} 重跑失败用例；sync_apifox{services:[服务名]} 同步接口库；detect_changes{} 本地变更检测生成影响清单
 - 草案（kind=draft，产出进草案、采纳才落盘）：generate_functional_cases{requirement_file 或 requirement_text,instruction}；generate_api_cases{fc_ids:[...],instruction} 逐功能用例生成接口用例草案；generate_case_for_api{api_keys:[...],instruction} 逐接口补用例草案（批量一步传全部 api_keys，不要一接口一步）；「巡检失败的生成草案」这类失败清单计划时未知的，用 generate_case_for_api{failed_from_step:"巡检步骤id",instruction}，平台执行时取该巡检步骤的失败清单
 - 模型（kind=model）：summarize{} 汇总前面步骤结果下结论
 
@@ -359,7 +359,8 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None,
             name="接口用例writer", model=model_for("ac_writer"), model_settings=settings_for("ac_writer"), output_type=DraftOut,
             instructions=(f"你是接口用例 writer。根据注入的功能用例全文+接口字段表生成/修订接口用例草案（YAML 结构 JSON），调 create_draft 提交；"
                           f"前置条件必须落 setup、账号池 pick_account 或 include 已有子用例（params 覆盖 constant、extract 映射、teardown_policy defer/skip）；covers 带 point/fc_version/point_hash/type。"
-                          f"账号池是账号字符串列表：pick_account 只用于取 cust_id（args 只写 pool，不要写 field=password，池里没有密码）；登录密码用 constant 填示例密码（如 123456，环境 login_config 会自动登录注入 token），或 setup 只提取 cust_id。"
+                          f"账号池是账号字符串列表：pick_account 只用于取 cust_id（args 只写 pool，不要写 field=password，池里没有密码）。"
+                          f"需要登录时把登录接口写成 setup 第一步并标 login: true，extract 提取 token（如 token: data.token），后续步骤 headers 用 ref 引用（如 Authorization: {{source: ref, ref: 登录.token}}，需要 Bearer 前缀用 {source: func, func: bearer, args: {token: {source: ref, ref: 登录.token}}}）；cookie 登录 extract 用 {{header: set-cookie}} 或靠响应 cookie 自动携带。不要假设环境自动登录，环境没有登录配置。不同系统（用户端/管理后台）各写各的登录前置，可 include 已有登录子用例复用。登录密码用 constant 填示例密码或 ${{ENV_LOGIN_PASSWORD}}。"
                           f"收尾预算（写死）：注入材料足够时第一步就直接 create_draft，不要先探索；"
                           f"只有要用注入材料之外的接口时才 get_contract 补查，最多补查 2 次、同一接口不许重复查；"
                           f"create_draft 返回门禁 Error 时只按错误修正后重新提交，不要重新探索；"
@@ -869,10 +870,10 @@ def _mock_triage(report: dict) -> dict:
                 "reason": reason, "evidence": evidence[:8], "suggestions": suggestions}
 
     # 环境问题：登录/连接/超时/鉴权/前置数据
-    if phase == "login" or re.search(r"自动登录失败|401|403|未提取到 token", text):
+    if re.search(r"登录前置失败|401 重登失败|401|403|提取变量 .* 失败", text):
         return out("environment", "环境问题", "high",
-                   "自动登录或鉴权失败，业务步骤未真正执行，先查环境 login_config 与账号密码。",
-                   ["核对环境 login_config（api/params/token_path/header_name）与 ENV 变量是否设置。",
+                   "登录前置或鉴权失败，业务步骤未真正执行，先查用例 setup 登录步骤与账号密码。",
+                   ["核对 setup 登录步骤（login: true）的接口/参数/extract 与 ENV 变量是否设置。",
                     "手工调登录接口确认账号可用。"])
     if re.search(r"请求失败|ConnectError|ConnectTimeout|ReadTimeout|Connection refused|"
                  r"Name or service not known|账号池.*(为空|全部被占用)|环境变量 .* 未设置|"
@@ -914,7 +915,7 @@ def _mock_triage(report: dict) -> dict:
     if http_bad:
         return out("environment", "环境问题", "medium",
                    f"被测服务返回 HTTP {http_bad[0]['actual']}，接口路径或鉴权配置可能不对。",
-                   ["核对接口库路径与环境 base_urls、登录 token 注入。"])
+                   ["核对接口库路径与环境 base_urls、setup 登录前置的 token 引用。"])
     biz_code_bad = any(a.get("path") == "code" and a.get("actual") not in (0, "0", None)
                        for _, a in failed_asserts)
     if biz_code_bad or len(failed_asserts) > 1:
@@ -1293,6 +1294,7 @@ def _mock_generate(repo, plan):
     vps = fc.get("verification_points") or []
     acct, add, query, cancel = (_find_api(repo, "account/query"), _find_api(repo, "orderAdd"),
                                 _find_api(repo, "orderQuery"), _find_api(repo, "cancel"))
+    login_api = _find_api(repo, "login")
     if not add:
         # 演示接口不在接口库（真实项目）：从真实接口库选接口生成，不写死演示字段
         generic = _generic_api_payload(repo, plan, fc, vps)
@@ -1312,7 +1314,14 @@ def _mock_generate(repo, plan):
         "references": plan.get("references") or fc.get("references") or [],
         "covers": [{"point": vp["id"], "fc_version": fc.get("version", 1),
                     "point_hash": vp.get("point_hash", ""), "type": "full"} for vp in vps],
-        "setup": [{"name": "确认账户状态", "api": acct,
+        "setup": ([{"name": "登录", "api": login_api, "login": True,
+                    "body": {"cust_id": {"source": "func", "func": "pick_account",
+                                         "args": {"pool": "funded"}},
+                             "password": {"source": "constant", "value": "123456"}},
+                    "extract": {"token": "data.token", "cust_id": "data.cust_id"},
+                    "assert": [{"type": "jsonpath", "path": "data.token",
+                                "op": "not_empty"}]}] if login_api else [])
+                 + [{"name": "确认账户状态", "api": acct,
                    "body": {"cust_id": {"source": "func", "func": "pick_account", "args": {"pool": "funded"}}},
                    "extract": {"cust_id": "data.cust_id", "init_frozen": "data.frozen_amount"},
                    "assert": [{"type": "jsonpath", "path": "data.status", "op": "eq", "value": "正常"},

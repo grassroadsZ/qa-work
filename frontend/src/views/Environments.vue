@@ -3,7 +3,7 @@
   <template v-else>
     <div class="toolbar">
       <UButton color="primary" variant="solid" @click="openCreate">新建环境</UButton>
-      <span class="muted">被测系统的一套地址与账号配置：服务地址、自动登录、数据库（DB 断言用）、账号池。密码加密存储、回显掩码。</span>
+      <span class="muted">被测系统的一套地址与账号配置：服务地址、数据库（DB 断言用）、账号池。登录不配在这里，写成接口用例的 setup 前置步骤。</span>
     </div>
     <div class="page-card overflow-x-auto"><UTable empty="暂无数据" :columns="envColumns" :data="rows" /></div>
 
@@ -80,42 +80,6 @@
           </div>
           <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-plus"
                    @click="form.headerRows.push({ k: '', v: '' })">加一个请求头</UButton>
-        </section>
-
-        <section>
-          <div class="sec-title flex items-center gap-3">自动登录
-            <USwitch v-model="form.login.enabled" />
-            <span class="muted" style="font-weight:400">执行前自动登录拿 token 注入请求头，401 自动重登一次</span>
-          </div>
-          <div v-if="form.login.enabled" class="flex flex-col gap-3" style="margin-top:10px">
-            <UFormField label="登录接口" hint="从接口库搜索选择，或直接填「服务名 方法 路径」">
-              <UInputMenu v-model="form.login.api" :items="loginOptions" create-item class="w-full"
-                          placeholder="搜索登录接口，如 login" @update:search-term="searchLoginApis" />
-            </UFormField>
-            <div>
-              <div class="muted" style="font-size:13px;margin-bottom:6px">登录参数</div>
-              <div v-for="(r, i) in form.login.paramRows" :key="i" class="row-line">
-                <UInput v-model="r.k" class="w-52" placeholder="参数名，如 cust_id" />
-                <UInput v-model="r.v" class="flex-1" :type="isPwdKey(r.k) ? 'password' : 'text'"
-                        placeholder="值；密码可填 ${ENV_LOGIN_PASSWORD} 走环境变量" />
-                <UButton color="error" variant="ghost" size="sm" icon="i-lucide-trash-2"
-                         @click="form.login.paramRows.splice(i, 1)" />
-              </div>
-              <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-plus"
-                       @click="form.login.paramRows.push({ k: '', v: '' })">加一个参数</UButton>
-            </div>
-            <div class="grid grid-cols-3 gap-3">
-              <UFormField label="token 提取路径" hint="响应 JSON 里的位置">
-                <UInput class="w-full" v-model="form.login.token_path" placeholder="data.token" />
-              </UFormField>
-              <UFormField label="注入请求头名">
-                <UInput class="w-full" v-model="form.login.header_name" placeholder="Authorization" />
-              </UFormField>
-              <UFormField label="值前缀">
-                <UInput class="w-full" v-model="form.login.header_prefix" placeholder="Bearer " />
-              </UFormField>
-            </div>
-          </div>
         </section>
 
         <section>
@@ -212,7 +176,7 @@ const props = defineProps({ pid: Number })
 const rows = ref([]), show = ref(false), busy = ref(false), testingDb = ref(false)
 const schedules = ref([]), showSchedule = ref(false), schedForm = ref({})
 const form = ref(blankForm())
-const serviceOptions = ref([]), loginOptions = ref([]), dbTestResult = ref(null)
+const serviceOptions = ref([]), dbTestResult = ref(null)
 const envOptions = computed(() => rows.value.map(e => ({ label: e.name, value: e.id })))
 const webhookHint = computed(() => {
   const u = form.value.webhook_url || ''
@@ -225,7 +189,6 @@ const envColumns = [
   { accessorKey: 'name', header: '名称' },
   { id: 'base_urls', header: '服务地址',
     cell: ({ row }) => Object.entries(row.original.base_urls || {}).map(([k, v]) => `${k} → ${v}`).join('，') },
-  { id: 'login', header: '自动登录', cell: ({ row }) => row.original.login_config?.api || '未配置' },
   { id: 'db', header: '数据库', cell: ({ row }) => dbLabel(row.original.db_config) },
   { id: 'pool', header: '账号池',
     cell: ({ row }) => Object.entries(row.original.account_pool || {}).map(([k, v]) => `${k}(${v.length})`).join('，') || '无' },
@@ -253,12 +216,9 @@ function dbLabel(cfg) {
   if (t === 'sqlite') return `SQLite ${cfg.path || ''}`
   return `${t === 'mysql' ? 'MySQL' : 'PostgreSQL（暂未支持）'} ${cfg.host || ''}/${cfg.database || ''}`
 }
-function isPwdKey(k) { return /password|passwd|pwd|secret|token/i.test(k || '') }
 function blankForm() {
   return { id: null, name: '',
     baseRows: [{ service: '', url: '' }], headerRows: [],
-    login: { enabled: false, api: '', paramRows: [{ k: '', v: '' }],
-             token_path: 'data.token', header_name: 'Authorization', header_prefix: 'Bearer ' },
     db: { enabled: false, type: 'mysql', host: '', port: 3306, database: '',
           username: '', password: '', path: '' },
     poolRows: [], webhook_url: '' }
@@ -274,16 +234,6 @@ async function loadServices() {
     const r = await api.apifoxServices(props.pid)
     serviceOptions.value = Object.keys(r.services || {})
   } catch { serviceOptions.value = [] }
-}
-let loginTimer = null
-function searchLoginApis(term) {
-  clearTimeout(loginTimer)
-  loginTimer = setTimeout(async () => {
-    try {
-      const r = await api.contracts(props.pid, { keyword: term || 'login', page: 1, page_size: 20 })
-      loginOptions.value = (r.items || []).map(o => o.api_key)
-    } catch { loginOptions.value = [] }
-  }, 300)
 }
 function openSchedule() {
   schedForm.value = { name: '定时回归', environment_id: rows.value[0]?.id, mode: 'cron',
@@ -319,7 +269,7 @@ function openCreate() {
   form.value = blankForm()
   form.value.baseRows = [{ service: serviceOptions.value[0] || 'vonci', url: '' }]
   dbTestResult.value = null
-  loadServices(); searchLoginApis('login')
+  loadServices()
   show.value = true
 }
 function parseDb(cfg) {
@@ -351,20 +301,13 @@ function openEdit(row) {
   form.value = { id: row.id, name: row.name,
     baseRows: Object.entries(row.base_urls || {}).map(([service, url]) => ({ service, url })),
     headerRows: kv(row.headers),
-    login: row.login_config
-      ? { enabled: true, api: row.login_config.api || '',
-          paramRows: kv(row.login_config.params).length ? kv(row.login_config.params) : [{ k: '', v: '' }],
-          token_path: row.login_config.token_path || 'data.token',
-          header_name: row.login_config.header_name || 'Authorization',
-          header_prefix: row.login_config.header_prefix ?? 'Bearer ' }
-      : blankForm().login,
     db: parseDb(row.db_config),
     poolRows: Object.entries(row.account_pool || {}).map(([name, accs]) =>
       ({ name, accounts: (accs || []).join(', ') })),
     webhook_url: row.webhook_url || '' }
   if (!form.value.baseRows.length) form.value.baseRows = [{ service: '', url: '' }]
   dbTestResult.value = null
-  loadServices(); searchLoginApis('login')
+  loadServices()
   show.value = true
 }
 function onDbType(t) {
@@ -390,9 +333,6 @@ function fillMysql() {
   const f = form.value
   f.name = f.name || 'vonci 测试环境'
   f.baseRows = [{ service: 'vonci', url: 'http://10.0.0.5:8080' }]
-  f.login = { enabled: true, api: 'vonci POST /api/v1/app/auth/login',
-    paramRows: [{ k: 'cust_id', v: '100001' }, { k: 'password', v: '${ENV_LOGIN_PASSWORD}' }],
-    token_path: 'data.token', header_name: 'Authorization', header_prefix: 'Bearer ' }
   f.db = { enabled: true, type: 'mysql', host: '10.0.0.5', port: 3306, database: 'trade',
            username: 'qa_ro', password: '', path: '' }
   f.poolRows = [{ name: 'funded', accounts: '100001, 100002' }]
@@ -402,13 +342,10 @@ function fillMock() {
   const f = form.value
   f.name = f.name || 'dev-mock 本地'
   f.baseRows = [{ service: 'vonci', url: 'http://127.0.0.1:9001' }]
-  f.login = { enabled: true, api: 'vonci POST /api/login',
-    paramRows: [{ k: 'cust_id', v: '100001' }, { k: 'password', v: '123456' }],
-    token_path: 'data.token', header_name: 'Authorization', header_prefix: 'Bearer ' }
   f.db = { enabled: true, type: 'sqlite', host: '', port: 3306, database: '',
            username: '', password: '', path: 'dev-mock/mock.db' }
   f.poolRows = [{ name: 'funded', accounts: '100001, 100002' }]
-  message.info('已填 dev-mock 示例（仅本地演示，登录密码 123456），保存后即可执行')
+  message.info('已填 dev-mock 示例（仅本地演示），保存后即可执行；登录写在用例 setup 前置里')
 }
 async function save() {
   busy.value = true
@@ -419,18 +356,10 @@ async function save() {
     if (!Object.keys(base_urls).length) throw new Error('至少填一个服务地址')
     const headers = {}
     for (const r of f.headerRows) if (r.k?.trim()) headers[r.k.trim()] = r.v
-    let login_config = null
-    if (f.login.enabled) {
-      if (!f.login.api?.trim()) throw new Error('自动登录已开启，请选择登录接口')
-      const params = {}
-      for (const r of f.login.paramRows) if (r.k?.trim()) params[r.k.trim()] = r.v
-      login_config = { api: f.login.api.trim(), params, token_path: f.login.token_path,
-                       header_name: f.login.header_name, header_prefix: f.login.header_prefix }
-    }
     const account_pool = {}
     for (const r of f.poolRows) if (r.name?.trim())
       account_pool[r.name.trim()] = r.accounts.split(/[,，\s]+/).map(x => x.trim()).filter(Boolean)
-    const body = { name: f.name, base_urls, headers, login_config,
+    const body = { name: f.name, base_urls, headers,
                    db_config: buildDb(), account_pool, webhook_url: f.webhook_url || null }
     if (f.id) await api.updateEnvironment(props.pid, f.id, body)
     else await api.createEnvironment(props.pid, body)
