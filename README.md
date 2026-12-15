@@ -2,10 +2,26 @@
 
 对话驱动的测试用例平台。方案见 ../platform-plan-2026-12-14.md，M1-M6 已完成（资产/对话生成/执行报告/变更同步/include+账号池+自定义函数+批量并发/知识库+存量导入+CI通知+MCP）。
 
+## 环境要求
+
+| 依赖 | 版本 | 说明 |
+|---|---|---|
+| Python | >= 3.9（已验证 3.9.25 / 3.12） | macOS 自带 3.9 可直接用；3.9 会自动多装 eval_type_backport |
+| Node.js | >= 20（已验证 24） | 仅构建前端时需要；构建产物由后端托管，运行期不需要 Node |
+| npm | >= 10 | 随 Node 自带 |
+| Git | 任意较新版本 | 平台用 git 管理资产仓库 |
+
+后端主要依赖（requirements.txt）：FastAPI、uvicorn、SQLAlchemy 2、pydantic 2、
+openai-agents、httpx、PyYAML、python-docx、openpyxl、cryptography。
+前端主要依赖（frontend/package.json）：Vue 3.5、Nuxt UI 4.13、Tailwind CSS 4.3、Vite 6。
+
 ## 启动
 ```bash
-cd backend && python3 -m venv .venv  # Python 3.9+ 均可（macOS 自带 3.9 已验证） && .venv/bin/pip install -r requirements.txt
+# 1. 后端依赖（Python 3.9+）
+cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# 2. 前端构建（Node 20+，只需构建一次，改前端后重跑）
 cd ../frontend && npm install && npm run build
+# 3. 启动后端（托管前端页面 + API）
 cd ../backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 打开 http://127.0.0.1:8000
