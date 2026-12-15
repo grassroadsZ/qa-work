@@ -11,7 +11,8 @@
       <UButton v-if="allImpacts.length" color="neutral" variant="link" size="sm"
                @click="toggleHistory">{{ showHistory ? '收起影响历史' : `影响历史（${allImpacts.length}）` }}</UButton>
     </div>
-    <UAlert v-if="warning" color="warning" :title="warning" style="margin-bottom:24px" variant="subtle" />
+    <UAlert v-if="warning && !warningDismissed" color="warning" :title="warning"
+            style="margin-bottom:24px" variant="subtle" close @update:open="dismissWarning" />
 
     <UCard v-if="lastChanges.length" class="mb-4">
       <template #header>
@@ -74,7 +75,7 @@
             description="每个服务填分享链接与分享密码，同步时拉取接口定义到接口库。空行保存时自动忽略。"
             :ui="{ content: 'w-[720px]' }">
       <template #body>
-      <UAlert v-if="warning" color="warning" :title="warning" class="mb-4" variant="subtle" />
+      <p v-if="warning" class="mb-4 text-[13px] text-[#6e6e73]">{{ warning }}</p>
       <div class="flex flex-col gap-4">
         <section v-for="(row, i) in configRows" :key="i" data-testid="apifox-service-card"
                  class="rounded-2xl border border-[#e8e8ed] bg-white p-4">
@@ -132,6 +133,11 @@ function toggleHistory() {
 const impacts = computed(() => impactFilter.value
   ? allImpacts.value.filter(i => i.status === impactFilter.value) : allImpacts.value)
 const lastChanges = ref([]), warning = ref(''), serviceNames = ref([])
+const warningDismissed = ref(localStorage.getItem('qa-secret-warning-dismissed') === '1')
+function dismissWarning() {
+  warningDismissed.value = true
+  localStorage.setItem('qa-secret-warning-dismissed', '1')
+}
 const syncing = ref(false), detecting = ref(false), acting = ref(null)
 const syncDraftId = ref(null), draftKey = ref(0)
 const showConfig = ref(false), configRows = ref([]), savingConfig = ref(false)

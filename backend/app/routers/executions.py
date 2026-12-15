@@ -72,6 +72,19 @@ def create_backup():
     return backup.run_backup(force=True)
 
 
+@router.post("/backups/{filename}/restore")
+def restore_backup(filename: str, body: dict):
+    """恢复备份（须 confirm=true）：恢复前自动快照当前库。"""
+    if not (body or {}).get("confirm"):
+        raise HTTPException(400, "恢复备份会覆盖当前运行时数据，需 confirm=true 确认")
+    try:
+        return backup.restore_backup(filename)
+    except FileNotFoundError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 def _run_execution(db: Session, project, env, case: dict, execution: models.Execution,
                    notify_single: bool = True) -> dict:
     """跑一条用例并落报告/executions/audit（单条与批量共用，db 会话由调用方持有）。"""

@@ -44,6 +44,18 @@
             <p><b>验证点</b></p>
             <p v-for="vp in draft.payload.verification_points" :key="vp.id"><b>{{ vp.id }}</b>：{{ vp.expect }}</p>
           </template>
+          <template v-else-if="draft.kind === 'api_case'">
+            <div class="flex items-center gap-2 mb-2">
+              <UButton size="xs" :color="apiView === 'steps' ? 'primary' : 'neutral'"
+                       :variant="apiView === 'steps' ? 'solid' : 'outline'"
+                       @click="apiView = 'steps'">步骤视图</UButton>
+              <UButton size="xs" :color="apiView === 'yaml' ? 'primary' : 'neutral'"
+                       :variant="apiView === 'yaml' ? 'solid' : 'outline'"
+                       @click="apiView = 'yaml'">原始 YAML</UButton>
+            </div>
+            <ApiSteps v-if="apiView === 'steps'" :payload="draft.payload" />
+            <pre v-else class="mono">{{ draft.payload_text }}</pre>
+          </template>
           <pre v-else class="mono">{{ draft.payload_text }}</pre>
         </template>
         <template v-else-if="draft.kind === 'knowledge'">
@@ -113,10 +125,11 @@
 import { ref, computed, watch } from 'vue'
 import { message, confirm, errText } from '../ui'
 import { api } from '../api'
+import ApiSteps from './ApiSteps.vue'
 const props = defineProps({ draftId: Number, refreshKey: Number })
 const emit = defineEmits(['changed'])
 const draft = ref(null), selectedId = ref(null), editing = ref(false)
-const form = ref({}), yamlText = ref('')
+const form = ref({}), yamlText = ref(''), apiView = ref('steps')
 const tabItems = computed(() => [
   { label: '内容', slot: 'content' },
   { label: `门禁 (${draft.value?.gate_result.items?.length || 0})`, slot: 'gates' },

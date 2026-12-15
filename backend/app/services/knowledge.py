@@ -27,7 +27,8 @@ DOMAIN_TERMS = ["资金不足", "余额不足", "部分冻结", "冻结资金", 
                 "限价", "市价", "委托", "撤单", "下单", "买入", "卖出", "已报", "已撤",
                 "已成", "部成", "废单", "状态", "码值", "买卖方向", "股东代码", "客户号",
                 "交易时段", "涨跌停", "最小数量", "手续费", "保证金", "风控", "拒绝",
-                "延迟", "重试", "轮询", "登录", "token", "渠道", "证券代码"]
+                "延迟", "重试", "轮询", "登录", "token", "渠道", "证券代码",
+                "金额", "上限", "价格", "数量", "比例"]
 
 
 # ---------- KB 文件解析 / 渲染 / 扫描 ----------
@@ -227,7 +228,12 @@ def _sentences(text: str) -> list[str]:
 
 def _polarity(s: str) -> str:
     neg = any(w in s for w in _NEG)
-    pos = any(w in s for w in _POS if not (w == "部分冻结" and ("不" in s.split("部分冻结")[0][-3:])))
+    # 「不允许/不支持」里的允许/支持不算正极性，先剔除否定短语再判
+    s_pos = s
+    for w in _NEG:
+        s_pos = s_pos.replace(w, "")
+    pos = any(w in s_pos for w in _POS
+              if not (w == "部分冻结" and ("不" in s_pos.split("部分冻结")[0][-3:])))
     if neg and not pos:
         return "neg"
     if pos and not neg:
@@ -239,15 +245,35 @@ def _shared_terms(a: str, b: str) -> list[str]:
     return [t for t in DOMAIN_TERMS if t in a and t in b]
 
 
+# 条件对立词：两句前提条件相反时极性相反是正常分工，不是冲突
+# （如「资金不足时拒绝下单」vs「资金充足时允许下单」）
+_CONDITION_PAIRS = [("不足", "充足"), ("成功", "失败"), ("交易时间内", "非交易时间"),
+                    ("交易时段内", "非交易时段"), ("已成交", "未成交"),
+                    ("涨停", "跌停"), ("买入", "卖出"), ("限价", "市价"),
+                    ("正常", "异常"), ("冻结后", "冻结前"), ("撤单成功", "撤单失败")]
+
+
+def _conditions_differ(a: str, b: str) -> bool:
+    return any((x in a and y in b) or (y in a and x in b) for x, y in _CONDITION_PAIRS)
+
+
 def _conflict_reason(new_s: str, old_s: str) -> str:
     shared = _shared_terms(new_s, old_s)
     if len(shared) < 2:
+        return ""
+    # 同主题新旧需求误报治理：前提条件对立 → 分工不同，不判冲突；
+    # 近重复句（一方包含另一方主体）→ 同一口径复述，不判冲突
+    if _conditions_differ(new_s, old_s):
+        return ""
+    na = re.sub(r"[^\w]", "", new_s)
+    nb = re.sub(r"[^\w]", "", old_s)
+    if na and nb and (na in nb or nb in na):
         return ""
     pn, po = _polarity(new_s), _polarity(old_s)
     if pn and po and pn != po:
         return f"口径相反（{'、'.join(shared[:4])}）：一方允许/支持，另一方拒绝/禁止"
     # 同主题不同数值（金额/比例/时长）
-    nums = lambda s: set(re.findall(r"\d+(?:\.\d+)?\s*(?:元|%|天|秒|分钟|倍|股|手)", s))
+    nums = lambda s: set(re.findall(r"\d+(?:\.\d+)?\s*(?:万元|元|%|天|秒|分钟|倍|股|手)", s))
     nn, no = nums(new_s), nums(old_s)
     if nn and no and nn != no and len(shared) >= 2:
         return f"数值口径不同（{'、'.join(shared[:4])}）：{sorted(nn)} vs {sorted(no)}"

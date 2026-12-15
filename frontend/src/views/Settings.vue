@@ -16,8 +16,7 @@
       <UButton v-if="cfg.ui_configured" color="error" variant="soft" icon="i-lucide-trash-2"
                :loading="busy" @click="clearAll">删除界面配置（恢复 mock）</UButton>
     </div>
-    <UAlert v-if="cfg.warning" color="warning" variant="subtle" icon="i-lucide-triangle-alert"
-            :title="cfg.warning" />
+    <p v-if="cfg.warning" class="text-[13px] text-[#6e6e73]">{{ cfg.warning }}</p>
 
     <!-- 全局默认配置 -->
     <div class="page-card p-6">
@@ -117,6 +116,29 @@
         </table>
       </div>
     </div>
+
+    <!-- 数据库备份与恢复 -->
+    <div class="page-card p-6">
+      <h3 class="mb-1 flex items-center gap-2 text-[15px] font-semibold">
+        <UIcon name="i-lucide-database-backup" class="size-4.5 text-[#0e6b5c]" /> 数据库备份
+      </h3>
+      <p class="mb-4 text-xs leading-relaxed text-[#6e6e73]">
+        每日自动备份运行时数据库（对话/草案/执行记录），用例资产靠 Git。恢复前会自动快照当前库，可回滚。
+      </p>
+      <div class="mb-3">
+        <UButton color="neutral" variant="outline" size="sm" :loading="backupBusy" @click="makeBackup">
+          立即备份</UButton>
+      </div>
+      <p v-if="!backupList.length" class="text-sm text-[#6e6e73]">暂无备份</p>
+      <div v-for="b in backupList" :key="b.file"
+           class="flex flex-wrap items-center gap-3 border-t border-[#f0f0f3] py-2 text-sm">
+        <span class="font-mono text-[13px]">{{ b.file }}</span>
+        <span class="text-[#6e6e73]">{{ Math.round(b.size / 1024) }} KB</span>
+        <span class="flex-1" />
+        <UButton color="neutral" variant="ghost" size="sm" :loading="backupBusy"
+                 @click="restore(b)">恢复到此备份</UButton>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -181,5 +203,23 @@ async function clearAll() {
     message.success('界面配置已删除')
   } catch (e) { message.error(errText(e)) } finally { busy.value = false }
 }
-onMounted(load)
+const backupList = ref([]), backupBusy = ref(false)
+async function loadBackups() { backupList.value = await api.backups().catch(() => []) }
+async function makeBackup() {
+  backupBusy.value = true
+  try { await api.createBackup(); message.success('备份已生成'); await loadBackups() }
+  catch (e) { message.error(errText(e)) } finally { backupBusy.value = false }
+}
+async function restore(b) {
+  try {
+    await confirm(`恢复到备份 ${b.file}？当前运行时数据将被覆盖（恢复前自动快照，可回滚）。`, '恢复备份')
+  } catch { return }
+  backupBusy.value = true
+  try {
+    await api.restoreBackup(b.file)
+    message.success('已恢复，刷新页面查看')
+    await loadBackups()
+  } catch (e) { message.error(errText(e)) } finally { backupBusy.value = false }
+}
+onMounted(() => { load(); loadBackups() })
 </script>

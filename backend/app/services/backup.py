@@ -80,3 +80,36 @@ def start_daily_backup():
             time.sleep(3600)
 
     threading.Thread(target=loop, daemon=True, name="qa-work-daily-backup").start()
+
+
+def restore_backup(filename: str) -> dict:
+    """恢复备份：先把当前库快照为 pre-restore 备份，再用 SQLite backup API
+    把目标备份写回主库。只接受 backups/ 目录内 qa_work-*.db 文件名。"""
+    name = Path(filename or "").name
+    if not (name.startswith("qa_work-") and name.endswith(".db")) or name != filename:
+        raise ValueError("只能恢复 backups 目录下的 qa_work-*.db 备份文件")
+    src_file = backup_dir() / name
+    if not src_file.exists():
+        raise FileNotFoundError(f"备份文件不存在: {name}")
+    # 校验是合法 SQLite 且含平台表
+    probe = sqlite3.connect(f"file:{src_file}?mode=ro", uri=True, timeout=10)
+    try:
+        tables = {r[0] for r in probe.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+    finally:
+        probe.close()
+    if "projects" not in tables:
+        raise ValueError(f"{name} 不是平台数据库备份（缺 projects 表）")
+    snapshot = run_backup(force=True)  # 恢复前快照，可回滚
+    src = sqlite3.connect(f"file:{src_file}?mode=ro", uri=True, timeout=10)
+    try:
+        dest = sqlite3.connect(settings.data_dir / "qa_work.db", timeout=10)
+        try:
+            dest.execute("PRAGMA busy_timeout=10000")
+            src.backup(dest)
+        finally:
+            dest.close()
+    finally:
+        src.close()
+    return {"restored": name, "pre_restore_snapshot": snapshot["path"],
+            "size": src_file.stat().st_size}

@@ -19,6 +19,9 @@
         <strong>{{ conv?.title || '对话' }}</strong>
         <UBadge v-if="conv" size="sm" color="neutral">{{ { idle: '空闲', awaiting_plan_confirm: '待确认计划', reviewing_draft: '草案评审中' }[conv.stage] || conv.stage }}</UBadge>
         <span class="spacer" />
+        <UButton v-if="pendingDrafts > 1" color="primary" variant="solid" size="sm"
+                 :loading="adoptingAll" @click="adoptAll">
+          全部采纳（{{ pendingDrafts }} 条草案）</UButton>
         <span>计划自动确认</span>
         <USwitch v-model="autoConfirm" @update:model-value="toggleAuto" />
       </div>
@@ -175,6 +178,23 @@ const input = ref(route.query.prefill || ''), busy = ref(false), aiMode = ref(''
 const autoConfirm = ref(false), refreshKey = ref(0), scrollBox = ref(null)
 const referencedFiles = ref([]), suggestions = ref([]), rulings = ref({}), fileInput = ref(null)
 const answers = ref({}), answerStatus = ref({}), planPoints = ref([])
+const pendingDrafts = ref(0), adoptingAll = ref(false)
+async function loadPending() {
+  if (!cid.value) { pendingDrafts.value = 0; return }
+  const all = await api.drafts(props.pid, '', 'pending')
+  pendingDrafts.value = all.filter(d => d.conversation_id === cid.value).length
+}
+async function adoptAll() {
+  adoptingAll.value = true
+  try {
+    const r = await api.adoptAllDrafts(cid.value)
+    if (r.failed_count) message.warning(
+      `全部采纳：成功 ${r.adopted_count} 条，失败 ${r.failed_count} 条（${r.failed.map(f => f.target_asset_id).join('、')}，详情见对话）`)
+    else message.success(`全部采纳完成：${r.adopted_count} 条已落盘`)
+    await reload()
+  } catch (e) { message.error(errText(e)) }
+  adoptingAll.value = false
+}
 
 async function loadList() {
   conversations.value = await api.conversations(props.pid)
@@ -192,6 +212,7 @@ async function open(id) {
     if (q.status && q.status !== 'pending') answerStatus.value[q.id] = q.status
   }
   scroll()
+  loadPending()
 }
 async function reload() {
   refreshKey.value++

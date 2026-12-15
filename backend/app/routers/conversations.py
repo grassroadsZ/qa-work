@@ -682,6 +682,47 @@ async def adopt(did: int, body: schemas.AdoptRequest, db: Session = Depends(get_
     return result
 
 
+@router.post("/conversations/{cid}/adopt-all-drafts")
+async def adopt_all_drafts(cid: int, body: schemas.AdoptRequest, db: Session = Depends(get_db)):
+    """一键全部采纳本对话待采纳草案：逐条重跑门禁，失败单独报不阻断其余。"""
+    conv = db.get(models.Conversation, cid)
+    if not conv:
+        raise HTTPException(404, "对话不存在")
+    project = _project(db, conv.project_id)
+    drafts = (db.query(models.Draft)
+              .filter_by(conversation_id=cid, status="pending")
+              .order_by(models.Draft.id).all())
+    adopted, failed = [], []
+    for draft in drafts:
+        try:
+            result = await draft_svc.adopt_draft(db, project, draft, body.confirm_warnings)
+        except Exception as e:
+            db.rollback()
+            failed.append({"draft_id": draft.id, "target_asset_id": draft.target_asset_id,
+                           "message": f"{type(e).__name__}: {e}"})
+            continue
+        if result.get("ok"):
+            adopted.append({"draft_id": draft.id, "target_asset_id": draft.target_asset_id,
+                            "file_path": result.get("file_path"),
+                            "commit_hash": result.get("commit_hash")})
+        else:
+            gate = result.get("gate_result") or {}
+            msgs = [i["message"] for i in gate.get("items", []) if i.get("level") == "error"]
+            failed.append({"draft_id": draft.id, "target_asset_id": draft.target_asset_id,
+                           "message": result.get("message") or "；".join(msgs) or "门禁未通过"})
+    if adopted and conv.active_draft_id in {a["draft_id"] for a in adopted}:
+        conv.active_draft_id = None
+        if conv.stage == "reviewing_draft":
+            conv.stage = "idle"
+        db.commit()
+    _add_msg(db, conv, "system",
+             f"全部采纳完成：成功 {len(adopted)} 条"
+             + (f"，失败 {len(failed)} 条（" + "；".join(
+                 f"{f['target_asset_id']}: {f['message']}" for f in failed) + "）" if failed else ""))
+    return {"adopted": adopted, "failed": failed,
+            "adopted_count": len(adopted), "failed_count": len(failed)}
+
+
 @router.post("/drafts/{did}/discard")
 def discard(did: int, db: Session = Depends(get_db)):
     draft = db.get(models.Draft, did)

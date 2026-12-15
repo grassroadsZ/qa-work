@@ -37,6 +37,7 @@ export const api = {
   editDraft: (did, body) => http.put(`/drafts/${did}`, body).then(r => r.data),
   adoptDraft: (did, confirmWarnings) => http.post(`/drafts/${did}/adopt`, { confirm_warnings: !!confirmWarnings }).then(r => r.data),
   discardDraft: (did) => http.post(`/drafts/${did}/discard`).then(r => r.data),
+  adoptAllDrafts: (cid) => http.post(`/conversations/${cid}/adopt-all-drafts`, { confirm_warnings: true }).then(r => r.data),
   uploadRequirement: (pid, file) => {
     const fd = new FormData(); fd.append('file', file)
     return http.post(`/projects/${pid}/requirements`, fd).then(r => r.data)
@@ -60,6 +61,8 @@ export const api = {
   auditLogs: (pid) => http.get(`/projects/${pid}/audit-logs`).then(r => r.data),
   dependencies: (pid) => http.get(`/projects/${pid}/dependencies`).then(r => r.data),
   backups: () => http.get('/backups').then(r => r.data),
+  createBackup: () => http.post('/backups').then(r => r.data),
+  restoreBackup: (file) => http.post(`/backups/${file}/restore`, { confirm: true }).then(r => r.data),
   // M4 接口库同步 / 变更传导
   apifoxServices: (pid) => http.get(`/projects/${pid}/apifox-services`).then(r => r.data),
   saveApifoxServices: (pid, services) => http.put(`/projects/${pid}/apifox-services`, { services }).then(r => r.data),

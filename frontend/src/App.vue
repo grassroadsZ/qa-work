@@ -1,5 +1,5 @@
 <template>
-  <UApp :toaster="{ position: 'top-center', expand: true }">
+  <UApp :locale="zh_cn" :toaster="{ position: 'top-center', expand: true }">
     <div class="flex min-h-screen">
       <!-- 左侧菜单栏（桌面固定） -->
       <aside class="sticky top-0 hidden h-screen w-60 shrink-0 lg:block">
@@ -97,6 +97,7 @@
 </template>
 
 <script setup>
+import { zh_cn } from '@nuxt/ui/locale'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from './api'

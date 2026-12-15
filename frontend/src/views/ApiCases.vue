@@ -44,7 +44,16 @@
           <h4>执行历史</h4>
           <UTable empty="暂无数据" :columns="historyColumns" :data="history" class="mb-4" :ui="{ tr: 'cursor-pointer' }"
                   @select="(e, row) => router.push(`/reports/${row.original.id}`)" />
-          <pre class="mono">{{ detail.raw_yaml }}</pre>
+          <div class="flex items-center gap-2 mb-2">
+            <UButton size="xs" :color="detailView === 'steps' ? 'primary' : 'neutral'"
+                     :variant="detailView === 'steps' ? 'solid' : 'outline'"
+                     @click="detailView = 'steps'">步骤视图</UButton>
+            <UButton size="xs" :color="detailView === 'yaml' ? 'primary' : 'neutral'"
+                     :variant="detailView === 'yaml' ? 'solid' : 'outline'"
+                     @click="detailView = 'yaml'">原始 YAML</UButton>
+          </div>
+          <ApiSteps v-if="detailView === 'steps'" :payload="detail" />
+          <pre v-else class="mono">{{ detail.raw_yaml }}</pre>
         </template>
       </template>
     </USlideover>
@@ -56,13 +65,14 @@ import { useRouter } from 'vue-router'
 import { badge, btn, space, checkCell, checkHeader } from '../render'
 import { message, errText } from '../ui'
 import { api } from '../api'
+import ApiSteps from './ApiSteps.vue'
 const props = defineProps({ pid: Number })
 const router = useRouter()
 const rows = ref([]), detail = ref(null), show = ref(false)
 const envs = ref([]), envId = ref(null), running = ref(null)
 const lastExec = ref({}), history = ref([])
 const rowSelection = ref({}), concurrency = ref(2), batchTags = ref('')
-const batch = ref(null), batchRunning = ref(false)
+const batch = ref(null), batchRunning = ref(false), detailView = ref('steps')
 let batchTimer = null
 const label = (s) => ({ passed: '通过', failed: '失败', error: '错误', skipped: '跳过' }[s] || s)
 const tagType = (s) => ({ passed: 'success', failed: 'error', error: 'error', skipped: 'neutral' }[s] || 'neutral')
