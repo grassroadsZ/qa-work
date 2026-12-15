@@ -116,24 +116,35 @@ def _extract_api_ids(text: str) -> list[str]:
 
 
 def _extract_modules(text: str) -> dict[str, str]:
-    """从 llms.txt 索引提取目录层级：markdown 标题（#/##/###）构成模块路径，
-    其后的接口链接归属当前标题路径；链接行本身也可能带「模块/功能」前缀文字。
-    返回 {api_id: "模块/子模块"}，无标题结构时返回空（退回 tags/路径分组）。"""
+    """从 llms.txt 索引提取目录层级，返回 {api_id: "模块/子模块"}。
+
+    真实 Apifox 格式（公开宠物商店分享站实测）：标题只有 # 项目名与
+    ## Docs / ## API Docs / ## Schemas 三个分区，目录树编码在每行链接前的
+    面包屑前缀里，形如「- 根目录 > 交易 > 委托下单 [创建订单](.../111e0.md): 说明」。
+    取前缀去掉「根目录」后以 / 连接；只有根目录的接口不给模块（退回 tags/路径分组）。
+    标题层级格式（## 模块 / ### 子模块）作兜底兼容，分区名不算模块。"""
     modules, stack = {}, []
     for line in text.splitlines():
         hm = re.match(r"^(#{1,6})\s+(.+?)\s*#*$", line.strip())
         if hm:
             level, title = len(hm.group(1)), hm.group(2).strip()
-            # 一级标题通常是文档名，不算模块；从二级起算目录
-            if level == 1:
+            if level == 1 or title in ("Docs", "API Docs", "Schemas"):
                 stack = []
                 continue
             stack = stack[:level - 2] + [title]
             continue
         ids = _MD_LINK.findall(line) or _BARE_LINK.findall(line)
-        if ids and stack:
+        if not ids:
+            continue
+        # 面包屑前缀：链接文字 [ 之前的部分，去掉列表符号
+        prefix = line.split("[", 1)[0].strip().lstrip("-*").strip()
+        parts = [p.strip() for p in prefix.split(">") if p.strip()]
+        if parts and parts[0] == "根目录":
+            parts = parts[1:]
+        module = "/".join(parts) if parts else "/".join(stack)
+        if module:
             for api_id in ids:
-                modules.setdefault(api_id, "/".join(stack))
+                modules.setdefault(api_id, module)
     return modules
 
 
