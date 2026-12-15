@@ -1,6 +1,6 @@
 # qa-work 平台
 
-对话驱动的测试用例平台。方案见 ../platform-plan-2026-12-14.md，M1-M6 已完成（资产/对话生成/执行报告/变更同步/include+账号池+自定义函数+批量并发/知识库+存量导入+CI通知+MCP）。
+对话驱动的测试用例平台。方案见 [docs/设计方案.md](docs/设计方案.md)，M1-M6 已完成（资产/对话生成/执行报告/变更同步/include+账号池+自定义函数+批量并发/知识库+存量导入+CI通知+MCP）。
 
 ## 环境要求
 
@@ -86,9 +86,9 @@ cd dev-mock && ../backend/.venv/bin/python -m uvicorn app:app --port 9001
 环境页新建环境是结构化表单（不用手写 JSON）：服务地址行编辑（服务名下拉来自
 已配置 Apifox 服务）、公共请求头键值行、自动登录开关（登录接口从接口库搜索选择、
 参数键值行、密码掩码，执行前自动登录注入 token、401 自动重登一次，token 只存内存）、
-数据库连接（MySQL / PostgreSQL 填主机/端口/库名/只读账号/密码，SQLite 填文件路径；
+数据库连接（MySQL 填主机/端口/库名/只读账号/密码，SQLite 填文件路径，PostgreSQL 暂未支持；
 「测试连接」保存前验证，失败报人话原因；DB 断言与 SQL 参数来源只读查询，
-驱动 PyMySQL / psycopg 随 requirements 安装）、账号池、失败通知 Webhook
+驱动 PyMySQL 随 requirements 安装）、账号池、失败通知 Webhook
 （企微/飞书自动识别）。示例有「填 MySQL 示例」与「dev-mock 示例（仅本地演示）」。
 数据库密码用 `QA_WORK_SECRET_KEY` 加密存储（无密钥明文兼容），回显一律掩码，
 编辑保留 `***` 不改原值；旧环境 JSON 数据（`{type: sqlite, path}` / `{url}` 连接串）

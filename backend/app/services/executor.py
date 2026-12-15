@@ -126,11 +126,11 @@ def compare(op: str, actual, expected) -> bool:
             "lt": a < e, "le": a <= e}.get(op, False)
 
 
-# ---------- DB 只读查询（MySQL/PostgreSQL/SQLite，见 dbconn） ----------
+# ---------- DB 只读查询（MySQL/SQLite，见 dbconn） ----------
 def db_query(db_config: dict | None, sql: str, params: dict):
     """只允许单条只读 SELECT（G8 同规则）。返回第一行 dict 或 None。"""
     if not db_config:
-        raise StepError("环境未配置数据库连接，无法执行 sql 参数来源/DB 断言（环境页「数据库连接」里填 MySQL/PostgreSQL/SQLite）")
+        raise StepError("环境未配置数据库连接，无法执行 sql 参数来源/DB 断言（环境页「数据库连接」里填 MySQL/SQLite）")
     g = GateResult()
     check_sql(g, sql, "SQL", params)
     if g.errors:

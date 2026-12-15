@@ -3,7 +3,7 @@ from __future__ import annotations
 
 db_config 结构：
 - MySQL:      {type: mysql, host, port=3306, database, username, password_enc}
-- PostgreSQL: {type: postgres, host, port=5432, database, username, password_enc}
+- PostgreSQL 暂未支持（存量配置明确报错，不装驱动）
 - SQLite:     {type: sqlite, path}
 - 旧兼容:     {url: "mysql+pymysql://..."} / {dsn: ...} / {path: ...}
 密码用 QA_WORK_SECRET_KEY 加密存 password_enc（复用 apifox 加密逻辑，
@@ -15,8 +15,7 @@ from urllib.parse import quote_plus
 from . import apifox, mask
 
 _TYPES = {"mysql": 3306, "postgres": 5432, "postgresql": 5432, "sqlite": None}
-_DRIVERS = {"mysql": "mysql+pymysql", "postgres": "postgresql+psycopg",
-            "postgresql": "postgresql+psycopg"}
+_DRIVERS = {"mysql": "mysql+pymysql"}
 
 
 def normalize_type(db_config: dict) -> str:
@@ -41,14 +40,16 @@ def build_url(cfg: dict) -> str:
     """由结构化字段拼 SQLAlchemy 连接串；旧 url/dsn 直接透传（补驱动名）。"""
     url = str(cfg.get("url") or cfg.get("dsn") or "").strip()
     if url:
+        if normalize_type(cfg) == "postgres":
+            raise ValueError("PostgreSQL 暂未支持，请改用 MySQL/SQLite")
         for bare, full in (("mysql://", "mysql+pymysql://"),
-                           ("mariadb://", "mysql+pymysql://"),
-                           ("postgresql://", "postgresql+psycopg://"),
-                           ("postgres://", "postgresql+psycopg://")):
+                           ("mariadb://", "mysql+pymysql://")):
             if url.startswith(bare):
                 return full + url[len(bare):]
         return url
     t = normalize_type(cfg)
+    if t == "postgres":
+        raise ValueError("PostgreSQL 暂未支持，请改用 MySQL/SQLite")
     if t == "sqlite":
         path = cfg.get("path") or cfg.get("database") or ""
         return f"sqlite:///{path}" if path else ""
@@ -68,9 +69,11 @@ def validate(db_config) -> str | None:
         return None
     if not isinstance(db_config, dict):
         return "数据库配置格式不对"
+    t = normalize_type(db_config)
+    if t == "postgres":
+        return "PostgreSQL 暂未支持，请改用 MySQL/SQLite"
     if db_config.get("url") or db_config.get("dsn"):
         return None
-    t = normalize_type(db_config)
     if t == "sqlite":
         return None if (db_config.get("path") or db_config.get("database")) \
             else "SQLite 需填数据库文件路径"
@@ -182,7 +185,7 @@ def query_first(cfg: dict, sql: str, params: dict):
                            pool_pre_ping=True)
     try:
         with engine.connect() as conn:
-            if t in ("mysql", "postgres"):
+            if t == "mysql":
                 conn.execute(text("SET TRANSACTION READ ONLY"))
             row = conn.execute(text(sql), params).mappings().first()
             return dict(row) if row else None
@@ -193,8 +196,6 @@ def query_first(cfg: dict, sql: str, params: dict):
 def _connect_args(t: str) -> dict:
     if t == "mysql":
         return {"connect_timeout": 5, "read_timeout": 10}
-    if t == "postgres":
-        return {"connect_timeout": 5}
     return {}
 
 

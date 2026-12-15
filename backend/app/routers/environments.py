@@ -1,7 +1,7 @@
 from __future__ import annotations
 """环境管理 API（M3）：服务地址映射 / 公共 headers / 自动登录 / 数据库连接 /
 账号池 / 失败通知。界面结构化表单填写，不再手写 JSON。
-db_config: {type: mysql|postgres|sqlite, host, port, database, username,
+db_config: {type: mysql|sqlite（postgres 暂未支持）, host, port, database, username,
 password_enc} 或旧 {type: sqlite, path} / {url}；数据库密码加密存储、回显掩码。
 login_config: {api, params, token_path, header_name, header_prefix}。
 密钥脱敏返回；更新时传回 "***" 表示保留原值。

@@ -124,10 +124,10 @@
             <span class="muted" style="font-weight:400">DB 断言 / SQL 参数来源用，只读查询，建议填只读账号</span>
           </div>
           <div v-if="form.db.enabled" class="flex flex-col gap-3" style="margin-top:10px">
+            <p v-if="form.db.unsupported" class="muted" style="color:#c0392b">{{ form.db.unsupported }}</p>
             <UFormField label="数据库类型">
               <URadioGroup v-model="form.db.type" orientation="horizontal" @update:model-value="onDbType"
                            :items="[{ label: 'MySQL', value: 'mysql' },
-                                    { label: 'PostgreSQL', value: 'postgres' },
                                     { label: 'SQLite（本地文件）', value: 'sqlite' }]" />
             </UFormField>
             <template v-if="form.db.type !== 'sqlite'">
@@ -251,7 +251,7 @@ function dbLabel(cfg) {
   const t = cfg.type || (String(cfg.url || '').startsWith('mysql') ? 'mysql'
     : String(cfg.url || '').startsWith('postgres') ? 'postgres' : 'sqlite')
   if (t === 'sqlite') return `SQLite ${cfg.path || ''}`
-  return `${t === 'mysql' ? 'MySQL' : 'PostgreSQL'} ${cfg.host || ''}/${cfg.database || ''}`
+  return `${t === 'mysql' ? 'MySQL' : 'PostgreSQL（暂未支持）'} ${cfg.host || ''}/${cfg.database || ''}`
 }
 function isPwdKey(k) { return /password|passwd|pwd|secret|token/i.test(k || '') }
 function blankForm() {
@@ -324,7 +324,7 @@ function openCreate() {
 }
 function parseDb(cfg) {
   const db = { enabled: !!cfg, type: 'mysql', host: '', port: 3306, database: '',
-               username: '', password: '', path: '' }
+               username: '', password: '', path: '', unsupported: '' }
   if (!cfg) return db
   if (cfg.url || cfg.dsn) {  // 旧连接串拆回字段
     try {
@@ -335,6 +335,7 @@ function parseDb(cfg) {
       db.database = decodeURIComponent(u.pathname.replace(/^\//, ''))
       db.username = decodeURIComponent(u.username || '')
       db.password = u.password ? '***' : ''
+      if (db.type === 'postgres') db.unsupported = '存量 PostgreSQL 配置暂未支持，请改用 MySQL/SQLite 后保存'
       return db
     } catch { /* 解析不了按原样保留在 path 里提示 */ }
   }
@@ -342,6 +343,7 @@ function parseDb(cfg) {
   db.host = cfg.host || ''; db.port = cfg.port || (db.type === 'postgres' ? 5432 : 3306)
   db.database = cfg.database || ''; db.username = cfg.username || ''
   db.password = cfg.password || ''; db.path = cfg.path || ''
+  if (db.type === 'postgres') db.unsupported = '存量 PostgreSQL 配置暂未支持，请改用 MySQL/SQLite 后保存'
   return db
 }
 function openEdit(row) {
@@ -367,14 +369,14 @@ function openEdit(row) {
 }
 function onDbType(t) {
   if (t === 'mysql' && form.value.db.port === 5432) form.value.db.port = 3306
-  if (t === 'postgres' && form.value.db.port === 3306) form.value.db.port = 5432
+  form.value.db.unsupported = ''
   dbTestResult.value = null
 }
 function buildDb() {
   const d = form.value.db
   if (!d.enabled) return null
   if (d.type === 'sqlite') return { type: 'sqlite', path: d.path.trim() }
-  return { type: d.type, host: d.host.trim(), port: Number(d.port) || (d.type === 'mysql' ? 3306 : 5432),
+  return { type: d.type, host: d.host.trim(), port: Number(d.port) || 3306,
            database: d.database.trim(), username: d.username.trim(), password: d.password }
 }
 async function testDb() {
