@@ -135,8 +135,12 @@ def _paragraphs(text: str) -> list[str]:
 def _search_paragraphs(text: str, terms: list[str], limit: int = 5) -> list[dict]:
     scored = []
     for para in _paragraphs(text):
-        if para.startswith("#") and len(para) < 40:
-            continue
+        # 以 # 开头的短段落多是「标题+正文」挤在一个段落里（短文档整篇 <40 字），
+        # 不能整段跳过：去掉标题标记后照常检索，标题本身命中也算命中
+        if para.startswith("#"):
+            para = para.lstrip("#").strip()
+            if not para:
+                continue
         hits = [t for t in terms if t.lower() in para.lower()]
         if hits:
             scored.append({"paragraph": para[:400], "matched_terms": hits,
@@ -214,7 +218,10 @@ _STATUS_WORDS = ["已报", "已撤", "已成", "部成", "废单", "已拒绝"]
 
 
 def _sentences(text: str) -> list[str]:
-    parts = re.split(r"[。；;\n]", text or "")
+    # CONFLICT 标注行整行剔除，避免切句后后半句被当独立规则重复检出冲突
+    text = "\n".join(ln for ln in (text or "").splitlines()
+                     if not ln.strip().startswith("CONFLICT"))
+    parts = re.split(r"[。；;\n]", text)
     return [p.strip(" -#*0123456789.、") for p in parts if len(p.strip()) >= 6]
 
 

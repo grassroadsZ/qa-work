@@ -206,8 +206,12 @@ def _gates_fc(repo, p, g):
         g.error("G1", "steps 不能为空")
     vps = p.get("verification_points") or []
     for i, vp in enumerate(vps):
-        if not isinstance(vp, dict) or not vp.get("expect"):
+        expect = str(vp.get("expect") or "").strip() if isinstance(vp, dict) else ""
+        if not expect:
             g.error("G1", f"verification_points[{i}].expect 必填")
+        elif len(expect) < 4 or not re.search(r"[\w\u4e00-\u9fff]", expect):
+            # 最小可判定性：过短/纯标点的预期（如「。」）无法判定通过与否
+            g.error("G1", f"verification_points[{i}].expect 过短或纯标点，不可判定: {expect!r}（至少 4 字写明判定标准）")
     # G7
     if not vps:
         g.error("G7", "验证点不能为空")

@@ -287,8 +287,11 @@ async def _writeback_clarifications(db, conv, project, plan, force):
             lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - {tag}：{q['answer']}")
         elif q["status"] == "deferred":
             lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 暂不处理（留痕）{q['answer']}")
-        else:
+        elif force:
             lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 未回答，带疑问继续（强制跳过留痕）")
+        else:
+            # 未 force 时只有中/低严重疑问能带到生成阶段，不误写成强制跳过
+            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 未回答（不阻断生成，留痕待后续澄清）")
     plan["clarification_conclusions"] = conclusions
     msgs = []
     req_file = plan.get("requirement_file")
@@ -528,6 +531,8 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
 @router.post("/conversations/{cid}/messages")
 async def send_message(cid: int, body: schemas.MessageCreateV2, request: Request, db: Session = Depends(get_db)):
     conv = _conv(db, cid)
+    if not body.content.strip():
+        raise HTTPException(422, "消息内容不能为空")
     msgs = await _handle_message(db, conv, body.content.strip(),
                                  referenced_files=body.referenced_files,
                                  context_budget=body.context_budget)
@@ -586,15 +591,34 @@ async def confirm_plan(cid: int, body: schemas.PlanConfirm | None = None,
 @router.post("/conversations/{cid}/cancel-plan")
 def cancel_plan(cid: int, db: Session = Depends(get_db)):
     conv = _conv(db, cid)
-    conv.stage, conv.pending_plan_json = "idle", None
+    pending = (db.query(models.Draft)
+               .filter_by(conversation_id=cid, status="pending")
+               .order_by(models.Draft.id).all())
+    was_reviewing = conv.stage == "reviewing_draft"
+    conv.stage, conv.pending_plan_json, conv.active_draft_id = "idle", None, None
     db.commit()
-    return _conv_out(conv)
+    out = _conv_out(conv)
+    out["pending_draft_ids"] = [d.id for d in pending]
+    if pending:
+        # 取消计划/退出评审不删草案，明确提示仍保留，避免误以为已清理
+        note = (f"已回到空闲；本会话仍有 {len(pending)} 条待处理草案保留"
+                f"（{'、'.join(d.target_asset_id for d in pending)}），"
+                "可在对话记录/草案列表中继续采纳或弃用。")
+        _add_msg(db, conv, "system", note)
+        out["message"] = note
+    elif was_reviewing:
+        out["message"] = "已退出草案评审，回到空闲。"
+    return out
 
 
 # ---------- 草案 ----------
 @router.post("/projects/{pid}/drafts")
 async def create_draft_direct(pid: int, body: schemas.DraftCreate, db: Session = Depends(get_db)):
     """人工/外部直接建草案：跑门禁+审稿，不自愈（人改的内容如实暴露门禁结果）。"""
+    if body.kind not in draft_svc.DRAFT_KINDS:
+        raise HTTPException(422, f"未知草案类型 {body.kind}（可选: {', '.join(draft_svc.DRAFT_KINDS)}）")
+    if not body.payload:
+        raise HTTPException(422, f"{body.kind} 草案 payload 不能为空")
     draft = await draft_svc.create_draft(db, _project(db, pid), body.kind, body.payload,
                                          conversation_id=body.conversation_id, heal=False)
     audit.add(db, pid, "create_draft", body.kind, draft.target_asset_id,

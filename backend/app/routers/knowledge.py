@@ -125,6 +125,10 @@ class DistillIn(BaseModel):
 async def distill(pid: int, body: DistillIn, db: Session = Depends(get_db)):
     """需求蒸馏（手动触发；功能用例采纳时也会自动触发，去重）。"""
     project = _project(db, pid)
+    repo = Path(project.asset_repo_path)
+    target = (repo / body.requirement_file).resolve()
+    if repo.resolve() not in target.parents or not target.is_file():
+        raise HTTPException(404, f"需求文件不存在: {body.requirement_file}")
     draft = await draft_svc.maybe_distill_requirement(db, project, body.requirement_file)
     if not draft:
         raise HTTPException(409, "该需求已蒸馏过或无可蒸馏规则（已有待采纳/已采纳草案不重复生成）")
@@ -227,6 +231,13 @@ async def failure_lesson(eid: int, body: FailureLessonIn, db: Session = Depends(
     if body.note:
         analysis = {**analysis, "suggestions": (analysis.get("suggestions") or []) + [body.note]}
     project = _project(db, execution.project_id)
+    for d in db.query(models.Draft).filter_by(project_id=project.id, kind="knowledge"):
+        if d.status in ("pending", "adopted"):
+            pl = json.loads(d.payload_json)
+            if pl.get("source_type") == "failure_lesson" and \
+                    pl.get("source_ref") == f"execution:{eid}":
+                raise HTTPException(409, f"执行 #{eid} 已生成失败教训草案 {d.target_asset_id}"
+                                         f"（{d.status}），不重复生成")
     report = report_svc.load_report(execution.report_path) or {}
     payload = knowledge.failure_lesson_payload(eid, execution.api_case_id, analysis, report)
     draft = await draft_svc.create_draft(db, project, "knowledge", payload)
@@ -288,6 +299,8 @@ class DetectConflictIn(BaseModel):
 @router.post("/projects/{pid}/conflicts/detect")
 def detect_conflicts(pid: int, body: DetectConflictIn, db: Session = Depends(get_db)):
     """把一段新口径与知识/历史比对，冲突列待确认项落库。"""
+    if not body.text.strip():
+        raise HTTPException(422, "待检测文本不能为空")
     repo = _repo(db, pid)
     found = knowledge.detect_conflicts(repo, body.text, body.source_ref)
     rows = record_conflicts(db, pid, found)
@@ -305,7 +318,13 @@ async def rule_conflict(cid: int, body: RuleIn, db: Session = Depends(get_db)):
     if not conflict:
         raise HTTPException(404, "冲突项不存在")
     if conflict.status != "pending":
-        raise HTTPException(409, f"冲突项已{conflict.status}")
+        raise HTTPException(409, f"冲突项已{conflict.status}，不能重复裁决")
+    if conflict.ruling_draft_id:
+        ruling_draft = db.get(models.Draft, conflict.ruling_draft_id)
+        if ruling_draft and ruling_draft.status in ("pending", "adopted"):
+            raise HTTPException(409, f"冲突项已生成裁决草案 {ruling_draft.target_asset_id}"
+                                     f"（{ruling_draft.status}），不能重复裁决；"
+                                     "先采纳或弃用该草案")
     if not body.ruling.strip():
         raise HTTPException(400, "裁决结论不能为空")
     project = _project(db, conflict.project_id)
@@ -326,6 +345,8 @@ def dismiss_conflict(cid: int, db: Session = Depends(get_db)):
     conflict = db.get(models.Conflict, cid)
     if not conflict:
         raise HTTPException(404, "冲突项不存在")
+    if conflict.status != "pending":
+        raise HTTPException(409, f"冲突项已{conflict.status}，不能再忽略")
     conflict.status = "dismissed"
     conflict.ruled_at = datetime.now(timezone.utc)
     db.commit()

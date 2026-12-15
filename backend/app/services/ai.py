@@ -704,12 +704,17 @@ def _mock_plan(repo, intent, ctx):
                 "review": review, **_plan_ctx(ctx)}
     else:
         fc = ctx.get("fc") or {}
-        apis = [a for a in (_find_api(repo, "account/query"), _find_api(repo, "orderAdd"),
-                            _find_api(repo, "orderQuery"), _find_api(repo, "cancel")) if a]
+        stages = [("setup 查账户", _find_api(repo, "account/query")),
+                  ("委托下单", _find_api(repo, "orderAdd")),
+                  ("委托查询", _find_api(repo, "orderQuery")),
+                  ("teardown 撤单", _find_api(repo, "cancel"))]
+        apis = [a for _, a in stages if a]
+        # 摘要按接口库实际有的接口裁剪，缺哪个阶段就不承诺哪个阶段
+        stage_text = "、".join(name for name, a in stages if a) or "接口库暂无可用接口，先同步接口库"
         tools.append({"tool": "get_functional_case", "input": fc.get("id"), "output": fc.get("title", "")})
         tools.append({"tool": "list_contracts", "input": "order", "output": "、".join(apis)})
         plan = {"intent": intent,
-                "summary": f"为 {fc.get('id')} {fc.get('title')} 生成接口用例：setup 查账户、委托下单、委托查询、teardown 撤单",
+                "summary": f"为 {fc.get('id')} {fc.get('title')} 生成接口用例：{stage_text}",
                 "items": [f"覆盖验证点 {vp['id']}：{vp['expect']}" for vp in fc.get("verification_points") or []],
                 "apis": apis, "clarifications": [], **_plan_ctx(ctx)}
     return plan, tools
@@ -901,10 +906,14 @@ def _mock_revise(kind, current, instruction):
         p["content"] = str(p.get("content") or "") + f"\n\n修订补充：{instruction}"
     else:
         new_vp = re.search(r"(?:新增|加上|补充)验证点[:：]?\s*(.+)", instruction)
-        if new_vp:
+        # 只认显式改预期指令（预期改为/改成/是/为/：…）；「同步修订…验证点预期。」
+        # 这类句尾带「预期」的指令不能把句尾标点当新预期写进验证点
+        rewrite = re.search(r"(?:预期|期望)(?:改为|改成|是|为|[:：])\s*(.+)", instruction)
+        new_expect = rewrite.group(1).strip(" 。") if rewrite else ""
+        if new_vp and len(new_vp.group(1).strip(" 。")) >= 4:
             p.setdefault("verification_points", []).append({"expect": new_vp.group(1).strip()})
-        elif "预期" in instruction:
-            p["verification_points"][-1]["expect"] = instruction.split("预期")[-1].strip("改为是：: ") or p["verification_points"][-1]["expect"]
+        elif len(new_expect) >= 4 and p.get("verification_points"):
+            p["verification_points"][-1]["expect"] = new_expect
         else:
             p.setdefault("steps", []).append(instruction)
     return p, [{"tool": "create_draft", "input": kind, "output": f"按意见修订：{instruction[:50]}（mock）"}]
@@ -980,6 +989,10 @@ async def heal_payload(repo, kind, payload, errors, attempt):
             p["title"] = p["title"] + "（新需求）"
         if not p.get("verification_points"):
             p["verification_points"] = [{"expect": "操作成功，返回结果符合需求描述"}]
+        for vp in p["verification_points"]:  # G1：过短/纯标点预期补成可判定表述
+            expect = str(vp.get("expect") or "").strip()
+            if len(expect) < 4 or not re.search(r"[\w\u4e00-\u9fff]", expect):
+                vp["expect"] = "操作成功，返回结果符合需求描述"
         return p
     ops = {o["api_key"]: o for o in contract.scan_contracts(repo)}
     for _, step in gates.all_steps(p):

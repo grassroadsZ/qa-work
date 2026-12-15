@@ -73,6 +73,8 @@ async def update_point(pid: int, rp_id: str, body: schemas.RequirementPointUpdat
     """改需求点：规则/边界变化时关联功能用例标记需复查（pending impact）。"""
     project = _project(db, pid)
     repo = Path(project.asset_repo_path)
+    if body.status is not None and body.status not in ("active", "deprecated"):
+        raise HTTPException(422, f"status 只能是 active/deprecated，当前 {body.status}")
     old = rp_svc.get_requirement_point(repo, rp_id)
     if not old:
         raise HTTPException(404, "需求点不存在")

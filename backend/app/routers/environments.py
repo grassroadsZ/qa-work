@@ -74,9 +74,20 @@ def list_environments(pid: int, db: Session = Depends(get_db)):
     return [env_out(e) for e in rows]
 
 
+def _check_name_unique(db, pid, name, exclude_id=None):
+    name = (name or "").strip()
+    if not name:
+        raise HTTPException(422, "环境名称不能为空")
+    for e in db.query(models.Environment).filter_by(project_id=pid):
+        if e.id != exclude_id and e.name.strip() == name:
+            raise HTTPException(409, f"本项目已有同名环境「{name}」，请换个名称")
+    return name
+
+
 @router.post("/projects/{pid}/environments")
 def create_environment(pid: int, body: schemas.EnvironmentCreate, db: Session = Depends(get_db)):
     _project(db, pid)
+    body.name = _check_name_unique(db, pid, body.name)
     _validate(body.base_urls, body.login_config, body.db_config)
     e = models.Environment(
         project_id=pid, name=body.name,
@@ -114,7 +125,7 @@ def update_environment(pid: int, eid: int, body: schemas.EnvironmentUpdate,
            "db_config": json.loads(e.db_config_json) if e.db_config_json else None,
            "account_pool": json.loads(e.account_pool_json or "{}")}
     if body.name:
-        e.name = body.name
+        e.name = _check_name_unique(db, pid, body.name, exclude_id=eid)
     if body.base_urls is not None:
         e.base_urls_json = json.dumps(body.base_urls, ensure_ascii=False)
     if body.headers is not None:

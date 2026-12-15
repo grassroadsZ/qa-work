@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -41,7 +42,10 @@ def get_apifox_services(pid: int, db: Session = Depends(get_db)):
 @router.put("/projects/{pid}/apifox-services")
 def put_apifox_services(pid: int, body: ApifoxServicesIn, db: Session = Depends(get_db)):
     project = _project(db, pid)
-    apifox.save_services(project, body.services)
+    try:
+        apifox.save_services(project, body.services)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
     db.add(models.AuditLog(project_id=pid, action="update_apifox_services", target_type="project",
                            target_id=str(pid),
                            detail_json=json.dumps({"services": list(body.services)}, ensure_ascii=False)))
@@ -109,6 +113,8 @@ async def sync_contracts(pid: int, body: SyncIn | None = None, db: Session = Dep
                                                      repo / "contracts" / service)
             except ValueError as e:
                 raise HTTPException(502, str(e))
+            except (httpx.HTTPError, httpx.InvalidURL) as e:
+                raise HTTPException(502, f"Apifox 同步请求失败: {type(e).__name__} {e}")
             new_ops = [o for o in contract.scan_contracts(repo) if o["service"] == service]
             r = await _finish_sync(db, project, repo, service, old_ops, new_ops,
                              f"sync: Apifox 接口库同步 {service}")
@@ -145,10 +151,7 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
     async with git_repo.repo_lock(str(repo)):
         if git_repo.is_clean(repo):
             return {"ok": True, "results": [], "message": "工作区干净，无变更"}
-        status = subprocess.run(["git", "-c", "core.quotepath=false", "-C", str(repo),
-                                 "status", "--porcelain"],
-                                capture_output=True, text=True).stdout
-        dirty = [line[3:].strip('"') for line in status.splitlines() if line.strip()]
+        dirty = git_repo.dirty_files(repo)
         allowed = ("contracts/", "requirements/", "knowledge/", "functional-cases/",
                    "api-cases/", "functions/")
         other = [f for f in dirty if not f.startswith(allowed)]

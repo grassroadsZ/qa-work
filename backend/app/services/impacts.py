@@ -1,6 +1,7 @@
 from __future__ import annotations
 """接口库 diff 与变更传导（§11/§16）：impacts 表只存变更事件，
 覆盖状态（synced/stale/uncovered）永远实时计算，不靠 impacts 判定。"""
+import difflib
 import json
 from pathlib import Path
 
@@ -18,6 +19,25 @@ LOC_LABEL = {"path_params": "路径参数", "query": "Query 参数", "headers": 
 # ---------- 结构化 OpenAPI diff ----------
 def _field_map(op: dict, loc: str) -> dict:
     return {f["path"]: f for f in op.get(loc) or []}
+
+
+def _name_similarity(old_path: str, new_path: str) -> float:
+    """字段改名相似度：叶子名包含关系/共同词段优先，其次 difflib 比例。
+
+    entrust_price 与 price（包含）应远高于与 channel，避免多候选时误配。
+    """
+    old_leaf = old_path.rsplit(".", 1)[-1].lower()
+    new_leaf = new_path.rsplit(".", 1)[-1].lower()
+    if old_leaf == new_leaf:
+        return 1.0
+    score = difflib.SequenceMatcher(None, old_leaf, new_leaf).ratio()
+    if old_leaf in new_leaf or new_leaf in old_leaf:
+        score += 0.6
+    old_tokens = {t for t in old_leaf.split("_") if t}
+    new_tokens = {t for t in new_leaf.split("_") if t}
+    if old_tokens & new_tokens:
+        score += 0.4 * len(old_tokens & new_tokens) / max(len(old_tokens), len(new_tokens))
+    return score
 
 
 def diff_contracts(old_ops: list[dict], new_ops: list[dict]) -> list[dict]:
@@ -41,9 +61,14 @@ def diff_contracts(old_ops: list[dict], new_ops: list[dict]) -> list[dict]:
             renames = []
             for r in list(removed):
                 parent = r.rsplit(".", 1)[0] if "." in r else ""
-                match = next((a for a in added
+                candidates = [a for a in added
                               if nf[a].get("type") == of[r].get("type")
-                              and (a.rsplit(".", 1)[0] if "." in a else "") == parent), None)
+                              and (a.rsplit(".", 1)[0] if "." in a else "") == parent]
+                # 同类型多候选选名称最相似的；太不像（<0.35）不硬配改名，
+                # 按删除+新增报，避免 entrust_price→channel 这类误判
+                match = max(candidates, key=lambda a: _name_similarity(r, a), default=None)
+                if match and _name_similarity(r, match) < 0.35:
+                    match = None
                 if match:
                     renames.append({"location": loc, "from": r, "to": match})
                     removed.remove(r)

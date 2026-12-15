@@ -26,8 +26,22 @@ def is_clean(repo: Path) -> bool:
 
 
 def dirty_files(repo: Path) -> list[str]:
-    out = _git(repo, "-c", "core.quotepath=false", "status", "--porcelain")
-    return [line[3:].strip('"') for line in out.splitlines() if line.strip()]
+    """工作区脏文件相对路径。用 porcelain -z 解析：路径不加引号不转义，
+    且不能走 _git 的 strip（首行 " M path" 的前导空格被吃掉会让路径少首字母）。"""
+    r = subprocess.run(["git", "-C", str(repo), "-c", "core.quotepath=false",
+                        "status", "--porcelain", "-z"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"git status 失败: {r.stderr.strip()}")
+    entries = [e for e in r.stdout.split("\0") if e]
+    files, i = [], 0
+    while i < len(entries):
+        entry = entries[i]
+        files.append(entry[3:])  # "XY path"；-z 下 rename 的新路径在此条
+        if entry[0] in "RC" or entry[1] in "RC":
+            i += 1  # rename/copy 的源路径是下一条裸条目，跳过
+        i += 1
+    return files
 
 
 def init_asset_repo(path: str) -> Path:

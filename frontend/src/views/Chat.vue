@@ -109,7 +109,7 @@
               <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-plus"
                        @click="planPoints.push({ key: 'P' + Date.now(), title: '', rule: '', boundary: '', source_excerpt: '' })">
                 途中补充需求点</UButton>
-              <UButton color="neutral" variant="outline" size="sm" @click="savePlanEdits">保存回答与需求点</UButton>
+              <UButton color="neutral" variant="outline" size="sm" @click="savePlanEdits(false)">保存回答与需求点</UButton>
             </div>
           </template>
           <p class="review-title">生成计划</p>

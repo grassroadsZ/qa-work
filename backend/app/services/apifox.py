@@ -72,14 +72,26 @@ def services_out(project) -> dict:
             "未设置 QA_WORK_SECRET_KEY，Apifox 密码将明文存入平台数据库（不进 Git），建议设置后重新保存"}
 
 
+def validate_share_url(url: str) -> bool:
+    """分享链接必须是带 host 的 http(s) URL（空串表示未配置，允许保存）。"""
+    url = (url or "").strip()
+    if not url:
+        return True
+    parsed = urlparse(url)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
 def save_services(project, services: dict) -> None:
-    """写入配置；password 传 *** 或空表示保留原密码。"""
+    """写入配置；password 传 *** 或空表示保留原密码。share_url 非法抛 ValueError。"""
     old = load_services(project)
     new = {}
     for name, cfg in (services or {}).items():
         name = str(name).strip()
         if not name:
             continue
+        share_url = (cfg.get("share_url") or "").strip()
+        if not validate_share_url(share_url):
+            raise ValueError(f"服务 {name} 的 share_url 不是合法 http(s) URL: {share_url}")
         pwd = cfg.get("password") or ""
         if pwd in ("", "***"):
             stored = (old.get(name) or {}).get("password_enc") or (old.get(name) or {}).get("password") or ""
@@ -138,12 +150,22 @@ def extract_openapi_yaml(md_text: str) -> str:
 
 
 async def fetch_service(service: str, share_url: str, password: str, dest: Path) -> dict:
-    """全量同步一个服务到 dest（contracts/<服务>）：先下临时目录，成功再整体替换。
+    """全量同步一个服务（校验 URL + httpx 异常统一转 ValueError，调用方转 4xx/502）。"""
+    if not share_url:
+        raise ValueError(f"服务 {service} 未配置 Apifox 分享链接")
+    if not validate_share_url(share_url):
+        raise ValueError(f"服务 {service} 的 share_url 不是合法 http(s) URL: {share_url}，请在接口库页修正配置")
+    try:
+        return await _fetch_service(service, share_url, password, dest)
+    except (httpx.HTTPError, httpx.InvalidURL) as e:
+        raise ValueError(f"Apifox 同步请求失败（{share_url}）: {type(e).__name__} {e}") from e
+
+
+async def _fetch_service(service: str, share_url: str, password: str, dest: Path) -> dict:
+    """先下临时目录，成功再整体替换 dest（contracts/<服务>）。
 
     返回 {service, api_count, operation_count, files:[...]}。
     """
-    if not share_url:
-        raise ValueError(f"服务 {service} 未配置 Apifox 分享链接")
     tmp = dest.parent / f".{service}.tmp"
     if tmp.exists():
         shutil.rmtree(tmp)

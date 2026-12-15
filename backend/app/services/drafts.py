@@ -15,6 +15,7 @@ from . import ai, cases, gates, git_repo, impacts as impact_svc, knowledge
 
 _KIND_DIR = {"functional_case": ("FC", "functional-cases"),
              "api_case": ("AC", "api-cases"), "knowledge": ("KB", "knowledge")}
+DRAFT_KINDS = ("functional_case", "api_case", "knowledge", "custom_function")
 
 
 def next_asset_id(db: Session, repo: Path, kind: str, project_id: int | None = None) -> str:
@@ -115,6 +116,10 @@ def _diff_json(kind, parent_payload, payload):
 async def create_draft(db: Session, project, kind: str, payload: dict, conversation_id=None,
                        parent: models.Draft | None = None, heal: bool = False) -> models.Draft:
     """AI 产出唯一入口：门禁 Error 时（AI 路径）自动自愈最多 2 次，再跑 reviewer 审稿。"""
+    if kind not in DRAFT_KINDS:
+        raise ValueError(f"未知草案类型 {kind}（可选: {', '.join(DRAFT_KINDS)}）")
+    if not payload:
+        raise ValueError(f"{kind} 草案 payload 不能为空")
     repo = Path(project.asset_repo_path)
     payload = _normalize(db, repo, kind, payload, parent, project.id)
     heal_history, result = [], gates.run_gates(repo, kind, payload)

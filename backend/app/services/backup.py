@@ -7,7 +7,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from ..config import settings
@@ -27,10 +27,18 @@ def backup_path(day: date | None = None) -> Path:
 
 
 def run_backup(force: bool = False) -> dict:
-    """生成当天备份（已存在且非 force 时跳过）。返回 {path, created, size}。"""
-    target = backup_path()
-    if target.exists() and not force:
-        return {"path": str(target), "created": False, "size": target.stat().st_size}
+    """生成备份：每日自动备份用日期文件名（已存在跳过）；手动 force 用
+    带时间戳的文件名，不覆盖当日自动备份。返回 {path, created, size}。"""
+    if force:
+        target = backup_dir() / f"qa_work-{datetime.now():%Y%m%d-%H%M%S}.db"
+        n = 2
+        while target.exists():
+            target = backup_dir() / f"qa_work-{datetime.now():%Y%m%d-%H%M%S}-{n}.db"
+            n += 1
+    else:
+        target = backup_path()
+        if target.exists():
+            return {"path": str(target), "created": False, "size": target.stat().st_size}
     src = settings.data_dir / "qa_work.db"
     tmp = target.with_suffix(".db.tmp")
     conn = sqlite3.connect(f"file:{src}?mode=ro", uri=True, timeout=10)
@@ -43,7 +51,8 @@ def run_backup(force: bool = False) -> dict:
     finally:
         conn.close()
     tmp.replace(target)
-    for old in sorted(backup_dir().glob("qa_work-*.db"))[:-KEEP]:
+    for old in sorted(backup_dir().glob("qa_work-*.db"),
+                      key=lambda f: f.stat().st_mtime)[:-KEEP]:
         old.unlink(missing_ok=True)
     return {"path": str(target), "created": True, "size": target.stat().st_size}
 
@@ -51,7 +60,8 @@ def run_backup(force: bool = False) -> dict:
 def list_backups() -> list[dict]:
     return [{"file": f.name, "path": str(f), "size": f.stat().st_size,
              "date": f.stem.replace("qa_work-", "")}
-            for f in sorted(backup_dir().glob("qa_work-*.db"), reverse=True)]
+            for f in sorted(backup_dir().glob("qa_work-*.db"),
+                            key=lambda f: f.stat().st_mtime, reverse=True)]
 
 
 def start_daily_backup():
