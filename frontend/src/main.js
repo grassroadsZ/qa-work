@@ -1,7 +1,5 @@
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import ElementPlus from 'element-plus'
-import 'element-plus/dist/index.css'
 import App from './App.vue'
 import Chat from './views/Chat.vue'
 import FunctionalCases from './views/FunctionalCases.vue'
@@ -10,6 +8,7 @@ import Contracts from './views/Contracts.vue'
 import Environments from './views/Environments.vue'
 import Report from './views/Report.vue'
 import Knowledge from './views/Knowledge.vue'
+import './style.css'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -24,4 +23,4 @@ const router = createRouter({
     { path: '/knowledge', component: Knowledge },
   ],
 })
-createApp(App).use(router).use(ElementPlus).mount('#app')
+createApp(App).use(router).mount('#app')

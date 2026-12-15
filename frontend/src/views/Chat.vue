@@ -1,92 +1,102 @@
 <template>
-  <el-alert v-if="!pid" title="请先选择或新建项目" type="info" />
-  <div v-else style="display:flex;gap:16px;height:calc(100vh - 120px)">
-    <div style="width:230px;border-right:1px solid #e4e7ed;padding-right:12px;overflow:auto">
-      <el-button type="primary" style="width:100%;margin-bottom:8px" @click="newConv">新建对话</el-button>
-      <el-alert v-if="aiMode === 'mock'" title="mock 模型模式：未配置 Magpie 网关，本地规则生成器替身（同一状态机/门禁链路）" type="warning" :closable="false" style="margin-bottom:8px" />
-      <div v-for="c in conversations" :key="c.id" @click="open(c.id)"
-           :style="{ padding: '8px', cursor: 'pointer', borderRadius: '4px', background: c.id === cid ? '#ecf5ff' : '' }">
-        <div>{{ c.title }}</div>
-        <el-tag size="small" type="info">{{ { idle: '空闲', awaiting_plan_confirm: '待确认计划', reviewing_draft: '草案评审中' }[c.stage] }}</el-tag>
+  <n-alert v-if="!pid" type="info" title="请先选择或新建项目" />
+  <div v-else class="chat-layout">
+    <div class="conv-list">
+      <n-button type="primary" block style="margin-bottom:10px" @click="newConv">新建对话</n-button>
+      <n-alert v-if="aiMode === 'mock'" type="warning" :show-icon="false" style="margin-bottom:10px">
+        mock 模型模式：未配置 Magpie 网关，本地规则生成器替身（同一状态机/门禁链路）
+      </n-alert>
+      <div v-for="c in conversations" :key="c.id" class="conv-item"
+           :class="{ active: c.id === cid }" @click="open(c.id)">
+        <div class="conv-title">{{ c.title }}</div>
+        <n-tag size="small" :bordered="false">
+          {{ { idle: '空闲', awaiting_plan_confirm: '待确认计划', reviewing_draft: '草案评审中' }[c.stage] }}
+        </n-tag>
       </div>
     </div>
 
-    <div style="flex:1;display:flex;flex-direction:column;min-width:0">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+    <div class="chat-main">
+      <div class="toolbar" style="margin-bottom:8px">
         <strong>{{ conv?.title || '对话' }}</strong>
-        <el-tag v-if="conv" size="small">{{ conv.stage }}</el-tag>
-        <span style="flex:1" />
+        <n-tag v-if="conv" size="small" :bordered="false">{{ conv.stage }}</n-tag>
+        <span class="spacer" />
         <span>计划自动确认</span>
-        <el-switch v-model="autoConfirm" @change="toggleAuto" />
+        <n-switch v-model:value="autoConfirm" @update:value="toggleAuto" />
       </div>
 
-      <div ref="scrollBox" style="flex:1;overflow:auto;padding-right:8px">
-        <p v-if="!messages.length" style="color:#909399">
+      <div ref="scrollBox" class="messages">
+        <p v-if="!messages.length" class="muted">
           粘贴需求文字发送，或上传需求文档（.docx/.md），AI 先出计划、确认后生成草案；也可以说「为 FC-0001 生成接口用例」。
         </p>
-        <div v-for="m in messages" :key="m.id" :style="{ textAlign: m.role === 'user' ? 'right' : 'left', margin: '10px 0' }">
-          <el-tag size="small" :type="{ user: 'primary', assistant: 'success', system: 'info' }[m.role]">
-            {{ { user: '我', assistant: 'AI', system: '系统' }[m.role] }}{{ m.model_name ? ' · ' + m.model_name : '' }}
-          </el-tag>
-          <div style="white-space:pre-wrap;margin:4px 0">{{ m.content }}</div>
-          <div v-if="m.referenced_files?.length" style="margin:4px 0">
-            <el-tag v-for="f in m.referenced_files" :key="f" size="small" type="warning"
-                    style="margin-right:4px">@{{ f }}</el-tag>
+        <div v-for="m in messages" :key="m.id" class="msg" :class="m.role">
+          <div class="bubble">
+            <n-tag size="small" :bordered="false"
+                   :type="{ user: 'primary', assistant: 'success', system: 'default' }[m.role]">
+              {{ { user: '我', assistant: 'AI', system: '系统' }[m.role] }}{{ m.model_name ? ' · ' + m.model_name : '' }}
+            </n-tag>
+            <div style="white-space:pre-wrap;margin:6px 0">{{ m.content }}</div>
+            <div v-if="m.referenced_files?.length" style="margin:4px 0">
+              <n-tag v-for="f in m.referenced_files" :key="f" size="small" type="warning"
+                     :bordered="false" style="margin-right:4px">@{{ f }}</n-tag>
+            </div>
+            <n-button size="tiny" text type="primary" @click="saveKnowledge(m)">存入知识库</n-button>
+            <n-collapse v-if="m.tool_calls?.length" style="text-align:left;margin-top:6px">
+              <n-collapse-item :title="`工具调用 (${m.tool_calls.length})`" name="tools">
+                <p v-for="(t, i) in m.tool_calls" :key="i" class="mono">
+                  {{ t.tool }}{{ t.input ? '(' + t.input + ')' : '' }} → {{ t.output }}
+                </p>
+              </n-collapse-item>
+            </n-collapse>
+            <DraftCard v-if="m.draft_id" :draft-id="m.draft_id" :refresh-key="refreshKey" @changed="reload" />
           </div>
-          <el-button size="small" text type="primary" @click="saveKnowledge(m)">存入知识库</el-button>
-          <el-collapse v-if="m.tool_calls?.length" style="text-align:left">
-            <el-collapse-item :title="`工具调用 (${m.tool_calls.length})`">
-              <p v-for="(t, i) in m.tool_calls" :key="i" class="mono">
-                {{ t.tool }}{{ t.input ? '(' + t.input + ')' : '' }} → {{ t.output }}
-              </p>
-            </el-collapse-item>
-          </el-collapse>
-          <DraftCard v-if="m.draft_id" :draft-id="m.draft_id" :refresh-key="refreshKey" @changed="reload" />
         </div>
 
-        <el-card v-if="conv?.stage === 'awaiting_plan_confirm' && conv.pending_plan" shadow="never" style="border-color:#e6a23c">
-          <template #header><strong>生成计划（待确认）</strong></template>
+        <n-card v-if="conv?.stage === 'awaiting_plan_confirm' && conv.pending_plan"
+                size="small" class="plan-card" title="生成计划（待确认）">
           <p>{{ conv.pending_plan.summary }}</p>
           <ul><li v-for="i in conv.pending_plan.items" :key="i">{{ i }}</li></ul>
           <p v-if="conv.pending_plan.apis?.length">接口：{{ conv.pending_plan.apis.join('、') }}</p>
-          <p v-if="conv.pending_plan.clarifications?.length" style="color:#e6a23c">
+          <p v-if="conv.pending_plan.clarifications?.length" class="warn-text">
             待确认：{{ conv.pending_plan.clarifications.join('；') }}
           </p>
-          <div v-for="c in conv.pending_plan.conflicts || []" :key="c.id"
-               style="border:1px solid #f5dab1;border-radius:4px;padding:8px;margin:8px 0">
+          <div v-for="c in conv.pending_plan.conflicts || []" :key="c.id" class="conflict-box">
             <p style="margin:4px 0"><b>口径冲突待裁决：{{ c.topic }}</b></p>
             <p style="margin:4px 0">新口径：{{ c.new_claim }}（{{ c.new_source }}）</p>
             <p style="margin:4px 0">旧口径：{{ c.existing_claim }}（{{ c.existing_source }}）</p>
             <div style="display:flex;gap:8px">
-              <el-input v-model="rulings[c.id]" placeholder="裁决结论" style="flex:1" />
-              <el-button type="warning" @click="ruleConflict(c)">裁决生成知识草案</el-button>
+              <n-input v-model:value="rulings[c.id]" placeholder="裁决结论" style="flex:1" />
+              <n-button type="warning" @click="ruleConflict(c)">裁决生成知识草案</n-button>
             </div>
           </div>
-          <el-button type="primary" :loading="busy" @click="confirm">确认生成草案</el-button>
-          <el-button @click="cancel">取消计划</el-button>
-        </el-card>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <n-button type="primary" :loading="busy" @click="confirmPlan">确认生成草案</n-button>
+            <n-button @click="cancel">取消计划</n-button>
+          </div>
+        </n-card>
       </div>
 
       <div v-if="referencedFiles.length" style="margin-top:8px">
-        <el-tag v-for="f in referencedFiles" :key="f" closable type="warning"
-                style="margin-right:6px" @close="referencedFiles = referencedFiles.filter(x => x !== f)">
-          @{{ f }}</el-tag>
+        <n-tag v-for="f in referencedFiles" :key="f" closable type="warning" :bordered="false"
+               style="margin-right:6px" @close="referencedFiles = referencedFiles.filter(x => x !== f)">
+          @{{ f }}</n-tag>
       </div>
-      <div v-if="suggestions.length" style="border:1px solid #e4e7ed;border-radius:4px;margin-top:8px;max-height:180px;overflow:auto">
-        <div v-for="sug in suggestions" :key="sug.file_path" @click="pickSuggestion(sug)"
-             style="padding:6px 10px;cursor:pointer">
-          <el-tag size="small">{{ { requirement: '需求', functional_case: '功能用例', knowledge: '知识' }[sug.type] }}</el-tag>
-          {{ sug.title }} <span style="color:#909399">{{ sug.file_path }}</span>
+      <div v-if="suggestions.length" class="suggestions">
+        <div v-for="sug in suggestions" :key="sug.file_path" class="suggestion"
+             @click="pickSuggestion(sug)">
+          <n-tag size="small" :bordered="false">
+            {{ { requirement: '需求', functional_case: '功能用例', knowledge: '知识' }[sug.type] }}</n-tag>
+          {{ sug.title }} <span class="muted">{{ sug.file_path }}</span>
         </div>
       </div>
-      <div style="display:flex;gap:8px;margin-top:8px;align-items:flex-end">
-        <el-upload :show-file-list="false" :before-upload="upload" accept=".docx,.md,.txt">
-          <el-button>上传需求</el-button>
-        </el-upload>
-        <el-input v-model="input" type="textarea" :rows="3" style="flex:1"
-                  placeholder="粘贴需求 / 生成指令 / 草案修改意见；输入 @ 引用需求/功能用例/知识文件（Enter 发送）"
-                  @input="onInput" @keydown.enter.exact.prevent="send" />
-        <el-button type="primary" :loading="busy" @click="send">发送</el-button>
+      <div class="composer">
+        <n-upload accept=".docx,.md,.txt" :show-file-list="false" :default-upload="false"
+                  @change="({ file }) => upload(file.file)">
+          <n-button>上传需求</n-button>
+        </n-upload>
+        <div style="flex:1;min-width:0"><n-input v-model:value="input" type="textarea" :rows="3"
+                 placeholder="粘贴需求 / 生成指令 / 草案修改意见；输入 @ 引用需求/功能用例/知识文件（Enter 发送）"
+                 @input="onInput" @keydown.enter.exact.prevent="send" /></div>
+        <n-button type="primary" :loading="busy" @click="send">发送</n-button>
       </div>
     </div>
   </div>
@@ -95,7 +105,8 @@
 <script setup>
 import { ref, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { NAlert, NButton, NTag, NSwitch, NCollapse, NCollapseItem, NCard, NInput, NUpload } from 'naive-ui'
+import { message, errText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
 const props = defineProps({ pid: Number })
@@ -133,27 +144,51 @@ async function send() {
   if (!cid.value) await newConv()
   busy.value = true
   try {
-    await api.sendMessage(cid.value, input.value)
-    input.value = ''
+    await api.sendMessage(cid.value, input.value, referencedFiles.value)
+    input.value = ''; referencedFiles.value = []; suggestions.value = []
     await reload()
-  } catch (e) { ElMessage.error(e.response?.data?.detail || e.message) }
+  } catch (e) { message.error(errText(e)) }
   busy.value = false
 }
-async function confirm() {
+async function confirmPlan() {
   busy.value = true
   try { await api.confirmPlan(cid.value); await reload() }
-  catch (e) { ElMessage.error(e.response?.data?.detail || e.message) }
+  catch (e) { message.error(errText(e)) }
   busy.value = false
 }
 async function cancel() { await api.cancelPlan(cid.value); await reload() }
 async function upload(file) {
   try {
     const r = await api.uploadRequirement(props.pid, file)
-    ElMessage.success(`需求已落盘 ${r.file_path}`)
+    message.success(`需求已落盘 ${r.file_path}`)
     input.value = `根据需求文件 ${r.file_path} 生成功能用例`
     await send()
-  } catch (e) { ElMessage.error(e.response?.data?.detail || e.message) }
-  return false
+  } catch (e) { message.error(errText(e)) }
+}
+async function onInput(v) {
+  const m = /@([^\s@]*)$/.exec(v || '')
+  suggestions.value = m ? await api.assetSuggest(props.pid, m[1]) : []
+}
+function pickSuggestion(sug) {
+  if (!referencedFiles.value.includes(sug.file_path)) referencedFiles.value.push(sug.file_path)
+  input.value = input.value.replace(/@[^\s@]*$/, '')
+  suggestions.value = []
+}
+async function saveKnowledge(m) {
+  if (!cid.value) return
+  try {
+    await api.saveKnowledgeFromChat(cid.value, { content: m.content, message_id: m.id })
+    message.success('知识草案已生成，采纳后落入知识库')
+    await reload()
+  } catch (e) { message.error(errText(e)) }
+}
+async function ruleConflict(c) {
+  if (!rulings.value[c.id]) return message.warning('先写裁决结论')
+  try {
+    await api.ruleConflict(c.id, rulings.value[c.id])
+    message.success('裁决草案已生成，采纳后旧条目 deprecated')
+    await reload()
+  } catch (e) { message.error(errText(e)) }
 }
 function scroll() { nextTick(() => { if (scrollBox.value) scrollBox.value.scrollTop = scrollBox.value.scrollHeight }) }
 onMounted(async () => {
@@ -165,5 +200,31 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.mono { font-family: monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+.chat-layout { display: flex; gap: 18px; height: calc(100vh - 130px); }
+.conv-list { width: 238px; flex: none; overflow: auto; padding-right: 4px; }
+.conv-item { padding: 10px 12px; cursor: pointer; border-radius: 12px; margin-bottom: 6px;
+  background: #fff; border: 1px solid #d8e2dd; }
+.conv-item:hover { border-color: #9fc9bb; }
+.conv-item.active { background: #e3f0eb; border-color: #0e6b5c; }
+.conv-title { margin-bottom: 6px; word-break: break-all; }
+.chat-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.messages { flex: 1; overflow: auto; padding-right: 6px; }
+.msg { display: flex; margin: 12px 0; }
+.msg.user { justify-content: flex-end; }
+.bubble { max-width: min(860px, 92%); background: #fff; border: 1px solid #d8e2dd;
+  border-radius: 16px; padding: 12px 16px; }
+.msg.user .bubble { background: #e3f0eb; border-color: #bcd8cf; border-bottom-right-radius: 4px; }
+.msg.assistant .bubble { border-bottom-left-radius: 4px; }
+.plan-card { border: 1px solid #e3c58f; border-left: 4px solid #c47b12; border-radius: 14px; }
+.conflict-box { border: 1px solid #ecd9ae; border-radius: 10px; padding: 10px; margin: 8px 0; }
+.suggestions { border: 1px solid #d8e2dd; border-radius: 12px; background: #fff;
+  margin-top: 8px; max-height: 180px; overflow: auto; }
+.suggestion { padding: 8px 12px; cursor: pointer; }
+.suggestion:hover { background: #eef5f2; }
+.composer { display: flex; gap: 8px; margin-top: 10px; align-items: flex-end; }
+@media (max-width: 820px) {
+  .chat-layout { flex-direction: column; height: auto; }
+  .conv-list { width: auto; max-height: 180px; }
+  .messages { min-height: 300px; }
+}
 </style>

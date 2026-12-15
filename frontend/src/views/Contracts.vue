@@ -1,111 +1,80 @@
 <template>
-  <el-alert v-if="!pid" title="请先选择或新建项目" type="info" />
+  <n-alert v-if="!pid" type="info" title="请先选择或新建项目" />
   <template v-else>
-    <div style="margin-bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <el-button type="primary" :loading="syncing" @click="sync">同步 Apifox</el-button>
-      <el-button :loading="detecting" @click="detect">本地变更检测</el-button>
-      <el-button @click="openConfig">Apifox 服务配置</el-button>
-      <span style="color:#909399">{{ serviceNames.length ? `已配置：${serviceNames.join('、')}` : '未配置 Apifox 服务' }}</span>
-      <el-tag v-if="pendingImpacts.length" type="warning">待处理影响 {{ pendingImpacts.length }}</el-tag>
+    <div class="toolbar">
+      <n-button type="primary" :loading="syncing" @click="sync">同步 Apifox</n-button>
+      <n-button :loading="detecting" @click="detect">本地变更检测</n-button>
+      <n-button @click="openConfig">Apifox 服务配置</n-button>
+      <span class="muted">{{ serviceNames.length ? `已配置：${serviceNames.join('、')}` : '未配置 Apifox 服务' }}</span>
+      <n-tag v-if="pendingImpacts.length" type="warning" :bordered="false">
+        待处理影响 {{ pendingImpacts.length }}</n-tag>
     </div>
-    <el-alert v-if="warning" :title="warning" type="warning" show-icon style="margin-bottom:12px" />
+    <n-alert v-if="warning" type="warning" :title="warning" style="margin-bottom:14px" />
 
-    <el-card v-if="lastChanges.length" shadow="never" style="margin-bottom:12px">
-      <template #header><strong>最近同步变更清单</strong></template>
+    <n-card v-if="lastChanges.length" size="small" title="最近同步变更清单"
+            style="margin-bottom:14px;border-radius:14px">
       <p v-for="(t, i) in lastChanges" :key="i" style="margin:4px 0">
-        <el-tag size="small" :type="t.includes('删除接口') ? 'danger' : 'info'">{{ t }}</el-tag>
+        <n-tag size="small" :bordered="false" :type="t.includes('删除接口') ? 'error' : 'default'">{{ t }}</n-tag>
       </p>
-    </el-card>
+    </n-card>
 
-    <el-card shadow="never" style="margin-bottom:12px">
+    <n-card size="small" style="margin-bottom:14px;border-radius:14px">
       <template #header>
         <strong>变更影响清单</strong>
-        <el-radio-group v-model="impactFilter" size="small" style="margin-left:12px" @change="loadImpacts">
-          <el-radio-button value="pending">待处理</el-radio-button>
-          <el-radio-button value="">全部</el-radio-button>
-        </el-radio-group>
+        <n-radio-group v-model:value="impactFilter" size="small" style="margin-left:12px"
+                       @update:value="loadImpacts">
+          <n-radio-button value="pending">待处理</n-radio-button>
+          <n-radio-button value="">全部</n-radio-button>
+        </n-radio-group>
       </template>
-      <el-empty v-if="!impacts.length" description="暂无影响项" :image-size="60" />
-      <el-table v-else :data="impacts" size="small">
-        <el-table-column label="来源" width="200">
-          <template #default="{ row }">
-            {{ { contract: '契约变更', functional_case: '功能用例变更', reference: '引用文件变更' }[row.source_type] || row.source_type }}
-            <div style="color:#909399">{{ row.source_id }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column label="受影响" width="110">
-          <template #default="{ row }">{{ row.affected_asset_id }}</template>
-        </el-table-column>
-        <el-table-column label="变更说明">
-          <template #default="{ row }">
-            <el-tag v-if="row.is_breaking" size="small" type="danger" style="margin-right:6px">破坏性</el-tag>
-            {{ row.summary }}
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag size="small" :type="{ pending: 'warning', resolved: 'success', ignored: 'info' }[row.status]">
-              {{ { pending: '待处理', resolved: '已同步', ignored: '已忽略' }[row.status] }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="280">
-          <template #default="{ row }">
-            <template v-if="row.status === 'pending'">
-              <el-button size="small" type="primary" :loading="acting === row.id"
-                :disabled="isApiRemoved(row)" @click="aiSync(row)">AI 同步</el-button>
-              <el-button size="small" :loading="acting === row.id" @click="ack(row)">确认无需修改</el-button>
-              <el-button size="small" :loading="acting === row.id" @click="ignore(row)">忽略</el-button>
-              <div v-if="isApiRemoved(row)" style="color:#f56c6c">接口已删除，等人工处理</div>
-            </template>
-          </template>
-        </el-table-column>
-      </el-table>
+      <n-empty v-if="!impacts.length" description="暂无影响项" />
+      <n-data-table v-else size="small" :columns="impactColumns" :data="impacts"
+                    :row-key="r => r.id" :bordered="false" :scroll-x="860" />
       <DraftCard v-if="syncDraftId" :draft-id="syncDraftId" :refresh-key="draftKey" @changed="onDraftChanged" />
-    </el-card>
+    </n-card>
 
-    <el-table :data="rows" @row-click="open" style="cursor:pointer">
-      <el-table-column prop="service" label="服务" width="160" />
-      <el-table-column prop="method" label="方法" width="90" />
-      <el-table-column prop="path" label="路径" />
-      <el-table-column prop="summary" label="说明" />
-    </el-table>
-    <el-drawer v-model="show" :title="detail?.api_key" size="55%">
-      <template v-if="detail">
-        <template v-for="sec in sections" :key="sec.key">
-          <h4>{{ sec.label }}</h4>
-          <el-table :data="detail[sec.key]" size="small">
-            <el-table-column prop="path" label="字段" />
-            <el-table-column prop="type" label="类型" width="90" />
-            <el-table-column label="必填" width="70"><template #default="{ row }">{{ row.required ? '是' : '' }}</template></el-table-column>
-            <el-table-column prop="description" label="说明" />
-          </el-table>
+    <n-data-table :columns="columns" :data="rows" :row-key="r => r.api_key"
+                  :row-props="rowProps" :bordered="false" class="page-card" :scroll-x="760" />
+    <n-drawer v-model:show="show" width="min(720px,94vw)">
+      <n-drawer-content :title="detail?.api_key || ''" closable>
+        <template v-if="detail">
+          <template v-for="sec in sections" :key="sec.key">
+            <h4>{{ sec.label }}</h4>
+            <n-data-table size="small" :columns="fieldColumns" :data="detail[sec.key]"
+                          :row-key="r => r.path" :bordered="false" />
+          </template>
         </template>
-      </template>
-    </el-drawer>
+      </n-drawer-content>
+    </n-drawer>
 
-    <el-dialog v-model="showConfig" title="Apifox 服务配置" width="720px">
-      <el-alert v-if="warning" :title="warning" type="warning" show-icon style="margin-bottom:12px" />
-      <div v-for="(row, i) in configRows" :key="i"
-        style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
-        <el-input v-model="row.name" placeholder="服务名，如 vonci" style="width:150px" />
-        <el-input v-model="row.share_url" placeholder="Apifox 分享链接" style="flex:1" />
-        <el-input v-model="row.password" type="password" show-password
-          :placeholder="row.password_set ? '已设置（*** 保留原密码）' : '分享密码'" style="width:200px" />
-        <el-tag v-if="row.password_set" size="small" :type="row.encrypted ? 'success' : 'warning'">
-          {{ row.encrypted ? '已加密' : '明文' }}</el-tag>
-        <el-button size="small" @click="configRows.splice(i, 1)">删除</el-button>
+    <n-modal v-model:show="showConfig" preset="card" title="Apifox 服务配置"
+             style="width:min(720px,94vw)">
+      <n-alert v-if="warning" type="warning" :title="warning" style="margin-bottom:12px" />
+      <div v-for="(row, i) in configRows" :key="i" class="config-row">
+        <n-input v-model:value="row.name" placeholder="服务名，如 vonci" style="width:150px" />
+        <n-input v-model:value="row.share_url" placeholder="Apifox 分享链接" style="flex:1;min-width:140px" />
+        <n-input v-model:value="row.password" type="password" show-password-on="click"
+                 :placeholder="row.password_set ? '已设置（*** 保留原密码）' : '分享密码'" style="width:190px" />
+        <n-tag v-if="row.password_set" size="small" :bordered="false"
+               :type="row.encrypted ? 'success' : 'warning'">
+          {{ row.encrypted ? '已加密' : '明文' }}</n-tag>
+        <n-button size="small" @click="configRows.splice(i, 1)">删除</n-button>
       </div>
-      <el-button size="small" @click="configRows.push({ name: '', share_url: '', password: '' })">加一个服务</el-button>
+      <n-button size="small" @click="configRows.push({ name: '', share_url: '', password: '' })">加一个服务</n-button>
       <template #footer>
-        <el-button @click="showConfig = false">取消</el-button>
-        <el-button type="primary" @click="saveConfig">保存</el-button>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <n-button @click="showConfig = false">取消</n-button>
+          <n-button type="primary" @click="saveConfig">保存</n-button>
+        </div>
       </template>
-    </el-dialog>
+    </n-modal>
   </template>
 </template>
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ref, computed, h, onMounted } from 'vue'
+import { NAlert, NButton, NTag, NCard, NRadioGroup, NRadioButton, NEmpty, NDataTable,
+         NDrawer, NDrawerContent, NModal, NInput, NSpace } from 'naive-ui'
+import { message, errText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
 const props = defineProps({ pid: Number })
@@ -122,7 +91,49 @@ const sections = [
 ]
 const pendingImpacts = computed(() => impacts.value.filter(i => i.status === 'pending'))
 const isApiRemoved = (row) => (row.detail?.changes || []).some(c => c.change_type === 'api_removed')
-const err = (e) => ElMessage.error(e.response?.data?.detail || e.message)
+const err = (e) => message.error(errText(e))
+
+const columns = [
+  { title: '服务', key: 'service', width: 160 },
+  { title: '方法', key: 'method', width: 90,
+    render: (row) => h(NTag, { size: 'small', bordered: false,
+      type: row.method === 'GET' ? 'info' : 'primary' }, { default: () => row.method }) },
+  { title: '路径', key: 'path' },
+  { title: '说明', key: 'summary' },
+]
+const fieldColumns = [
+  { title: '字段', key: 'path' },
+  { title: '类型', key: 'type', width: 90 },
+  { title: '必填', key: 'required', width: 60, render: (row) => row.required ? '是' : '' },
+  { title: '说明', key: 'description' },
+]
+const impactColumns = [
+  { title: '来源', key: 'source', width: 190, render: (row) => h('div', [
+      { contract: '契约变更', functional_case: '功能用例变更', reference: '引用文件变更' }[row.source_type] || row.source_type,
+      h('div', { class: 'muted' }, row.source_id) ]) },
+  { title: '受影响', key: 'affected_asset_id', width: 110 },
+  { title: '变更说明', key: 'summary', render: (row) => h('span', [
+      row.is_breaking ? h(NTag, { size: 'small', type: 'error', bordered: false, style: 'margin-right:6px' },
+        { default: () => '破坏性' }) : null,
+      row.summary ]) },
+  { title: '状态', key: 'status', width: 90, render: (row) =>
+      h(NTag, { size: 'small', bordered: false,
+        type: { pending: 'warning', resolved: 'success', ignored: 'default' }[row.status] },
+        { default: () => ({ pending: '待处理', resolved: '已同步', ignored: '已忽略' }[row.status]) }) },
+  { title: '操作', key: 'ops', width: 280, render: (row) => row.status !== 'pending' ? null
+      : h('div', [
+          h(NSpace, { size: 6 }, { default: () => [
+            h(NButton, { size: 'small', type: 'primary', loading: acting.value === row.id,
+              disabled: isApiRemoved(row), onClick: () => aiSync(row) }, { default: () => 'AI 同步' }),
+            h(NButton, { size: 'small', loading: acting.value === row.id,
+              onClick: () => ack(row) }, { default: () => '确认无需修改' }),
+            h(NButton, { size: 'small', loading: acting.value === row.id,
+              onClick: () => ignore(row) }, { default: () => '忽略' }),
+          ] }),
+          isApiRemoved(row) ? h('div', { class: 'err-text' }, '接口已删除，等人工处理') : null,
+        ]) },
+]
+const rowProps = (row) => ({ style: 'cursor:pointer', onClick: () => open(row) })
 
 async function load() {
   if (!props.pid) return
@@ -143,7 +154,7 @@ function showResult(r, label) {
   const changes = r.results.flatMap(x => x.change_texts || [])
   const imps = r.results.flatMap(x => x.impacts || [])
   lastChanges.value = changes
-  ElMessage.success(`${label}完成：${changes.length} 项变更，${imps.length} 条受影响用例`)
+  message.success(`${label}完成：${changes.length} 项变更，${imps.length} 条受影响用例`)
   load()
 }
 async function sync() {
@@ -155,7 +166,7 @@ async function detect() {
   detecting.value = true
   try {
     const r = await api.detectContracts(props.pid)
-    if (!r.results.length) ElMessage.info(r.message || '无变更')
+    if (!r.results.length) message.info(r.message || '无变更')
     else showResult(r, '本地变更检测')
   } catch (e) { err(e) }
   detecting.value = false
@@ -166,7 +177,7 @@ async function aiSync(row) {
     const r = await api.impactSyncDraft(props.pid, row.id)
     syncDraftId.value = r.draft.id
     draftKey.value++
-    ElMessage.success(`已生成 ${row.affected_asset_id} 同步草案，采纳后影响关闭`)
+    message.success(`已生成 ${row.affected_asset_id} 同步草案，采纳后影响关闭`)
   } catch (e) { err(e) }
   acting.value = null
 }
@@ -174,7 +185,7 @@ async function ack(row) {
   acting.value = row.id
   try {
     await api.impactAck(props.pid, row.id)
-    ElMessage.success(`${row.affected_asset_id} 已确认无需修改，covers 已刷齐`)
+    message.success(`${row.affected_asset_id} 已确认无需修改，covers 已刷齐`)
     load()
   } catch (e) { err(e) }
   acting.value = null
@@ -206,8 +217,11 @@ async function saveConfig() {
     warning.value = cfg.warning || ''
     serviceNames.value = Object.keys(cfg.services)
     showConfig.value = false
-    ElMessage.success('Apifox 服务配置已保存（密码脱敏）')
+    message.success('Apifox 服务配置已保存（密码脱敏）')
   } catch (e) { err(e) }
 }
 onMounted(load)
 </script>
+<style scoped>
+.config-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; flex-wrap: wrap; }
+</style>

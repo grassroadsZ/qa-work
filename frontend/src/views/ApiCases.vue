@@ -1,128 +1,130 @@
 <template>
-  <el-alert v-if="!pid" title="请先选择或新建项目" type="info" />
+  <n-alert v-if="!pid" type="info" title="请先选择或新建项目" />
   <template v-else>
-    <div style="margin-bottom:12px;display:flex;gap:8px;align-items:center">
+    <div class="toolbar">
       <span>执行环境</span>
-      <el-select v-model="envId" placeholder="选择环境" style="width:240px">
-        <el-option v-for="e in envs" :key="e.id" :label="e.name" :value="e.id" />
-      </el-select>
-      <el-button @click="$router.push('/environments')">管理环境</el-button>
-      <span v-if="!envs.length" style="color:#e6a23c">还没有环境，先去环境页新建（指向 dev-mock 或测试环境）</span>
-      <span style="flex:1" />
+      <n-select v-model:value="envId" placeholder="选择环境" style="width:220px" :options="envOptions" />
+      <n-button @click="$router.push('/environments')">管理环境</n-button>
+      <span v-if="!envs.length" class="warn-text">还没有环境，先去环境页新建（指向 dev-mock 或测试环境）</span>
+      <span class="spacer" />
       <span>并发数</span>
-      <el-input-number v-model="concurrency" :min="1" :max="20" size="small" style="width:110px" />
-      <el-input v-model="batchTags" placeholder="标签筛选（逗号分隔）" size="small" style="width:180px" />
-      <el-button type="success" :loading="batchRunning" @click="executeBatch">
+      <n-input-number v-model:value="concurrency" :min="1" :max="20" size="small" style="width:100px" />
+      <n-input v-model:value="batchTags" placeholder="标签筛选（逗号分隔）" size="small" style="width:180px" />
+      <n-button type="success" :loading="batchRunning" @click="executeBatch">
         批量执行{{ selected.length ? `（已勾选 ${selected.length} 条）` : batchTags ? '（按标签）' : '（全部）' }}
-      </el-button>
+      </n-button>
     </div>
-    <el-card v-if="batch" shadow="never" style="margin-bottom:12px">
+    <n-card v-if="batch" size="small" style="margin-bottom:14px;border-radius:14px">
       <template #header>
         <strong>批次 #{{ batch.id }}</strong>
-        <el-tag size="small" :type="batch.status === 'completed' ? (batch.failed_count ? 'danger' : 'success') : 'warning'" style="margin-left:8px">
-          {{ batch.status === 'completed' ? '已完成' : '执行中' }}</el-tag>
+        <n-tag size="small" :bordered="false" style="margin-left:8px"
+               :type="batch.status === 'completed' ? (batch.failed_count ? 'error' : 'success') : 'warning'">
+          {{ batch.status === 'completed' ? '已完成' : '执行中' }}</n-tag>
         <span style="margin-left:12px">进度 {{ batch.finished_count }}/{{ batch.total_count }}
           · 通过 {{ batch.counts.passed }} · 失败 {{ batch.counts.failed + batch.counts.error }}
           · 跳过 {{ batch.counts.skipped }} · 并发 {{ batch.filter.concurrency }}</span>
-        <el-progress :percentage="batch.progress_percent" style="margin-top:8px" />
+        <n-progress type="line" :percentage="batch.progress_percent" style="margin-top:8px" />
       </template>
-      <el-table :data="batch.executions" size="small" @row-click="(r) => $router.push(`/reports/${r.id}`)" style="cursor:pointer">
-        <el-table-column prop="api_case_id" label="接口用例" width="120" />
-        <el-table-column label="结果" width="110">
-          <template #default="{ row }"><el-tag size="small" :type="tagType(row.status)">{{ label(row.status) }}</el-tag></template>
-        </el-table-column>
-        <el-table-column label="账号池账号" width="160">
-          <template #default="{ row }">{{ Object.values(row.summary?.picked_accounts || {}).join(', ') || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="断言" width="110">
-          <template #default="{ row }">{{ row.summary?.passed_assertions ?? '-' }}/{{ row.summary?.total_assertions ?? '-' }}</template>
-        </el-table-column>
-        <el-table-column label="说明"><template #default="{ row }">{{ row.summary?.message || '' }}</template></el-table-column>
-      </el-table>
-      <p v-if="batch.by_functional_case?.length" style="margin:10px 0 0;color:#606266">
+      <n-data-table size="small" :columns="batchColumns" :data="batch.executions"
+                    :row-key="r => r.id" :row-props="batchRowProps" :bordered="false" />
+      <p v-if="batch.by_functional_case?.length" style="margin:10px 0 0">
         按功能用例汇总：
-        <el-tag v-for="f in batch.by_functional_case" :key="f.fc_id" size="small" style="margin-right:6px"
-          :type="f.status === 'passed' ? 'success' : f.status === 'failed' ? 'danger' : 'warning'">
-          {{ f.fc_id }} 通过 {{ f.passed }}/{{ f.total }}</el-tag>
+        <n-tag v-for="f in batch.by_functional_case" :key="f.fc_id" size="small" :bordered="false"
+               style="margin-right:6px"
+               :type="f.status === 'passed' ? 'success' : f.status === 'failed' ? 'error' : 'warning'">
+          {{ f.fc_id }} 通过 {{ f.passed }}/{{ f.total }}</n-tag>
       </p>
-    </el-card>
-    <el-table :data="rows" @row-click="open" @selection-change="selected = $event" style="cursor:pointer">
-      <el-table-column type="selection" width="45" />
-      <el-table-column prop="id" label="编号" width="110" />
-      <el-table-column prop="title" label="标题" />
-      <el-table-column prop="version" label="版本" width="70" />
-      <el-table-column prop="status" label="状态" width="100" />
-      <el-table-column label="同步状态" width="150">
-        <template #default="{ row }">
-          <el-tag v-if="row.coverage_status === 'stale'" size="small" type="danger">已过期</el-tag>
-          <el-tag v-else-if="row.coverage_status === 'uncovered'" size="small" type="info">未覆盖</el-tag>
-          <el-tag v-else size="small" type="success">已同步</el-tag>
-          <el-tag v-if="row.pending_impacts" size="small" type="warning" style="margin-left:4px">
-            待同步 {{ row.pending_impacts }}</el-tag>
+    </n-card>
+    <n-data-table :columns="columns" :data="rows" :row-key="r => r.id" :row-props="rowProps"
+                  v-model:checked-row-keys="checkedKeys" :bordered="false" class="page-card"
+                  :scroll-x="1080" />
+    <n-drawer v-model:show="show" width="min(720px,94vw)">
+      <n-drawer-content :title="detail ? detail.id + ' ' + detail.title : ''" closable>
+        <template v-if="detail">
+          <h4>执行历史</h4>
+          <n-data-table size="small" :columns="historyColumns" :data="history"
+                        :row-key="r => r.id" :row-props="batchRowProps" :bordered="false"
+                        style="margin-bottom:16px" />
+          <pre class="mono">{{ detail.raw_yaml }}</pre>
         </template>
-      </el-table-column>
-      <el-table-column label="include" width="170">
-        <template #default="{ row }">
-          <span v-if="row.includes?.length">引用 {{ row.includes.join(', ') }}</span>
-          <span v-if="row.included_by?.length" style="color:#909399"> 被 {{ row.included_by.join(', ') }} 引用</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="覆盖验证点">
-        <template #default="{ row }">{{ (row.covers || []).map(c => c.point).join(', ') }}</template>
-      </el-table-column>
-      <el-table-column label="步骤数" width="80">
-        <template #default="{ row }">{{ (row.setup || []).length + (row.steps || []).length }}</template>
-      </el-table-column>
-      <el-table-column label="最近执行" width="150">
-        <template #default="{ row }">
-          <el-tag v-if="lastExec[row.id]" size="small" :type="tagType(lastExec[row.id].status)"
-            @click.stop="$router.push(`/reports/${lastExec[row.id].id}`)">
-            #{{ lastExec[row.id].id }} {{ label(lastExec[row.id].status) }}</el-tag>
-          <span v-else style="color:#909399">未执行</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="220">
-        <template #default="{ row }">
-          <el-button size="small" type="primary" :loading="running === row.id"
-            @click.stop="execute(row)">执行</el-button>
-          <el-button size="small" @click.stop="toChat(row)">对话调整</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    <el-drawer v-model="show" :title="detail?.id + ' ' + detail?.title" size="55%">
-      <template v-if="detail">
-        <h4>执行历史</h4>
-        <el-table :data="history" size="small" @row-click="(r) => $router.push(`/reports/${r.id}`)"
-          style="cursor:pointer;margin-bottom:16px">
-          <el-table-column prop="id" label="#" width="60" />
-          <el-table-column label="结果" width="100">
-            <template #default="{ row }"><el-tag size="small" :type="tagType(row.status)">{{ label(row.status) }}</el-tag></template>
-          </el-table-column>
-          <el-table-column prop="started_at" label="开始时间" />
-          <el-table-column label="断言" width="110">
-            <template #default="{ row }">{{ row.summary?.passed_assertions }}/{{ row.summary?.total_assertions }}</template>
-          </el-table-column>
-        </el-table>
-        <pre style="white-space:pre-wrap">{{ detail.raw_yaml }}</pre>
-      </template>
-    </el-drawer>
+      </n-drawer-content>
+    </n-drawer>
   </template>
 </template>
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, h, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { NAlert, NSelect, NButton, NInput, NInputNumber, NCard, NTag, NProgress,
+         NDataTable, NDrawer, NDrawerContent, NSpace } from 'naive-ui'
+import { message, errText } from '../ui'
 import { api } from '../api'
 const props = defineProps({ pid: Number })
 const router = useRouter()
 const rows = ref([]), detail = ref(null), show = ref(false)
 const envs = ref([]), envId = ref(null), running = ref(null)
 const lastExec = ref({}), history = ref([])
-const selected = ref([]), concurrency = ref(2), batchTags = ref('')
+const checkedKeys = ref([]), concurrency = ref(2), batchTags = ref('')
 const batch = ref(null), batchRunning = ref(false)
 let batchTimer = null
 const label = (s) => ({ passed: '通过', failed: '失败', error: '错误', skipped: '跳过' }[s] || s)
-const tagType = (s) => ({ passed: 'success', failed: 'danger', error: 'danger', skipped: 'info' }[s] || 'info')
+const tagType = (s) => ({ passed: 'success', failed: 'error', error: 'error', skipped: 'default' }[s] || 'default')
+const envOptions = computed(() => envs.value.map(e => ({ label: e.name, value: e.id })))
+const selected = computed(() => rows.value.filter(r => checkedKeys.value.includes(r.id)))
+const statusTag = (s) => h(NTag, { size: 'small', type: tagType(s), bordered: false },
+  { default: () => label(s) })
+
+const columns = [
+  { type: 'selection' },
+  { title: '编号', key: 'id', width: 100 },
+  { title: '标题', key: 'title', width: 140, ellipsis: { tooltip: true } },
+  { title: '版本', key: 'version', width: 60 },
+  { title: '状态', key: 'status', width: 80 },
+  { title: '同步状态', key: 'sync', width: 130, render: (row) => h(NSpace, { size: 4 }, { default: () => [
+      h(NTag, { size: 'small', bordered: false,
+        type: row.coverage_status === 'stale' ? 'error' : row.coverage_status === 'uncovered' ? 'default' : 'success' },
+        { default: () => row.coverage_status === 'stale' ? '已过期' : row.coverage_status === 'uncovered' ? '未覆盖' : '已同步' }),
+      row.pending_impacts ? h(NTag, { size: 'small', type: 'warning', bordered: false },
+        { default: () => `待同步 ${row.pending_impacts}` }) : null,
+  ] }) },
+  { title: 'include', key: 'include', width: 100, ellipsis: { tooltip: true }, render: (row) => [
+      row.includes?.length ? `引用 ${row.includes.join(', ')}` : '',
+      row.included_by?.length ? h('span', { class: 'muted' }, ` 被 ${row.included_by.join(', ')} 引用`) : '',
+  ] },
+  { title: '覆盖验证点', key: 'covers', width: 130, ellipsis: { tooltip: true }, render: (row) => (row.covers || []).map(c => c.point).join(', ') },
+  { title: '步骤数', key: 'steps', width: 70,
+    render: (row) => (row.setup || []).length + (row.steps || []).length },
+  { title: '最近执行', key: 'last', width: 120, render: (row) => lastExec.value[row.id]
+      ? h(NTag, { size: 'small', type: tagType(lastExec.value[row.id].status), bordered: false,
+          style: 'cursor:pointer',
+          onClick: (e) => { e.stopPropagation(); router.push(`/reports/${lastExec.value[row.id].id}`) } },
+          { default: () => `#${lastExec.value[row.id].id} ${label(lastExec.value[row.id].status)}` })
+      : h('span', { class: 'muted' }, '未执行') },
+  { title: '操作', key: 'ops', width: 165, render: (row) => h(NSpace, { size: 6 }, { default: () => [
+      h(NButton, { size: 'small', type: 'primary', loading: running.value === row.id,
+        onClick: (e) => { e.stopPropagation(); execute(row) } }, { default: () => '执行' }),
+      h(NButton, { size: 'small',
+        onClick: (e) => { e.stopPropagation(); toChat(row) } }, { default: () => '对话调整' }),
+  ] }) },
+]
+const batchColumns = [
+  { title: '接口用例', key: 'api_case_id', width: 120 },
+  { title: '结果', key: 'status', width: 100, render: (row) => statusTag(row.status) },
+  { title: '账号池账号', key: 'accounts', width: 160,
+    render: (row) => Object.values(row.summary?.picked_accounts || {}).join(', ') || '-' },
+  { title: '断言', key: 'assertions', width: 100,
+    render: (row) => `${row.summary?.passed_assertions ?? '-'}/${row.summary?.total_assertions ?? '-'}` },
+  { title: '说明', key: 'message', render: (row) => row.summary?.message || '' },
+]
+const historyColumns = [
+  { title: '#', key: 'id', width: 60 },
+  { title: '结果', key: 'status', width: 100, render: (row) => statusTag(row.status) },
+  { title: '开始时间', key: 'started_at' },
+  { title: '断言', key: 'assertions', width: 100,
+    render: (row) => `${row.summary?.passed_assertions}/${row.summary?.total_assertions}` },
+]
+const rowProps = (row) => ({ style: 'cursor:pointer', onClick: () => open(row) })
+const batchRowProps = (row) => ({ style: 'cursor:pointer', onClick: () => router.push(`/reports/${row.id}`) })
+
 async function load() {
   if (!props.pid) return
   rows.value = await api.apiCases(props.pid)
@@ -138,22 +140,22 @@ async function open(row) {
   show.value = true
 }
 async function execute(row) {
-  if (!envId.value) { ElMessage.warning('先选择执行环境'); return }
+  if (!envId.value) { message.warning('先选择执行环境'); return }
   localStorage.setItem(`env-${props.pid}`, envId.value)
   running.value = row.id
   try {
     const r = await api.execute(props.pid, { api_case_id: row.id, environment_id: envId.value })
-    ElMessage[r.status === 'passed' ? 'success' : 'warning'](
+    message[r.status === 'passed' ? 'success' : 'warning'](
       `${row.id} 执行${label(r.status)}（#${r.id}）`)
     router.push(`/reports/${r.id}`)
-  } catch (e) { ElMessage.error(e.response?.data?.detail || e.message) }
+  } catch (e) { message.error(errText(e)) }
   running.value = null
 }
 function toChat(row) {
   router.push({ path: '/chat', query: { prefill: `调整接口用例 ${row.id}《${row.title}》：` } })
 }
 async function executeBatch() {
-  if (!envId.value) { ElMessage.warning('先选择执行环境'); return }
+  if (!envId.value) { message.warning('先选择执行环境'); return }
   localStorage.setItem(`env-${props.pid}`, envId.value)
   batchRunning.value = true
   try {
@@ -162,17 +164,17 @@ async function executeBatch() {
       ac_ids: selected.value.map(r => r.id),
       tags: selected.value.length ? [] : batchTags.value.split(/[,，]/).map(x => x.trim()).filter(Boolean),
     })
-    ElMessage.success(`批次 #${batch.value.id} 已创建，共 ${batch.value.total_count} 条，并发 ${concurrency.value}`)
+    message.success(`批次 #${batch.value.id} 已创建，共 ${batch.value.total_count} 条，并发 ${concurrency.value}`)
     clearInterval(batchTimer)
     batchTimer = setInterval(async () => {
       batch.value = await api.batch(props.pid, batch.value.id)
       if (batch.value.status === 'completed') {
         clearInterval(batchTimer); batchRunning.value = false; load()
-        ElMessage[batch.value.failed_count ? 'warning' : 'success'](
+        message[batch.value.failed_count ? 'warning' : 'success'](
           `批次 #${batch.value.id} 完成：通过 ${batch.value.passed_count}/${batch.value.total_count}`)
       }
     }, 1000)
-  } catch (e) { ElMessage.error(e.response?.data?.detail || e.message); batchRunning.value = false }
+  } catch (e) { message.error(errText(e)); batchRunning.value = false }
 }
 onMounted(load)
 </script>

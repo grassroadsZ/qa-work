@@ -10,7 +10,9 @@ cd ../backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --por
 ```
 打开 http://127.0.0.1:8000
 
-顶栏「删除项目」只删平台运行时数据（对话/草案/执行/审计等），资产 Git 仓库保留在磁盘上；要彻底清除再手动删资产目录。
+## 前端
+Vue 3 + Naive UI（图标 @vicons/ionicons5），左右布局：左侧深墨绿侧边栏（logo/项目选择/垂直菜单），右侧内容区，移动端侧边栏抽屉式折叠。主题在 `frontend/src/theme.js`（themeOverrides 墨绿/深青系），消息/确认框走 `frontend/src/ui.js` 离散 API。改完前端需 `cd frontend && npm run build`，后端托管 dist。
+侧边栏「删除项目」只删平台运行时数据（对话/草案/执行/审计等），资产 Git 仓库保留在磁盘上；要彻底清除再手动删资产目录。
 
 ## dev-mock（模拟券商服务，M1-M5 自测）
 ```bash
