@@ -9,7 +9,7 @@ import yaml
 from sqlalchemy.orm import Session
 
 from .. import models
-from . import cases, dependencies, gates, git_repo, requirement_points as rp_svc
+from . import cases, contract, dependencies, gates, git_repo, requirement_points as rp_svc
 
 LOCATIONS = ("path_params", "query", "headers", "body_fields", "response_fields")
 LOC_LABEL = {"path_params": "路径参数", "query": "Query 参数", "headers": "请求头",
@@ -45,8 +45,9 @@ def diff_contracts(old_ops: list[dict], new_ops: list[dict]) -> list[dict]:
 
     同位置一删一增且类型相同 → 疑似改名（renames），给 AI 同步做字段映射。
     """
-    old = {o["api_key"]: o for o in old_ops}
-    new = {o["api_key"]: o for o in new_ops}
+    # 同接口多份文档（限价/市价）先合并，diff 以合并结果为准
+    old = {o["api_key"]: o for o in contract.merge_ops(old_ops)}
+    new = {o["api_key"]: o for o in contract.merge_ops(new_ops)}
     changes = []
     for key in sorted(new.keys() - old.keys()):
         changes.append({"api_key": key, "change_type": "api_added", "is_breaking": False,

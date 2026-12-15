@@ -12,21 +12,25 @@
     </RouterLink>
 
     <!-- 项目 -->
-    <div class="mx-4 rounded-2xl border border-[#e8e8ed] bg-[#f5f5f7] p-4">
+    <div class="mx-4 min-w-0 overflow-hidden rounded-2xl border border-[#e8e8ed] bg-[#f5f5f7] p-4">
       <div class="mb-2 flex items-center gap-1.5 text-xs text-[#6e6e73]">
-        <UIcon name="i-lucide-folder-git-2" class="size-3.5" /> 当前项目
+        <UIcon name="i-lucide-folder-git-2" class="size-3.5 shrink-0" /> 当前项目
+        <span class="flex-1" />
+        <UButton color="neutral" variant="ghost" icon="i-lucide-trash-2" size="xs"
+                 class="-my-1 shrink-0 px-1 text-[#c0392b]"
+                 :disabled="!pid" aria-label="删除项目" title="删除项目" @click="$emit('remove')" />
       </div>
       <USelect :model-value="pid" :items="projectOptions" placeholder="选择项目" class="w-full"
                @update:model-value="$emit('update:pid', $event)" />
-      <p v-if="assetPath" class="mt-2 break-all text-[11px] leading-relaxed text-[#6e6e73]"
-         :title="assetPath">资产仓库：{{ assetPath }}</p>
-      <div class="mt-3 flex gap-2">
-        <UButton color="neutral" variant="outline" icon="i-lucide-plus" class="flex-1 justify-center whitespace-nowrap"
+      <p v-if="assetPath" class="mt-2 truncate font-mono text-[11px] leading-relaxed text-[#6e6e73]"
+         :title="`资产仓库：${assetPath}`">资产仓库：{{ assetPath }}</p>
+      <div class="mt-3 flex min-w-0 gap-2">
+        <UButton color="neutral" variant="outline" icon="i-lucide-plus" size="sm"
+                 class="min-w-0 flex-1 justify-center whitespace-nowrap px-2"
                  @click="$emit('create')">新建项目</UButton>
-        <UButton color="neutral" variant="outline" icon="i-lucide-pencil" class="flex-1 justify-center whitespace-nowrap"
+        <UButton color="neutral" variant="outline" icon="i-lucide-pencil" size="sm"
+                 class="min-w-0 flex-1 justify-center whitespace-nowrap px-2"
                  :disabled="!pid" @click="$emit('edit')">编辑项目</UButton>
-        <UButton color="neutral" variant="ghost" icon="i-lucide-trash-2" class="justify-center whitespace-nowrap text-[#c0392b]"
-                 :disabled="!pid" aria-label="删除项目" title="删除项目" @click="$emit('remove')" />
       </div>
     </div>
 
@@ -42,8 +46,8 @@
     <div class="border-t border-[#ececf0] px-6 py-4">
       <p v-if="aiMode === 'mock'" class="mb-1 text-xs text-[#b25e09]"
          title="未配置 Magpie 网关，本地规则生成器替身">本地规则模型，未接网关</p>
-      <p class="text-xs leading-relaxed text-[#6e6e73]">
-        需求 → 需求点 → 功能用例 → 接口用例<br>资产存 Git 仓库
+      <p class="whitespace-nowrap text-[11px] leading-relaxed text-[#6e6e73]">
+        需求 → 需求点 → 功能用例<br>→ 接口用例 · 资产存 Git 仓库
       </p>
     </div>
   </div>

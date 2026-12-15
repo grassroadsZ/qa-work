@@ -147,17 +147,27 @@ const isApiRemoved = (row) => (row.detail?.changes || []).some(c => c.change_typ
 const err = (e) => message.error(errText(e))
 
 const columns = [
-  { accessorKey: 'service', header: '服务' },
-  { id: 'method', header: '方法', cell: ({ row }) =>
+  { accessorKey: 'service', header: '服务', size: 120,
+    meta: { class: { th: 'w-[120px]', td: 'w-[120px] max-w-[120px] truncate' } },
+    cell: ({ row }) => h('span', { title: row.original.service }, row.original.service) },
+  { id: 'method', header: '方法', size: 88,
+    meta: { class: { th: 'w-[88px]', td: 'w-[88px]' } },
+    cell: ({ row }) =>
       badge(row.original.method === 'GET' ? 'info' : 'primary', row.original.method) },
-  { accessorKey: 'path', header: '路径' },
-  { accessorKey: 'summary', header: '说明' },
+  { accessorKey: 'path', header: '路径', size: 440,
+    meta: { class: { th: 'w-[440px]', td: 'w-[440px] max-w-[440px]' } },
+    cell: ({ row }) => h('span', { class: 'font-mono text-[13px] break-all', title: row.original.path }, row.original.path) },
+  { accessorKey: 'summary', header: '说明',
+    cell: ({ row }) => h('span', { class: 'block truncate', title: row.original.summary }, row.original.summary) },
 ]
 const fieldColumns = [
-  { accessorKey: 'path', header: '字段' },
-  { accessorKey: 'type', header: '类型' },
-  { id: 'required', header: '必填', cell: ({ row }) => row.original.required ? '是' : '' },
-  { accessorKey: 'description', header: '说明' },
+  { accessorKey: 'path', header: '字段',
+    cell: ({ row }) => h('span', { class: 'font-mono text-[13px] break-all', title: row.original.path }, row.original.path) },
+  { accessorKey: 'type', header: '类型', size: 96, meta: { class: { th: 'w-24', td: 'w-24' } } },
+  { id: 'required', header: '必填', size: 64, meta: { class: { th: 'w-16', td: 'w-16' } },
+    cell: ({ row }) => row.original.required ? '是' : '' },
+  { accessorKey: 'description', header: '说明',
+    cell: ({ row }) => h('span', { class: 'block max-w-[320px] truncate', title: row.original.description }, row.original.description) },
 ]
 const impactColumns = [
   { id: 'source', header: '来源', cell: ({ row }) => h('div', [

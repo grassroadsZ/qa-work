@@ -203,3 +203,11 @@ main .mono { background: #f5f5f7; border-radius: 10px; padding: 16px; }
 main .rounded-2xl, [role="dialog"] .rounded-2xl { border-radius: 16px !important; }
 main .rounded-xl, [role="dialog"] .rounded-xl { border-radius: 12px !important; }
 main .rounded-lg, [role="dialog"] .rounded-lg { border-radius: 10px !important; }
+
+/* 长文本/长路径不撑破版面：单元格封顶换行，徽章截断，图标不被挤压溢出 */
+main tbody td { max-width: 440px; overflow-wrap: anywhere; }
+main td span[data-slot="base"] {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; vertical-align: middle;
+}
+aside button svg, main button svg { flex-shrink: 0; }
