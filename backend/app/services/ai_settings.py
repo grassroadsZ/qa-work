@@ -116,6 +116,7 @@ AGENTS = [
     {"key": "change_sync", "name": "变更同步", "duty": "接口库/功能用例变更后最小修订受影响的接口用例", "role": "model"},
     {"key": "knowledge_qa", "name": "知识问答", "duty": "检索知识库与历史需求，带出处回答业务规则问题", "role": "model"},
     {"key": "knowledge_writer", "name": "知识 writer", "duty": "生成/修订知识条目草案，冲突标注不覆盖", "role": "model"},
+    {"key": "task_agent", "name": "通用任务", "duty": "理解一句话任务、规划步骤、调度工具执行并汇总", "role": "model"},
     {"key": "failure_analyst", "name": "失败分析", "duty": "读脱敏执行报告，失败分流缺陷/用例问题/环境问题", "role": "model"},
 ]
 _AGENTS_KEY = "ai.agents"

@@ -45,6 +45,7 @@ def _migrate():
         "execution_batches": [("callback_status", "VARCHAR(50)"),
                               ("callback_error", "TEXT"),
                               ("schedule_id", "INTEGER")],
+        "messages": [("task_id", "INTEGER")],
     }
     with engine.begin() as conn:
         for table, cols in additions.items():

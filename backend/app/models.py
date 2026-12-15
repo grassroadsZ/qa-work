@@ -58,7 +58,7 @@ class Conversation(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
     title: Mapped[str] = mapped_column(String(200), default="")
-    stage: Mapped[str] = mapped_column(String(50), default="idle")  # idle/awaiting_plan_confirm/reviewing_draft
+    stage: Mapped[str] = mapped_column(String(50), default="idle")  # idle/awaiting_plan_confirm/reviewing_draft/awaiting_task_confirm/task_running
     intent: Mapped[str] = mapped_column(String(50), nullable=True)
     pending_plan_json: Mapped[str] = mapped_column(Text, nullable=True)
     active_draft_id: Mapped[int] = mapped_column(Integer, nullable=True)
@@ -76,6 +76,7 @@ class Message(Base):
     referenced_files_json: Mapped[str] = mapped_column(Text, default="[]")
     agent_run_id: Mapped[int] = mapped_column(Integer, nullable=True)
     draft_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    task_id: Mapped[int] = mapped_column(Integer, nullable=True)  # 任务计划/进度卡绑定
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
 
@@ -262,3 +263,47 @@ class PlatformSetting(Base):
     key: Mapped[str] = mapped_column(String(100), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+class TaskRun(Base):
+    """通用任务 Agent 一次任务：计划全文/状态落库，步骤在 task_steps。
+
+    资产仍以 Git 为事实源；这里只存运行时计划、进度与汇总。
+    status: awaiting_confirm/running/done/failed/cancelled/partial
+    """
+    __tablename__ = "task_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"))
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    task_text: Mapped[str] = mapped_column(Text, default="")
+    plan_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(50), default="awaiting_confirm")
+    current_step: Mapped[str] = mapped_column(String(50), nullable=True)
+    result_summary: Mapped[str] = mapped_column(Text, nullable=True)
+    model_calls: Mapped[int] = mapped_column(Integer, default=0)  # 任务级模型调用（规划/汇总），上限 20
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    queued_messages_json: Mapped[str] = mapped_column(Text, default="[]")  # 运行中排队消息，步骤间读取
+    confirm_json: Mapped[str] = mapped_column(Text, default="{}")  # 环境覆盖/写接口/生产确认留痕
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+
+
+class TaskStep(Base):
+    """任务步骤：pending/running/done/failed/skipped；大报告存文件，result_json 只存汇总+引用。"""
+    __tablename__ = "task_steps"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_run_id: Mapped[int] = mapped_column(ForeignKey("task_runs.id"))
+    step_key: Mapped[str] = mapped_column(String(50))
+    title: Mapped[str] = mapped_column(String(300), default="")
+    tool: Mapped[str] = mapped_column(String(100))
+    args_json: Mapped[str] = mapped_column(Text, default="{}")
+    kind: Mapped[str] = mapped_column(String(50), default="readonly")  # readonly/draft/execute/model
+    status: Mapped[str] = mapped_column(String(50), default="pending")
+    progress_current: Mapped[int] = mapped_column(Integer, default=0)
+    progress_total: Mapped[int] = mapped_column(Integer, default=0)
+    result_json: Mapped[str] = mapped_column(Text, nullable=True)
+    error: Mapped[str] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)

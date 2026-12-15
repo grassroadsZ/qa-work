@@ -151,3 +151,10 @@ class RequirementPointUpdate(BaseModel):
 class RequirementPointSuggest(BaseModel):
     text: str
     requirement: str = ""
+
+
+class TaskConfirm(BaseModel):
+    environment_id: int | None = None  # 覆盖计划里执行步骤的环境
+    confirm_write_methods: bool = False  # 写接口巡检单独勾选确认
+    confirm_production: bool = False  # 生产环境二次确认
+    answers: list[PlanAnswer] = []  # 计划 questions 的回答

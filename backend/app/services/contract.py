@@ -68,8 +68,12 @@ def _fields(schema, prefix=""):
         name = str(name).strip()  # 真实 Apifox 文档里有带空格的字段名
         path = f"{prefix}.{name}" if prefix else name
         sub = sub if isinstance(sub, dict) else {}
-        out.append({"path": path, "type": sub.get("type", "object"),
-                    "required": name in required, "description": sub.get("description", "")})
+        field = {"path": path, "type": sub.get("type", "object"),
+                 "required": name in required, "description": sub.get("description", "")}
+        for k in ("example", "default", "enum"):
+            if sub.get(k) is not None:
+                field[k] = sub[k]
+        out.append(field)
         out.extend(_fields(sub, path))
     return out
 
@@ -114,8 +118,14 @@ def parse_openapi_file(path: Path, service: str) -> list[dict]:
                 p = _resolve(p, doc)
                 loc = loc_map.get(p.get("in"))
                 if loc:
-                    params[loc].append({"path": str(p.get("name", "")).strip(), "type": (p.get("schema") or {}).get("type", "string"),
-                                        "required": bool(p.get("required")), "description": p.get("description", "")})
+                    schema = p.get("schema") or {}
+                    param = {"path": str(p.get("name", "")).strip(), "type": schema.get("type", "string"),
+                             "required": bool(p.get("required")), "description": p.get("description", "")}
+                    for k in ("example", "default", "enum"):
+                        v = p.get(k) if p.get(k) is not None else schema.get(k)
+                        if v is not None:
+                            param[k] = v
+                    params[loc].append(param)
             body_schema = {}
             rb = op.get("requestBody") or {}
             for media in (rb.get("content") or {}).values():
@@ -160,6 +170,9 @@ def _merge_fields(docs: list[dict], loc: str) -> list[dict]:
                 cur = by_path[f["path"]]
                 if not cur.get("description") and f.get("description"):
                     cur["description"] = f["description"]
+                for k in ("example", "default", "enum"):
+                    if cur.get(k) is None and f.get(k) is not None:
+                        cur[k] = f[k]
     for path in order:
         by_path[path]["required"] = all(
             any(f["path"] == path and f.get("required") for f in doc.get(loc) or [])

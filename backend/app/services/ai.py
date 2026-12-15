@@ -6,6 +6,7 @@ from __future__ import annotations
 未配置时走 mock 本地规则生成器，接口与真实路径一致，走同一状态机/草案/门禁链路。
 """
 import asyncio
+import functools
 import json
 import re
 import time
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from . import ai_settings, cases, contract, functions, gates, knowledge
+from . import ai_settings, cases, contract, functions, gates, knowledge, mask, task_tools
 
 PROMPT_VERSION = "m9-ac-writer-prefetch-1"
 SYSTEM_RULES = ("只能引用注入材料或工具查到的接口和字段，不许编造；需求没写清的规则列入 clarification 待确认项；"
@@ -115,44 +116,113 @@ class FailureAnalysisOut(BaseModel):
     suggestions: list[str] = []
 
 
+class TaskStepOut(BaseModel):
+    id: str = ""
+    title: str
+    tool: str  # 工具名（平台白名单校验，见 services/tasks.py）
+    args: dict = {}
+    kind: str = "readonly"  # readonly/draft/execute/model，平台按工具强制修正
+    estimate: str = ""  # 平台按计数重算，模型给的仅参考
+
+
+class TaskPlanOut(BaseModel):
+    task_summary: str
+    understanding: str = ""
+    steps: list[TaskStepOut] = []  # 上限 8 步，批量工具一步顶多步
+    risks: list[str] = []
+    questions: list[ReviewQuestion] = []  # 缺环境等关键信息时提问，答完才可确认
+
+
+class TaskSummaryOut(BaseModel):
+    summary: str
+    findings: list[str] = []
+    next_actions: list[str] = []
+
+
 class KnowledgeAnswerOut(BaseModel):
     answer: str
     citations: list[str] = []  # 出处文件，如 knowledge/KB-0001.md
 
 
-# ---------- 工具（最小工具集，闭包绑定项目资产仓库） ----------
-def _tools(repo: Path, names: list[str], captured: dict, report: dict | None = None):
-    def list_contracts(keyword: str = "") -> str:
-        """查接口清单（api_key/名称/路径），生成前先查有什么接口。"""
-        ops = contract.scan_contracts(repo)
-        return json.dumps([{"api_key": o["api_key"], "summary": o["summary"]} for o in ops
-                           if not keyword or keyword in o["api_key"] or keyword in o["summary"]], ensure_ascii=False)
+# ---------- 工具（专职 Agent 最小工具集 + 任务 Agent 只读全集，闭包绑定项目） ----------
+READONLY_TOOLS = ["list_contracts", "get_contract", "count_contracts",
+                  "list_functional_cases", "get_functional_case",
+                  "list_api_cases", "get_api_case", "coverage_report",
+                  "list_requirement_points", "search_knowledge", "search_requirements",
+                  "list_environments", "list_executions", "get_report",
+                  "list_impacts", "list_functions"]
+
+
+def _tools(repo: Path, names: list[str], captured: dict, report: dict | None = None,
+           project_id: int | None = None):
+    """工具池：只读工具全集 + create_draft。执行/生成类工具不在此池，
+    任务确认后由调度器按计划调用（规划阶段物理上零执行）。"""
+    def _db():
+        from ..db import SessionLocal
+        return SessionLocal()
+
+    def _dump(value) -> str:
+        return json.dumps(mask.mask_value(value), ensure_ascii=False, default=str)
+
+    def list_contracts(keyword: str = "", service: str = "", module: str = "",
+                       method: str = "", page: int = 1) -> str:
+        """查接口清单（分页，每页上限 50，带总数）。摸范围先用 count_contracts，别全量拉。"""
+        return _dump(task_tools.list_contracts(repo, keyword, service, module, method, page))
 
     def get_contract(api_key: str) -> str:
-        """查接口字段表全文，生成参数前必须看字段。"""
-        for o in contract.scan_contracts(repo):
-            if o["api_key"] == api_key:
-                return json.dumps(o, ensure_ascii=False)
-        return f"接口 {api_key} 不存在"
+        """查接口字段表全文（api_key 形如 vonci POST /api/orders）。"""
+        return _dump(task_tools.get_contract(repo, api_key))
 
-    def list_functional_cases() -> str:
-        """功能用例清单。"""
-        return json.dumps([{"id": f["id"], "title": f["title"]} for f in cases.scan_functional_cases(repo)], ensure_ascii=False)
+    def count_contracts(service: str = "", module: str = "", method: str = "") -> str:
+        """接口总数 + 按服务/模块/方法分布。规划巡检/补覆盖范围先调这个。"""
+        return _dump(task_tools.count_contracts(repo, service, module, method))
+
+    def list_functional_cases(keyword: str = "", page: int = 1) -> str:
+        """功能用例清单（分页上限 50，带总数）。"""
+        return _dump(task_tools.list_functional_cases(repo, keyword, page))
 
     def get_functional_case(fc_id: str) -> str:
         """功能用例全文。"""
-        for f in cases.scan_functional_cases(repo):
-            if f["id"] == fc_id:
-                return json.dumps(f, ensure_ascii=False)
-        return f"功能用例 {fc_id} 不存在"
+        return _dump(task_tools.get_functional_case(repo, fc_id))
+
+    def list_api_cases(keyword: str = "", tag: str = "", page: int = 1) -> str:
+        """接口用例清单（id/标题/covers/标签/引用接口，分页上限 50，带总数）。"""
+        return _dump(task_tools.list_api_cases(repo, keyword, tag, page))
+
+    def get_api_case(ac_id: str) -> str:
+        """接口用例 YAML 全文。"""
+        return _dump(task_tools.get_api_case(repo, ac_id))
+
+    def coverage_report(service: str = "", module: str = "", page: int = 1) -> str:
+        """覆盖率：验证点覆盖状态 + 未被接口用例引用的接口清单（分页）。补覆盖任务先调这个。"""
+        return _dump(task_tools.coverage_report(repo, service, module, page))
+
+    def list_requirement_points(status: str = "", page: int = 1) -> str:
+        """需求点清单 + 覆盖状态（分页上限 50）。"""
+        return _dump(task_tools.list_requirement_points(repo, status, page))
 
     def search_knowledge(keyword: str) -> str:
         """检索知识库（只返回 active 条目），命中段落带出处文件/来源/生效日期。"""
-        return json.dumps(knowledge.search_knowledge(repo, keyword), ensure_ascii=False)
+        return _dump(task_tools.search_knowledge(repo, keyword))
 
     def search_requirements(keyword: str) -> str:
         """检索历史需求，命中段落带出处文件和日期。"""
-        return json.dumps(knowledge.search_requirements(repo, keyword), ensure_ascii=False)
+        return _dump(task_tools.search_requirements(repo, keyword))
+
+    def list_environments() -> str:
+        """环境清单（id/名称/服务地址/是否有登录配置/是否生产，不含密码）。执行类步骤选环境先调这个。"""
+        with _db() as db:
+            return _dump(task_tools.list_environments(db, project_id))
+
+    def list_executions(status: str = "", since: str = "", page: int = 1) -> str:
+        """执行记录（分页上限 50）。status=failed 查失败（重跑任务），since 为 ISO 日期时间。"""
+        with _db() as db:
+            return _dump(task_tools.list_executions(db, project_id, status, since, page))
+
+    def list_impacts(status: str = "pending", page: int = 1) -> str:
+        """变更影响清单（默认 pending，分页上限 50）。"""
+        with _db() as db:
+            return _dump(task_tools.list_impacts(db, project_id, status, page))
 
     def create_draft(kind: str, payload_json: str) -> str:
         """提交草案（AI 产出只能进草案）。返回门禁预检结果，Error 必须修正后重新提交。"""
@@ -163,18 +233,44 @@ def _tools(repo: Path, names: list[str], captured: dict, report: dict | None = N
 
     def list_functions() -> str:
         """可用函数清单（内置+项目 functions/，重名项目优先；source=func 时先查这里）。"""
-        return json.dumps(functions.list_functions(repo), ensure_ascii=False)
+        return _dump(task_tools.list_functions(repo))
 
     def get_report(execution_id: int) -> str:
-        """读执行报告摘要（失败步骤、请求响应、断言结果，已脱敏），失败分析用。"""
-        if not report or int(report.get("execution_id") or 0) != int(execution_id):
-            return f"执行 {execution_id} 报告未提供"
-        return json.dumps(report, ensure_ascii=False, default=str)
+        """按执行 id 读报告摘要（失败步骤/断言，已脱敏）。"""
+        if report and int(report.get("execution_id") or 0) == int(execution_id):
+            return _dump(report)
+        with _db() as db:
+            return _dump(task_tools.get_report(db, project_id, execution_id))
 
-    pool = {f.__name__: f for f in (list_contracts, get_contract, list_functional_cases, get_functional_case,
-                                    search_knowledge, search_requirements, create_draft,
-                                    list_functions, get_report)}
-    return [function_tool(pool[n]) for n in names]
+    pool = {f.__name__: f for f in (
+        list_contracts, get_contract, count_contracts, list_functional_cases,
+        get_functional_case, list_api_cases, get_api_case, coverage_report,
+        list_requirement_points, search_knowledge, search_requirements,
+        list_environments, list_executions, list_impacts, create_draft,
+        list_functions, get_report)}
+
+    def _logged(fn):
+        @functools.wraps(fn)  # __wrapped__ 让 function_tool 按原签名生成 schema
+        def wrapper(*args, **kwargs):
+            started = time.time()
+            try:
+                out = fn(*args, **kwargs)
+                status = "ok"
+                return out
+            except Exception as e:  # 工具错误回人话，模型能读懂并调整，不抛异常
+                status = f"{type(e).__name__}: {e}"
+                return f"工具 {fn.__name__} 调用失败：{status}"
+            finally:
+                captured.setdefault("tool_calls", []).append({
+                    "tool": fn.__name__,
+                    "input": mask.mask_text(json.dumps(
+                        {"args": args, "kwargs": kwargs},
+                        ensure_ascii=False, default=str))[:200],
+                    "output": status[:200],
+                    "duration_ms": int((time.time() - started) * 1000)})
+        return wrapper
+
+    return [function_tool(_logged(pool[n])) for n in names]
 
 
 def _search_md(base: Path, keyword: str) -> list[dict]:
@@ -190,9 +286,29 @@ def _search_md(base: Path, keyword: str) -> list[dict]:
     return hits
 
 
+
+TASK_AGENT_RULES = """你是通用任务 Agent。用户一句话任务，你先用只读工具摸清范围，再输出结构化任务计划等用户确认；你不能直接执行，执行由平台按确认后的计划逐步跑。
+
+可用步骤工具（tool 字段只能填这些，args 按说明填）：
+- 只读（kind=readonly）：list_contracts{keyword,service,module,method,page} / get_contract{api_key} / count_contracts{service,module,method} / list_functional_cases{keyword,page} / get_functional_case{fc_id} / list_api_cases{keyword,tag,page} / get_api_case{ac_id} / coverage_report{service,module,page} / list_requirement_points{status,page} / search_knowledge{keyword} / search_requirements{keyword} / list_environments{} / list_executions{status,since,page} / get_report{execution_id} / list_impacts{status,page} / list_functions{}
+- 执行（kind=execute，须用户确认范围+环境）：inspect_apis{service,module,method,keyword,environment_id,concurrency} 接口巡检逐个调用；run_api_cases{ac_ids 或 fc_ids/tags 筛选,environment_id,concurrency} 批量执行接口用例；rerun_failed{since,environment_id} 重跑失败用例；sync_apifox{services:[服务名]} 同步接口库；detect_changes{} 本地变更检测生成影响清单
+- 草案（kind=draft，产出进草案、采纳才落盘）：generate_functional_cases{requirement_file 或 requirement_text,instruction}；generate_api_cases{fc_ids:[...],instruction} 逐功能用例生成接口用例草案；generate_case_for_api{api_keys:[...],instruction} 逐接口补用例草案（批量一步传全部 api_keys，不要一接口一步）
+- 模型（kind=model）：summarize{} 汇总前面步骤结果下结论
+
+规划规则：
+1. 先调只读工具摸清真实范围（接口数/覆盖/失败记录/环境），understanding 写清范围与计数，不许凭空估数；列表工具分页上限 50，摸总数用 count 类工具，不要逐页拉全量。
+2. 步骤上限 8，批量动作一步完成（范围条件交给平台展开计数，不要逐个枚举几百个 api_key；补覆盖的 api_keys 可枚举未覆盖清单）。
+3. 执行类步骤必须定环境：先 list_environments；只有一个环境就用它；多个且用户没指定时，在 questions 里提问选哪个环境（severity=high），environment_id 先填 0；没有环境时在 risks 说明需先建环境。生产环境在 risks 明示。
+4. 巡检默认只巡 GET（method="GET"）；用户明确说全部接口/含写接口时才放开 method，并在 risks 明示写接口副作用。必填参数无示例值的接口平台会跳过，risks 里提一句。
+5. 最后一步放 summarize 汇总（纯查询任务可只用只读步骤+summarize）。
+6. 删除、采纳草案、改环境/设置配置没有工具：这类诉求 steps 给空数组，understanding 说明去对应页面操作，不要编造工具。
+7. risks 写真实副作用（对某环境发多少次请求、生成多少草案、同步会改接口库）；questions 只问真正缺失的关键信息并给 suggested_default。
+8. 工具名只能用上面清单里的，禁止 glob/read/bash 等未提供工具。"""
+
 # ---------- Agent 定义（writer/reviewer/需求分析/接口规划，配置网关即走真实模型） ----------
 def build_agents(repo: Path, captured: dict, report: dict | None = None,
-                 tool_overrides: dict | None = None) -> dict:
+                 tool_overrides: dict | None = None, project_id: int | None = None,
+                 task_mode: str = "plan") -> dict:
     cfg = current_config()
 
     def settings_for(key):
@@ -283,8 +399,20 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None,
                           "连接失败、超时、401/403、登录失败、前置数据不满足归环境问题；"
                           "接口正常返回但断言期望与实际不一致、引用/参数/SQL 写错归用例问题；"
                           "业务字段为空、状态流转错误、资金增量不一致归缺陷。不要编造报告里没有的事实。"),
-            tools=_tools(repo, ["get_report", "get_contract"], captured, report=report)),
+            tools=_tools(repo, ["get_report", "get_contract"], captured, report=report,
+                         project_id=project_id)),
     }
+    # 通用任务 Agent：规划阶段只有只读工具（确认前零执行）；汇总阶段同样只读，
+    # 执行类动作由平台调度器按已确认计划调用，不经模型手。
+    agents["task_agent"] = Agent(
+        name="通用任务", model=model_for("task_agent"),
+        model_settings=settings_for("task_agent"),
+        output_type=TaskSummaryOut if task_mode == "summarize" else TaskPlanOut,
+        instructions=(TASK_AGENT_RULES if task_mode != "summarize" else
+                      "你是通用任务汇总 Agent。根据各步骤结果写汇总结论：summary 一段话说清"
+                      "做了什么、结果如何；findings 列关键发现（失败分类/未覆盖/异常）；"
+                      "next_actions 列建议下一步。只依据给定的步骤结果，不编造数字。"),
+        tools=_tools(repo, READONLY_TOOLS, captured, project_id=project_id))
     # 真实小模型（如 glm-4.5-flash）容易输出 Markdown 散文而非结构化 JSON，
     # 且思考模式耗时长、易截断：统一强化 JSON-only 指令，GLM 关思考。
     for key, agent in agents.items():
@@ -345,6 +473,25 @@ def _coerce_output(output_type, text: str):
                            if isinstance(i, dict) else str(i) for i in v]
         elif isinstance(v, str) and v:
             data[field] = [v]
+    if output_type is TaskPlanOut:
+        if isinstance(data.get("steps"), dict):
+            data["steps"] = list(data["steps"].values())
+        for step in data.get("steps") or []:
+            if isinstance(step, dict):
+                if isinstance(step.get("args"), str):
+                    try:
+                        step["args"] = json.loads(step["args"]) if step["args"].strip() else {}
+                    except ValueError:
+                        step["args"] = {}
+                step.setdefault("title", step.get("tool", "步骤"))
+        for field in ("risks",):
+            if isinstance(data.get(field), str) and data[field]:
+                data[field] = [data[field]]
+        qs = data.get("questions")
+        if isinstance(qs, list):
+            data["questions"] = [{"question": q} if isinstance(q, str) else q for q in qs]
+        if not data.get("task_summary"):
+            data["task_summary"] = data.get("summary") or "通用任务"
     if isinstance(data.get("requirement_points"), dict):
         data["requirement_points"] = list(data["requirement_points"].values())
     if output_type is PlanOut and not data.get("summary"):
@@ -418,12 +565,14 @@ def _ac_prompt(task: str, material: dict) -> str:
             + json.dumps(material, ensure_ascii=False, default=str))
 
 
-async def _run_agent(repo, agent_key, prompt, captured, fallback_prompt=None):
+async def _run_agent(repo, agent_key, prompt, captured, fallback_prompt=None,
+                     project_id=None, task_mode='plan'):
     """跑 Agent；fallback_prompt 非空时（仅接口用例 writer 传入），超轮次且无已提交
     草案做一次受控兜底：只给 create_draft 一个工具、3 轮、必须立即提交。
     其他 Agent 不传 fallback_prompt，路径与原来一致。"""
     try:
-        return await _run_agent_once(repo, agent_key, prompt, captured, max_turns=10)
+        return await _run_agent_once(repo, agent_key, prompt, captured, max_turns=10,
+                                     project_id=project_id, task_mode=task_mode)
     except Exception as e:
         if type(e).__name__ != "MaxTurnsExceeded" or captured.get("payload") \
                 or not fallback_prompt:
@@ -445,11 +594,12 @@ async def _run_agent(repo, agent_key, prompt, captured, fallback_prompt=None):
 
 
 async def _run_agent_once(repo, agent_key, prompt, captured, max_turns=10,
-                          tool_overrides=None):
+                          tool_overrides=None, project_id=None, task_mode="plan"):
     """跑 Agent 并容错解析结构化输出：不靠 SDK 严格解析（小模型爱加代码围栏/
     分组 dict，SDK 直接判 Invalid JSON），拿原始文本自己抽 JSON+纠偏校验，
     解析失败带 schema 纠正重试一次。"""
-    agent = build_agents(repo, captured, tool_overrides=tool_overrides)[agent_key]
+    agent = build_agents(repo, captured, tool_overrides=tool_overrides,
+                         project_id=project_id, task_mode=task_mode)[agent_key]
     if tool_overrides:
         agent.instructions = (agent.instructions or "") + (
             "本轮你只有 create_draft 一个工具，没有任何查询工具："
@@ -656,6 +806,39 @@ async def analyze_failure(repo: Path, report: dict) -> tuple[dict, list]:
     return result, tool_calls
 
 
+
+async def plan_task(repo: Path, project_id: int, task_text: str,
+                    adjustment: str = "") -> tuple[dict, list]:
+    """任务规划阶段：只读工具全集摸范围 → TaskPlanOut。mock 模式不模拟，由调用方提示配置模型。"""
+    if ai_mode() != "real":
+        raise RuntimeError("mock 模式任务 Agent 不可用")
+    captured: dict = {}
+    prompt = f"任务：{task_text}"
+    if adjustment:
+        prompt += f"\n用户对上一版计划的调整意见：{adjustment}（按调整后重新规划）"
+    out = await _run_agent(repo, "task_agent", prompt, captured, project_id=project_id)
+    return out.model_dump(), captured.get("tool_calls") or []
+
+
+async def summarize_task(repo: Path, project_id: int, payload: dict) -> tuple[dict, list]:
+    """任务汇总模型步骤。mock 模式（构造计划验证路径）用确定性汇总，不模拟规划。"""
+    if ai_mode() != "real":
+        lines = []
+        for step in payload.get("steps") or []:
+            result = step.get("result") or {}
+            brief = result.get("message") or result.get("summary") or ""
+            lines.append(f"{step.get('title')}：{step.get('status')}"
+                         + (f"，{brief}" if brief else ""))
+        return {"summary": "；".join(lines) or "任务已完成", "findings": [],
+                "next_actions": []}, []
+    captured: dict = {}
+    out = await _run_agent(repo, "task_agent",
+                           "汇总以下任务执行结果："
+                           + json.dumps(payload, ensure_ascii=False, default=str)[:12000],
+                           captured, project_id=project_id, task_mode="summarize")
+    return out.model_dump(), captured.get("tool_calls") or []
+
+
 def _mock_triage(report: dict) -> dict:
     """mock 规则分流（无网关替身）：缺陷 / 用例问题 / 环境问题。"""
     status = report.get("status")
@@ -789,6 +972,11 @@ def _pick_real_api(repo, fc: dict, instruction: str = ""):
 
 
 def _example_value(field: dict):
+    for k in ("example", "default"):
+        if field.get(k) is not None:
+            return field[k]
+    if field.get("enum"):
+        return field["enum"][0]
     t = field.get("type") or "string"
     if t in ("integer", "int"):
         return 1
@@ -808,7 +996,9 @@ def _example_value(field: dict):
 
 def _generic_api_payload(repo, plan, fc, vps):
     """真实接口库兜底生成：选最相关接口，必填字段填示例值，断言引用真实响应字段。"""
-    op = _pick_real_api(repo, fc, plan.get("instruction") or "")
+    ops = contract.scan_contracts(repo)
+    op = next((o for o in ops if o["api_key"] in (plan.get("apis") or [])), None) \
+        or _pick_real_api(repo, fc, plan.get("instruction") or "")
     if not op:
         return None
     step = {"name": op["summary"] or "调用接口", "api": op["api_key"]}
@@ -1098,7 +1288,8 @@ def _mock_generate(repo, plan):
                            "output": f"提交 {len(payloads)} 条功能用例草案（mock）"}]
     # 接口用例
     fc_id = plan.get("fc_id")
-    fc = next((f for f in cases.scan_functional_cases(repo) if f["id"] == fc_id), {})
+    fc = next((f for f in cases.scan_functional_cases(repo) if f["id"] == fc_id), None) \
+        or plan.get("fc") or {}  # 补覆盖时功能用例还是草案，计划里带全文
     vps = fc.get("verification_points") or []
     acct, add, query, cancel = (_find_api(repo, "account/query"), _find_api(repo, "orderAdd"),
                                 _find_api(repo, "orderQuery"), _find_api(repo, "cancel"))
