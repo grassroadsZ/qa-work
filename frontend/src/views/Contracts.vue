@@ -6,25 +6,41 @@
       <UButton color="neutral" variant="outline" :loading="detecting" @click="detect">本地变更检测</UButton>
       <UButton color="neutral" variant="outline" @click="openConfig">Apifox 服务配置</UButton>
       <span class="muted">{{ serviceNames.length ? `已配置：${serviceNames.join('、')}` : '未配置 Apifox 服务' }}</span>
-      <UBadge color="warning" v-if="pendingImpacts.length">
-        待处理影响 {{ pendingImpacts.length }}</UBadge>
-      <UButton v-if="allImpacts.length" color="neutral" variant="link" size="sm"
-               @click="toggleHistory">{{ showHistory ? '收起影响历史' : `影响历史（${allImpacts.length}）` }}</UButton>
+      <UBadge color="warning" v-if="pendingTotal">
+        待处理影响 {{ pendingTotal }}</UBadge>
+      <UButton v-if="allTotalImpacts" color="neutral" variant="link" size="sm"
+               @click="toggleHistory">{{ showHistory ? '收起影响历史' : `影响历史（${allTotalImpacts}）` }}</UButton>
     </div>
     <UAlert v-if="warning && !warningDismissed" color="warning" :title="warning"
             style="margin-bottom:24px" variant="subtle" close @update:open="dismissWarning" />
 
     <UCard v-if="lastChanges.length" class="mb-4">
       <template #header>
-        <strong>最近同步变更清单</strong>
-        <span class="ml-2 text-[13px] text-[#6e6e73]">同步后系统自动生成，无需填写</span>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <strong>最近同步变更清单</strong>
+          <span class="text-[13px] text-[#6e6e73]">同步后系统自动生成，无需填写 · 共 {{ lastChanges.length }} 项，按模块分组</span>
+          <span class="flex-1" />
+          <UButton color="neutral" variant="link" size="sm" @click="showChanges = !showChanges">
+            {{ showChanges ? '收起' : '展开' }}</UButton>
+        </div>
       </template>
-      <p v-for="(t, i) in lastChanges" :key="i" style="margin:4px 0">
-        <UBadge size="sm" :color="t.includes('删除接口') ? 'error' : 'neutral'">{{ t }}</UBadge>
-      </p>
+      <template v-if="showChanges">
+        <template v-for="(row, i) in changePageRows" :key="i">
+          <p v-if="row.group" class="mt-3 mb-1 text-[13px] font-semibold first:mt-0">
+            {{ row.group }} <span class="font-normal text-[#6e6e73]">（{{ row.count }} 项）</span></p>
+          <p v-else style="margin:4px 0">
+            <UBadge size="sm" :color="row.breaking ? 'error' : 'neutral'">{{ row.text }}</UBadge>
+          </p>
+        </template>
+        <div v-if="lastChanges.length > changePageSize" class="mt-4 flex items-center gap-3">
+          <UPagination v-model:page="changePage" :total="lastChanges.length"
+                       :items-per-page="changePageSize" :sibling-count="1" />
+          <span class="text-[13px] text-[#6e6e73]">第 {{ changePage }} / {{ Math.ceil(lastChanges.length / changePageSize) }} 页</span>
+        </div>
+      </template>
     </UCard>
 
-    <UCard v-if="pendingImpacts.length || showHistory" style="margin-bottom:24px;border-radius:16px">
+    <UCard v-if="pendingTotal || showHistory" style="margin-bottom:24px;border-radius:16px">
       <template #header>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <strong>变更影响清单</strong>
@@ -35,34 +51,79 @@
             <button type="button" role="tab" :aria-selected="impactFilter === 'pending'"
                     class="rounded-[8px] px-3 py-1.5 text-[13px]"
                     :class="impactFilter === 'pending' ? 'bg-white font-semibold shadow-sm' : 'text-[#6e6e73]'"
-                    @click="impactFilter = 'pending'">待处理 {{ pendingImpacts.length }}</button>
+                    @click="setImpactFilter('pending')">待处理 {{ pendingTotal }}</button>
             <button type="button" role="tab" :aria-selected="impactFilter === ''"
                     class="rounded-[8px] px-3 py-1.5 text-[13px]"
                     :class="impactFilter === '' ? 'bg-white font-semibold shadow-sm' : 'text-[#6e6e73]'"
-                    @click="impactFilter = ''">全部 {{ allImpacts.length }}</button>
+                    @click="setImpactFilter('')">全部 {{ allTotal }}</button>
           </div>
         </div>
       </template>
-      <UEmpty v-if="!impacts.length"
-              :title="impactFilter === 'pending' && allImpacts.length ? '没有待处理的影响项' : '暂无影响项'"
+      <UEmpty v-if="!impactItems.length"
+              :title="impactFilter === 'pending' && allTotalImpacts ? '没有待处理的影响项' : '暂无影响项'"
               description="同步 Apifox 后，接口变更影响到的用例会自动出现在这里。" />
-      <div v-else class="overflow-x-auto"><UTable empty="暂无数据" :columns="impactColumns" :data="impacts" /></div>
+      <template v-else>
+        <div class="overflow-x-auto"><UTable empty="暂无数据" :columns="impactColumns" :data="impactItems" /></div>
+        <div v-if="impactTotal > impactPageSize" class="mt-4 flex items-center gap-3">
+          <UPagination v-model:page="impactPage" :total="impactTotal"
+                       :items-per-page="impactPageSize" :sibling-count="1"
+                       @update:page="loadImpacts" />
+          <span class="text-[13px] text-[#6e6e73]">共 {{ impactTotal }} 条 · 第 {{ impactPage }} / {{ Math.ceil(impactTotal / impactPageSize) }} 页</span>
+        </div>
+      </template>
       <DraftCard v-if="syncDraftId" :draft-id="syncDraftId" :refresh-key="draftKey" @changed="onDraftChanged" />
     </UCard>
 
     <div class="toolbar">
-      <UInput v-model="keyword" placeholder="搜索接口：路径 / 说明 / 服务名" class="w-72" icon="i-lucide-search" />
-      <span class="muted">{{ filteredRows.length }} / {{ rows.length }} 个接口</span>
+      <UInput v-model="keyword" placeholder="搜索接口：路径 / 说明 / 模块" class="w-72" icon="i-lucide-search"
+              @update:model-value="onKeyword" />
+      <USelect v-model="method" :items="methodOptions" style="width:130px" aria-label="方法筛选"
+               @update:model-value="reloadContracts" />
+      <span class="muted">{{ total }} / {{ allTotal }} 个接口{{ selectedLabel ? ` · ${selectedLabel}` : '' }}</span>
     </div>
-    <UEmpty v-if="!rows.length" title="接口库还是空的"
+    <UEmpty v-if="!allTotal" title="接口库还是空的"
             description="先点上方「Apifox 服务配置」填分享链接，再点「同步 Apifox」拉取接口定义。" />
-    <div v-else class="page-card overflow-x-auto">
-      <UTable :columns="columns" :data="filteredRows" empty="没有匹配的接口，换个关键词试试" :ui="{ tr: 'cursor-pointer' }"
-              @select="(e, row) => open(row.original)" />
+    <div v-else class="flex flex-col gap-6 lg:flex-row lg:items-start">
+      <aside class="page-card w-full shrink-0 p-3 lg:sticky lg:top-6 lg:w-64" aria-label="模块树">
+        <button type="button" class="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-sm"
+                :class="!selectedService ? 'bg-[#f5f5f7] font-semibold text-[#0e6b5c]' : 'hover:bg-[#f5f5f7]'"
+                @click="selectModule('', '')">
+          <span class="flex-1 truncate">全部接口</span>
+          <span class="text-xs text-[#6e6e73]">{{ allTotal }}</span>
+        </button>
+        <div v-for="node in treeRows" :key="node.key" class="flex items-center"
+             :style="{ paddingLeft: `${node.depth * 16}px` }">
+          <button v-if="node.hasChildren" type="button" class="grid size-6 shrink-0 place-items-center text-[#6e6e73]"
+                  :aria-label="collapsed.has(node.key) ? '展开' : '折叠'" @click="toggleNode(node.key)">
+            <UIcon :name="collapsed.has(node.key) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'" class="size-4" />
+          </button>
+          <span v-else class="size-6 shrink-0" />
+          <button type="button" class="flex min-w-0 flex-1 items-center gap-2 rounded-[10px] px-2 py-1.5 text-left text-sm"
+                  :class="isSelected(node) ? 'bg-[#f5f5f7] font-semibold text-[#0e6b5c]' : 'hover:bg-[#f5f5f7]'"
+                  :title="node.path || node.name" @click="selectModule(node.service, node.path)">
+            <span class="flex-1 truncate">{{ node.name }}</span>
+            <span class="text-xs text-[#6e6e73]">{{ node.count }}</span>
+          </button>
+        </div>
+      </aside>
+      <div class="min-w-0 flex-1">
+        <div class="page-card overflow-x-auto">
+          <UTable :columns="columns" :data="rows" empty="没有匹配的接口，换个关键词或模块试试" :ui="{ tr: 'cursor-pointer' }"
+                  @select="(e, row) => open(row.original)" />
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <UPagination v-model:page="page" :total="total" :items-per-page="pageSize"
+                       :sibling-count="1" @update:page="loadContracts" />
+          <USelect v-model="pageSize" :items="pageSizeOptions" style="width:110px" aria-label="每页条数"
+                   @update:model-value="reloadContracts" />
+          <span class="text-[13px] text-[#6e6e73]">共 {{ total }} 条 · 第 {{ page }} / {{ Math.max(1, Math.ceil(total / pageSize)) }} 页</span>
+        </div>
+      </div>
     </div>
     <USlideover v-model:open="show" :title="detail?.api_key || ''" :ui="{ content: 'max-w-2xl' }">
       <template #body>
         <template v-if="detail">
+          <p v-if="detail.module" class="mb-2 text-[13px] text-[#6e6e73]">模块：{{ detail.service }} / {{ detail.module }}</p>
           <template v-for="sec in sections" :key="sec.key">
             <h4>{{ sec.label }}</h4>
             <UTable empty="暂无数据" :columns="fieldColumns" :data="detail[sec.key]" />
@@ -123,16 +184,73 @@ import { api } from '../api'
 import DraftCard from './DraftCard.vue'
 const props = defineProps({ pid: Number })
 const rows = ref([]), detail = ref(null), show = ref(false)
-const keyword = ref('')
-const filteredRows = computed(() => { const k = keyword.value.trim().toLowerCase(); return k ? rows.value.filter(r => JSON.stringify(r).toLowerCase().includes(k)) : rows.value })
-const allImpacts = ref([]), impactFilter = ref('pending'), showHistory = ref(false)
+const keyword = ref(''), method = ref('ALL'), page = ref(1), pageSize = ref(50)
+const total = ref(0), allTotal = ref(0), modules = ref([])
+const selectedService = ref(''), selectedModule = ref(''), collapsed = ref(new Set())
+const methodOptions = [{ label: '全部方法', value: 'ALL' },
+  ...['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map(m => ({ label: m, value: m }))]
+const pageSizeOptions = [20, 50, 100].map(n => ({ label: `每页 ${n}`, value: n }))
+const selectedLabel = computed(() => selectedService.value
+  ? selectedService.value + (selectedModule.value ? ` / ${selectedModule.value}` : '') : '')
+const treeRows = computed(() => {
+  const out = []
+  const walk = (node, service, depth) => {
+    const key = `${service}|${node.path}`
+    out.push({ key, service, name: node.name, path: node.path, count: node.count,
+               depth, hasChildren: !!node.children.length })
+    if (!collapsed.value.has(key)) node.children.forEach(c => walk(c, service, depth + 1))
+  }
+  modules.value.forEach(svc => walk(svc, svc.name, 0))
+  return out
+})
+function toggleNode(key) {
+  const s = new Set(collapsed.value)
+  s.has(key) ? s.delete(key) : s.add(key)
+  collapsed.value = s
+}
+const isSelected = (node) => selectedService.value === node.service && selectedModule.value === node.path
+function selectModule(service, module) {
+  selectedService.value = service; selectedModule.value = module; reloadContracts()
+}
+let kwTimer = null
+function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(reloadContracts, 300) }
+function reloadContracts() { page.value = 1; loadContracts() }
+async function loadContracts() {
+  const r = await api.contracts(props.pid, {
+    service: selectedService.value, module: selectedModule.value,
+    method: method.value === 'ALL' ? '' : method.value,
+    keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
+  rows.value = r.items; total.value = r.total; allTotal.value = r.all_total; modules.value = r.modules
+}
+const impactItems = ref([]), impactFilter = ref('pending'), showHistory = ref(false)
+const impactPage = ref(1), impactPageSize = 20, impactTotal = ref(0)
+const pendingTotal = ref(0), allTotalImpacts = ref(0)
 function toggleHistory() {
   showHistory.value = !showHistory.value
-  if (showHistory.value && !pendingImpacts.value.length) impactFilter.value = ''
+  if (showHistory.value && !pendingTotal.value) setImpactFilter('')
 }
-const impacts = computed(() => impactFilter.value
-  ? allImpacts.value.filter(i => i.status === impactFilter.value) : allImpacts.value)
-const lastChanges = ref([]), warning = ref(''), serviceNames = ref([])
+function setImpactFilter(f) { impactFilter.value = f; impactPage.value = 1; loadImpacts() }
+const lastChanges = ref([]), showChanges = ref(true), changePage = ref(1)
+const changePageSize = 50
+const changePageRows = computed(() => {
+  const slice = lastChanges.value.slice((changePage.value - 1) * changePageSize,
+                                        changePage.value * changePageSize)
+  const counts = {}
+  lastChanges.value.forEach(c => { counts[c.module] = (counts[c.module] || 0) + 1 })
+  const out = []; let lastGroup = null
+  for (const c of slice) {
+    if (c.module !== lastGroup) { out.push({ group: c.module, count: counts[c.module] }); lastGroup = c.module }
+    out.push(c)
+  }
+  return out
+})
+function zipChanges(changes, texts) {
+  return (texts || []).map((text, i) => ({
+    text, module: changes?.[i]?.module || '未分组',
+    breaking: !!changes?.[i]?.is_breaking || text.includes('删除接口') }))
+    .sort((a, b) => a.module.localeCompare(b.module, 'zh'))
+}
+const warning = ref(''), serviceNames = ref([])
 const warningDismissed = ref(localStorage.getItem('qa-secret-warning-dismissed') === '1')
 function dismissWarning() {
   warningDismissed.value = true
@@ -148,7 +266,6 @@ const sections = [
   { key: 'headers', label: '请求头' }, { key: 'body_fields', label: '请求体字段' },
   { key: 'response_fields', label: '响应字段' },
 ]
-const pendingImpacts = computed(() => allImpacts.value.filter(i => i.status === 'pending'))
 const isApiRemoved = (row) => (row.detail?.changes || []).some(c => c.change_type === 'api_removed')
 const err = (e) => message.error(errText(e))
 
@@ -163,6 +280,9 @@ const columns = [
   { accessorKey: 'path', header: '路径', size: 440,
     meta: { class: { th: 'w-[440px]', td: 'w-[440px] max-w-[440px]' } },
     cell: ({ row }) => h('span', { class: 'font-mono text-[13px] break-all', title: row.original.path }, row.original.path) },
+  { accessorKey: 'module', header: '模块', size: 160,
+    meta: { class: { th: 'w-[160px]', td: 'w-[160px] max-w-[160px]' } },
+    cell: ({ row }) => h('span', { class: 'block truncate text-[13px] text-[#6e6e73]', title: row.original.module }, row.original.module) },
   { accessorKey: 'summary', header: '说明',
     cell: ({ row }) => h('span', { class: 'block truncate', title: row.original.summary }, row.original.summary) },
 ]
@@ -199,23 +319,28 @@ const impactColumns = [
 ]
 async function load() {
   if (!props.pid) return
-  rows.value = await api.contracts(props.pid)
+  await loadContracts()
   const cfg = await api.apifoxServices(props.pid)
   serviceNames.value = Object.keys(cfg.services)
   warning.value = cfg.warning || ''
   const syncs = await api.contractSyncs(props.pid)
-  lastChanges.value = syncs[0]?.diff?.change_texts || []
+  lastChanges.value = zipChanges(syncs[0]?.diff?.changes, syncs[0]?.diff?.change_texts)
+  changePage.value = 1
   await loadImpacts()
 }
 async function loadImpacts() {
-  allImpacts.value = await api.impacts(props.pid, '')
+  const r = await api.impacts(props.pid, {
+    status: impactFilter.value, page: impactPage.value, page_size: impactPageSize })
+  impactItems.value = r.items; impactTotal.value = r.total
+  pendingTotal.value = r.pending_total; allTotalImpacts.value = r.all_total
 }
 async function open(row) { detail.value = await api.contractDetail(props.pid, row.api_key); show.value = true }
 
 function showResult(r, label) {
   const changes = r.results.flatMap(x => x.change_texts || [])
   const imps = r.results.flatMap(x => x.impacts || [])
-  lastChanges.value = changes
+  lastChanges.value = zipChanges(r.results.flatMap(x => x.changes || []), changes)
+  changePage.value = 1; showChanges.value = true
   const auto = r.auto_committed_files?.length
     ? `，已自动提交 ${r.auto_committed_files.length} 个未提交文件` : ''
   message.success(`${label}完成：${changes.length} 项变更，${imps.length} 条受影响用例${auto}`)

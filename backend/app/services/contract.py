@@ -1,5 +1,7 @@
 from __future__ import annotations
 """OpenAPI 3.x 接口库解析：展开同文件 $ref / allOf / oneOf，提取字段路径树。"""
+import json
+import re
 from pathlib import Path
 
 import yaml
@@ -72,6 +74,29 @@ def _fields(schema, prefix=""):
     return out
 
 
+def module_from_path(url_path: str) -> str:
+    """无目录信息时按路径分段兜底分组：跳过 api/版本号，取前两段。
+    /api/v1/app/orders -> app/orders；/trade/order/create -> trade/order。"""
+    segs = [s for s in url_path.split("/") if s and not s.startswith("{")]
+    segs = [s for s in segs if s.lower() != "api" and not re.fullmatch(r"v\d+", s.lower())]
+    return "/".join(segs[:2]) if segs else "未分组"
+
+
+def _op_module(op: dict, doc: dict, url_path: str) -> str:
+    """模块来源优先级：Apifox 目录扩展字段 > OpenAPI tags（Apifox 文件夹常映射为 tag，
+    可带 / 层级）> 路径分段兜底。同步时 llms.txt 目录层级更权威，在 scan 阶段覆盖。"""
+    for key in ("x-apifox-folder", "x-folder", "x-module"):
+        v = op.get(key) or doc.get(key)
+        if isinstance(v, str) and v.strip():
+            return v.strip().strip("/")
+        if isinstance(v, list) and v:
+            return "/".join(str(x).strip() for x in v if str(x).strip())
+    tags = [str(x).strip() for x in (op.get("tags") or []) if str(x).strip()]
+    if tags:
+        return tags[0].strip("/")
+    return module_from_path(url_path)
+
+
 def parse_openapi_file(path: Path, service: str) -> list[dict]:
     doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     ops = []
@@ -108,6 +133,7 @@ def parse_openapi_file(path: Path, service: str) -> list[dict]:
                 "api_key": f"{service} {method.upper()} {url_path}",
                 "service": service, "method": method.upper(), "path": url_path,
                 "summary": op.get("summary", ""), "source_file": str(path),
+                "module": _op_module(op, doc, url_path),
                 "path_params": params["path_params"], "query": params["query"],
                 "headers": params["headers"], "body_fields": _fields(body_schema),
                 "response_fields": _fields(resp_schema),
@@ -165,6 +191,12 @@ def merge_ops(ops: list[dict]) -> list[dict]:
             if s and s not in summaries:
                 summaries.append(s)
         merged["summary"] = " / ".join(summaries)
+        modules = []
+        for d in docs:
+            m = (d.get("module") or "").strip()
+            if m and m not in modules:
+                modules.append(m)
+        merged["module"] = modules[0] if modules else "未分组"
         merged["source_files"] = [d.get("source_file", "") for d in docs]
         for loc in FIELD_LOCATIONS:
             merged[loc] = _merge_fields(docs, loc)
@@ -181,18 +213,39 @@ def scan_contracts(asset_repo: Path) -> list[dict]:
     base = asset_repo / "contracts"
     if not base.exists():
         return []
-    files = []
+    files, index_files = [], []
     for svc_dir in sorted(p for p in base.iterdir() if p.is_dir()):
         for f in sorted((svc_dir / "openapi").glob("*.yaml")) + sorted((svc_dir / "openapi").glob("*.yml")):
             files.append((f, svc_dir.name))
-    fingerprint = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f, _ in files)
+        idx = svc_dir / "api-index.json"
+        if idx.exists():
+            index_files.append(idx)
+    fingerprint = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size)
+                        for f, _ in files) + tuple(
+        (str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in index_files)
     key = str(base.resolve())
     cached = _scan_cache.get(key)
     if cached and cached[0] == fingerprint:
         return list(cached[1])
+    # api-index.json 记录同步时从 Apifox 目录层级提取的模块（最权威），覆盖 tags/路径兜底；
+    # 存量资产无 module 字段时自动退回 tags/路径分组，无需迁移。
+    module_by_file = {}
+    for idx in index_files:
+        try:
+            entries = json.loads(idx.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            continue
+        for e in entries if isinstance(entries, list) else []:
+            if e.get("module") and e.get("openapi_file"):
+                module_by_file[str((idx.parent / e["openapi_file"]).resolve())] = e["module"]
     ops = []
     for f, service in files:
-        ops.extend(parse_openapi_file(f, service))
+        parsed = parse_openapi_file(f, service)
+        override = module_by_file.get(str(f.resolve()))
+        if override:
+            for op in parsed:
+                op["module"] = override
+        ops.extend(parsed)
     ops = merge_ops(ops)
     _scan_cache[key] = (fingerprint, ops)
     return list(ops)

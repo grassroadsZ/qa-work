@@ -236,12 +236,20 @@ def list_syncs(pid: int, db: Session = Depends(get_db)):
 
 # ---------- impacts ----------
 @router.get("/projects/{pid}/impacts")
-def list_impacts(pid: int, status: str = "", db: Session = Depends(get_db)):
+def list_impacts(pid: int, status: str = "", page: int = 1, page_size: int = 20,
+                 db: Session = Depends(get_db)):
+    """影响清单分页：首次导入可能上千条，不再全量返回。带待处理/全部计数供徽标。"""
     _project(db, pid)
-    q = db.query(models.Impact).filter_by(project_id=pid)
-    if status:
-        q = q.filter_by(status=status)
-    return [impact_svc.impact_out(i) for i in q.order_by(models.Impact.id.desc()).limit(100)]
+    base = db.query(models.Impact).filter_by(project_id=pid)
+    q = base.filter_by(status=status) if status else base
+    page_size = max(1, min(page_size, 200))
+    page = max(1, page)
+    total = q.count()
+    rows = q.order_by(models.Impact.id.desc()).offset((page - 1) * page_size).limit(page_size)
+    return {"items": [impact_svc.impact_out(i) for i in rows], "total": total,
+            "page": page, "page_size": page_size,
+            "pending_total": base.filter_by(status="pending").count(),
+            "all_total": base.count()}
 
 
 def _impact(db: Session, pid: int, iid: int) -> models.Impact:

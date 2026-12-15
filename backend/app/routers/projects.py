@@ -284,12 +284,48 @@ def get_ac(pid: int, ac_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/projects/{pid}/contracts")
-def list_contracts(pid: int, service: str = "", keyword: str = "", db: Session = Depends(get_db)):
+def list_contracts(pid: int, service: str = "", keyword: str = "", module: str = "",
+                   method: str = "", page: int = 1, page_size: int = 50,
+                   db: Session = Depends(get_db)):
+    """接口库列表：服务端分页 + 模块树计数。几百个接口不再全量返回/渲染。
+    module 按路径前缀筛选（选「交易」含「交易/委托下单」）。"""
     repo = Path(_project(db, pid).asset_repo_path)
     ops = contract.scan_contracts(repo)
-    return [{k: o[k] for k in ("api_key", "service", "method", "path", "summary")}
-            for o in ops if (not service or o["service"] == service)
-            and (not keyword or keyword in o["api_key"] or keyword in o["summary"])]
+    # 模块树：服务 -> 模块路径逐级计数
+    tree: dict = {}
+    for o in ops:
+        node = tree.setdefault(o["service"], {"name": o["service"], "path": "", "count": 0, "children": {}})
+        node["count"] += 1
+        parts = [x for x in (o.get("module") or "未分组").split("/") if x]
+        cur = node
+        for i, part in enumerate(parts):
+            cur = cur["children"].setdefault(
+                part, {"name": part, "path": "/".join(parts[:i + 1]), "count": 0, "children": {}})
+            cur["count"] += 1
+
+    def _tree_out(node):
+        return {"name": node["name"], "path": node["path"], "count": node["count"],
+                "children": [_tree_out(c) for c in sorted(node["children"].values(),
+                                                          key=lambda x: x["name"])]}
+
+    kw = keyword.strip().lower()
+    filtered = [o for o in ops
+                if (not service or o["service"] == service)
+                and (not method or o["method"] == method.upper())
+                and (not module or (o.get("module") or "") == module
+                     or (o.get("module") or "").startswith(module.rstrip("/") + "/"))
+                and (not kw or kw in o["api_key"].lower() or kw in (o.get("summary") or "").lower()
+                     or kw in (o.get("module") or "").lower())]
+    filtered.sort(key=lambda o: (o["service"], o.get("module") or "", o["path"], o["method"]))
+    page_size = max(1, min(page_size, 200))
+    page = max(1, page)
+    total = len(filtered)
+    items = filtered[(page - 1) * page_size: page * page_size]
+    return {"items": [{k: o.get(k, "") for k in
+                       ("api_key", "service", "method", "path", "summary", "module")}
+                      for o in items],
+            "total": total, "all_total": len(ops), "page": page, "page_size": page_size,
+            "modules": [_tree_out(tree[s]) for s in sorted(tree)]}
 
 
 @router.get("/projects/{pid}/contracts/detail")

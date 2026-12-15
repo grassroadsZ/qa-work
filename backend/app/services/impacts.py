@@ -51,9 +51,11 @@ def diff_contracts(old_ops: list[dict], new_ops: list[dict]) -> list[dict]:
     changes = []
     for key in sorted(new.keys() - old.keys()):
         changes.append({"api_key": key, "change_type": "api_added", "is_breaking": False,
+                        "module": new[key].get("module", ""),
                         "summary": new[key].get("summary", "")})
     for key in sorted(old.keys() - new.keys()):
         changes.append({"api_key": key, "change_type": "api_removed", "is_breaking": True,
+                        "module": old[key].get("module", ""),
                         "summary": old[key].get("summary", "")})
     for key in sorted(old.keys() & new.keys()):
         for loc in LOCATIONS:
@@ -75,24 +77,24 @@ def diff_contracts(old_ops: list[dict], new_ops: list[dict]) -> list[dict]:
                     removed.remove(r)
                     added.remove(match)
             for rn in renames:
-                changes.append({"api_key": key, "change_type": "field_renamed", "location": loc,
+                changes.append({"api_key": key, "module": new[key].get("module", ""), "change_type": "field_renamed", "location": loc,
                                 "field": rn["from"], "renamed_to": rn["to"], "is_breaking": True,
                                 "before": of[rn["from"]], "after": nf[rn["to"]]})
             for f in removed:
-                changes.append({"api_key": key, "change_type": "field_removed", "location": loc,
+                changes.append({"api_key": key, "module": new[key].get("module", ""), "change_type": "field_removed", "location": loc,
                                 "field": f, "is_breaking": True, "before": of[f]})
             for f in added:
                 req = bool(nf[f].get("required")) and loc != "response_fields"
-                changes.append({"api_key": key, "change_type": "field_added", "location": loc,
+                changes.append({"api_key": key, "module": new[key].get("module", ""), "change_type": "field_added", "location": loc,
                                 "field": f, "is_breaking": req, "after": nf[f]})
             for f in sorted(of.keys() & nf.keys()):
                 if of[f].get("type") != nf[f].get("type"):
-                    changes.append({"api_key": key, "change_type": "field_type_changed", "location": loc,
+                    changes.append({"api_key": key, "module": new[key].get("module", ""), "change_type": "field_type_changed", "location": loc,
                                     "field": f, "is_breaking": True,
                                     "before": of[f], "after": nf[f]})
                 if bool(of[f].get("required")) != bool(nf[f].get("required")):
                     tightened = bool(nf[f].get("required")) and loc != "response_fields"
-                    changes.append({"api_key": key, "change_type": "field_required_changed",
+                    changes.append({"api_key": key, "module": new[key].get("module", ""), "change_type": "field_required_changed",
                                     "location": loc, "field": f, "is_breaking": tightened,
                                     "before": of[f], "after": nf[f]})
     return changes

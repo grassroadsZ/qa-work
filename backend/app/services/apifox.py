@@ -115,6 +115,43 @@ def _extract_api_ids(text: str) -> list[str]:
     return sorted(set(ids), key=lambda s: (len(s), s))
 
 
+def _extract_modules(text: str) -> dict[str, str]:
+    """从 llms.txt 索引提取目录层级：markdown 标题（#/##/###）构成模块路径，
+    其后的接口链接归属当前标题路径；链接行本身也可能带「模块/功能」前缀文字。
+    返回 {api_id: "模块/子模块"}，无标题结构时返回空（退回 tags/路径分组）。"""
+    modules, stack = {}, []
+    for line in text.splitlines():
+        hm = re.match(r"^(#{1,6})\s+(.+?)\s*#*$", line.strip())
+        if hm:
+            level, title = len(hm.group(1)), hm.group(2).strip()
+            # 一级标题通常是文档名，不算模块；从二级起算目录
+            if level == 1:
+                stack = []
+                continue
+            stack = stack[:level - 2] + [title]
+            continue
+        ids = _MD_LINK.findall(line) or _BARE_LINK.findall(line)
+        if ids and stack:
+            for api_id in ids:
+                modules.setdefault(api_id, "/".join(stack))
+    return modules
+
+
+def _module_from_markdown(md_text: str) -> str:
+    """单接口 markdown 里的目录信息：面包屑或「目录/模块/分组：」行。"""
+    for line in md_text.splitlines()[:40]:
+        m = re.match(r"^\s*(?:目录|模块|分组|文件夹|所属目录|所属模块)\s*[:：]\s*(.+)$", line)
+        if m:
+            return m.group(1).strip().strip("/")
+        # 面包屑：> 交易 > 委托下单 或 交易 / 委托下单（不含链接与代码）
+        m = re.match(r"^>\s*([^>\[\]`]+(?:>\s*[^>\[\]`]+)+)$", line.strip())
+        if m:
+            parts = [x.strip() for x in m.group(1).split(">") if x.strip()]
+            if len(parts) >= 2:
+                return "/".join(parts)
+    return ""
+
+
 def _shared_id(share_url: str) -> str:
     path = urlparse(share_url).path.strip("/")
     parts = [p for p in path.split("/") if p]
@@ -184,10 +221,11 @@ async def _fetch_service(service: str, share_url: str, password: str, dest: Path
         headers = await _auth(client, share_url, password)
         # llms.txt 是分享站的接口索引（真实 Apifox 每接口一行 .md 链接），优先用它；
         # 分享页 HTML 是 SPA，正文里没有 .md 链接，只作兜底。
-        api_ids = []
+        api_ids, llms_modules = [], {}
         llms = await client.get(urljoin(share_url.rstrip("/") + "/", "llms.txt"), headers=headers)
         if llms.status_code < 400:
             api_ids = _extract_api_ids(llms.text)
+            llms_modules = _extract_modules(llms.text)
         if not api_ids:
             page = await client.get(share_url, headers=headers)
             if page.status_code >= 400:
@@ -218,6 +256,7 @@ async def _fetch_service(service: str, share_url: str, password: str, dest: Path
         (tmp / "markdown" / f"{api_id}.md").write_text(md_text, encoding="utf-8")
         title_m = re.search(r"^#\s+(.+)$", md_text, re.M)
         entry = {"id": api_id, "title": title_m.group(1).strip() if title_m else api_id,
+                 "module": llms_modules.get(api_id) or _module_from_markdown(md_text),
                  "markdown_file": f"markdown/{api_id}.md", "openapi_file": None, "operations": []}
         yaml_text = extract_openapi_yaml(md_text)
         if yaml_text:
@@ -225,8 +264,11 @@ async def _fetch_service(service: str, share_url: str, password: str, dest: Path
             yf.write_text(yaml_text, encoding="utf-8")
             entry["openapi_file"] = f"openapi/{api_id}.yaml"
             for op in contract.parse_openapi_file(yf, service):
+                if not entry["module"]:
+                    entry["module"] = op.get("module", "")
                 entry["operations"].append({"method": op["method"], "path": op["path"],
-                                            "summary": op["summary"], "api_key": op["api_key"]})
+                                            "summary": op["summary"], "api_key": op["api_key"],
+                                            "module": entry["module"]})
             op_count += len(entry["operations"])
         index.append(entry)
     (tmp / "api-index.json").write_text(
@@ -237,8 +279,15 @@ async def _fetch_service(service: str, share_url: str, password: str, dest: Path
          "api_count": len(index), "operation_count": op_count}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8")
     lines = [f"# {service} 接口索引", "", f"同步时间：{fetched_at}", ""]
-    lines += [f"- {e['id']} {e['title']}：" +
-              "、".join(f"{o['method']} {o['path']}" for o in e["operations"]) for e in index]
+    by_module: dict[str, list] = {}
+    for e in index:
+        by_module.setdefault(e.get("module") or "未分组", []).append(e)
+    for module in sorted(by_module):
+        lines += [f"## {module}（{len(by_module[module])}）", ""]
+        lines += [f"- {e['id']} {e['title']}：" +
+                  "、".join(f"{o['method']} {o['path']}" for o in e["operations"])
+                  for e in by_module[module]]
+        lines.append("")
     (tmp / "接口索引.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     if dest.exists():
