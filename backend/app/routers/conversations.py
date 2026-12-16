@@ -79,6 +79,9 @@ def _ai_error_msg(db, conv, exc):
     """Agent 调用异常兜底：堆栈进日志，对话里回人话系统消息，不 500。"""
     logger.exception("模型调用失败 conversation=%s", conv.id)
     db.rollback()
+    if isinstance(exc, ai.ModelGatewayError):
+        return _add_msg(db, conv, "system",
+                        f"模型调用失败：{exc}\n本次消息已保留，稍后重新发送即可。")
     detail = f"{type(exc).__name__}: {exc}"[:300]
     return _add_msg(db, conv, "system",
                     f"模型调用失败：{detail}\n"
@@ -113,6 +116,82 @@ async def save_requirement(db, project, title, content):
                            target_id=rel, file_path=rel, commit_hash=commit))
     db.commit()
     return {"file_path": rel, "commit_hash": commit, "title": title}
+
+
+# ---------- 指令 vs 需求录入判定 ----------
+# 对话指令（「请基于已录入的需求文档《X》生成…」）不是需求本身，绝不落
+# requirements/；只有明确录入/粘贴的需求文档内容才落盘。指令引用已录入
+# 需求时按标题找回原文件走链路，找不到就提示先录入，不拿指令冒充需求。
+_INSTRUCTION_PATTERNS = (
+    r"已录入|已上传|已保存的需求|现有需求|需求文档《|需求文件",
+    r"^\s*(请|帮我|麻烦|根据|基于|按照|把|为|给).{0,60}(生成|拆分|拆|评审|走|写|覆盖|检查)",
+    r"(走完整链路|先出计划|等我确认|不要生成|本轮只|只到.{0,10}不要)",
+    r"(请|帮我|要求[:：]|覆盖核心|关键动作).{0,80}(功能用例|需求点|需求评审)",
+)
+_REQUIREMENT_ENTRY = re.compile(
+    r"^\s*(录入需求|保存需求|新增需求|这是(一)?(份|段)?需求|需求如下|【需求】|#\s*\S*需求)")
+
+
+def _is_instruction(text: str) -> bool:
+    if _REQUIREMENT_ENTRY.search(text):
+        return False
+    return any(re.search(p, text, re.S) for p in _INSTRUCTION_PATTERNS)
+
+
+def _is_requirement_paste(text: str) -> bool:
+    """明确的需求录入：显式录入标记，或结构化需求文档（多级标题/章节+业务规则）。"""
+    if _is_instruction(text):
+        return False
+    if _REQUIREMENT_ENTRY.search(text):
+        return True
+    headings = len(re.findall(r"(?m)^#{1,4}\s+\S", text))
+    sections = len(re.findall(r"(?m)^\s*\d+(\.\d+)*[.、]\s*\S", text))
+    if (headings >= 2 or sections >= 3) and \
+            re.search(r"需求|业务规则|验收|规则|流程|状态|金额|用户", text):
+        return True
+    # 长文本且不是指令：按粘贴需求处理（原有验收路径）；短句只在明说需求/规则时落盘
+    return len(text) > 200 or (len(text) > 60 and bool(
+        re.search(r"需求|业务规则|验收", text)))
+
+
+def _find_requirement_by_title(repo: Path, text: str) -> str | None:
+    """指令里《需求标题》→ requirements/ 原文件（标题与文件名/首行归一化比对）。"""
+    m = re.search(r"《(.+?)》", text)
+    if not m:
+        return None
+    norm = lambda s: re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]", "", s or "")
+    want = norm(m.group(1))
+    if not want:
+        return None
+    for f in sorted((repo / "requirements").glob("*.md")):
+        first = f.read_text(encoding="utf-8", errors="ignore").splitlines()[:1]
+        if want in norm(f.stem) or want in norm(first[0] if first else "") or \
+                norm(f.stem).endswith(want[-12:]):
+            return f"requirements/{f.name}"
+    return None
+
+
+def _clarifications_by_point(points: list, conclusions: list) -> dict:
+    """澄清结论只挂与之真正相关的需求点，不再无差别复制到每个 RP。
+
+    每条结论按问题与各点标题/规则/边界的词组重叠打分，只挂得分接近
+    最高分（≥最高分 75% 且 ≥6）的点；泛词（跟单/持仓）造成的低分不挂。
+    全文仍在需求文档澄清记录与知识草案里，RP 里只是就近提示。
+    """
+    import math
+    texts = [" ".join(str(p.get(k) or "") for k in
+                      ("title", "rule", "boundary", "source_excerpt")) for p in points]
+    out = {id(p): [] for p in points}
+    for c in conclusions:
+        scores = [ai._overlap_score(str(c).split("→")[0], t) for t in texts]
+        best = max(scores or [0])
+        if best < 6:
+            continue
+        floor = max(6, math.ceil(best * 0.75))
+        for p, s in zip(points, scores):
+            if s >= floor:
+                out[id(p)].append(c)
+    return out
 
 
 @router.get("/projects/{pid}/requirements")
@@ -266,6 +345,7 @@ async def _persist_requirement_points(db, conv, project, plan):
         return []
     repo = Path(project.asset_repo_path)
     conclusions = plan.get("clarification_conclusions") or []
+    by_point = _clarifications_by_point(points, conclusions)
     reserved, rels = set(), []
     async with git_repo.repo_lock(str(repo)):
         for r in points:
@@ -275,7 +355,9 @@ async def _persist_requirement_points(db, conv, project, plan):
             reserved.add(r["id"])
             data = {**r, "status": "active", "version": 1, "knowledge": [],
                     "requirement": r.get("requirement") or plan.get("requirement_file") or "",
-                    "clarifications": "\n".join(f"- {c}" for c in conclusions)}
+                    # 澄清结论全文已写回需求文档+知识草案，RP 只挂与本点相关的
+                    "clarifications": "\n".join(
+                        f"- {c}" for c in by_point.get(id(r), []))}
             rels.append(rp_svc.write_point(repo, data))
         commit = git_repo.commit_paths(
             repo, f"feat: 需求点落盘 {'、'.join(r['id'] for r in points)}", rels) if rels else ""
@@ -583,16 +665,43 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
                                      {"fc": fc, "fc_id": fc["id"], "instruction": text})
             return msgs
     req_file_match = re.search(r"requirements/[\w\-.]+\.md", text)
+    referenced_req = next((f for f in referenced_files
+                           if f.startswith("requirements/")), None)
     # 明确的任务指令（写接口用例/巡检/执行/跑通）走任务 Agent，不因篇幅长或含业务词误判为需求粘贴
     task_like = bool(re.search(r"接口用例|巡检|执行|跑通|补覆盖|重跑", text)) and "功能用例" not in text
-    if not task_like and (req_file_match or len(text) > 200 \
+    if not task_like and (req_file_match or referenced_req or len(text) > 200 \
             or ("功能用例" in text and "生成" in text) \
             or (len(text) > 60 and re.search(r"需求|业务规则|验收|委托|下单|资金", text))):
         if req_file_match and (repo / req_file_match.group()).exists():
             req_file = req_file_match.group()
             req_text = (repo / req_file).read_text(encoding="utf-8")
-        elif len(text) > 60 or ("需求" in text and "生成" not in text[:6]):
-            title = "委托下单需求" if "委托" in text else (text.splitlines()[0][:20] or "粘贴需求")
+        elif referenced_req:
+            req_file = referenced_req
+            req_text = (repo / req_file).read_text(encoding="utf-8")
+        elif _is_instruction(text):
+            # 对话指令不落盘：引用已录入需求按标题找回原文件；没指明用最新需求；
+            # 指明了却找不到/还没有需求时提示先录入，绝不把指令存成伪需求
+            req_file = _find_requirement_by_title(repo, text)
+            if not req_file and re.search(r"《.+?》", text):
+                msgs.append(_add_msg(
+                    db, conv, "assistant",
+                    "没找到指令里引用的已录入需求文档，请先在需求页上传/录入该需求，"
+                    "或用 @ 引用已录入的需求文件后重新发送（指令本身不会被存成需求）。"))
+                return msgs
+            if not req_file:
+                files = sorted((repo / "requirements").glob("*.md"))
+                if not files:
+                    msgs.append(_add_msg(db, conv, "assistant",
+                                         "还没有已录入需求，请先粘贴需求文字或上传需求文档，"
+                                         "再发指令生成用例。"))
+                    return msgs
+                req_file = f"requirements/{files[-1].name}"
+            req_text = (repo / req_file).read_text(encoding="utf-8")
+        elif _is_requirement_paste(text):
+            heading = re.search(r"(?m)^#\s+(.+)$", text)
+            title = (heading.group(1).strip()[:40] if heading else
+                     "委托下单需求" if "委托" in text else
+                     (text.splitlines()[0][:20] or "粘贴需求"))
             saved = await save_requirement(db, project, title, text)
             req_file, req_text = saved["file_path"], text
             msgs.append(_add_msg(db, conv, "system", f"需求已落盘 {req_file}，commit {saved['commit_hash'][:8]}"))

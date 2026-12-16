@@ -29,6 +29,14 @@ app = FastAPI(title="qa-work")
 async def _value_error(_request: Request, exc: ValueError):
     # 服务层校验错误统一 422 带原因，不裸 500
     return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(ai.ModelGatewayError)
+async def _gateway_error(_request: Request, exc: ai.ModelGatewayError):
+    # 模型网关 429/5xx 退避重试后仍失败：人话 detail 透传前端（errText 直接展示），
+    # 429 原样回 429 提示稍后重试，网关 5xx 回 502，不裸 Internal Server Error
+    code = 429 if exc.status_code == 429 else 502
+    return JSONResponse(status_code=code, content={"detail": str(exc)})
 app.include_router(projects.router)
 app.include_router(contracts.router)
 app.include_router(conversations.router)

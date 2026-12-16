@@ -45,6 +45,8 @@ def init_sdk():
     """启动/配置变更后初始化：关 tracing、切 Chat Completions、client 指向 Magpie（§6 两个默认坑）。
 
     设置页保存/删除后调用即热生效，不重启；切回 mock 时旧 client 不再被调用（ai_mode 把关）。
+    SDK client 关自带重试（max_retries=0）：429/5xx 退避重试统一归平台层
+    （_runner_run），避免双层重试叠加把网关限流打得更狠、次数不可控。
     """
     if not _SDK_OK:
         return
@@ -53,8 +55,67 @@ def init_sdk():
     cfg = current_config()
     if cfg["base_url"] and cfg["api_key"]:
         set_default_openai_client(
-            AsyncOpenAI(base_url=cfg["base_url"], api_key=cfg["api_key"]),
+            AsyncOpenAI(base_url=cfg["base_url"], api_key=cfg["api_key"],
+                        max_retries=0),
             use_for_tracing=False)
+
+
+# ---------- 网关错误（429/5xx 退避重试 + 最终失败人话透传） ----------
+class ModelGatewayError(RuntimeError):
+    """模型网关最终失败：带 HTTP 状态码，main 层转 JSON detail 给前端，
+    不裸 Internal Server Error。status_code 为网关原始码（429 或 5xx）。"""
+
+    def __init__(self, status_code: int, message: str):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+_GATEWAY_DELAYS = (10, 20, 40, 60)  # 秒；网关限 15 次/分钟时等满窗口再试
+
+
+def _gateway_status(exc: Exception) -> int | None:
+    """识别网关限流/服务端错误：优先结构化 status_code，其次异常名/消息。"""
+    for obj in (exc, getattr(exc, "response", None)):
+        code = getattr(obj, "status_code", None)
+        if isinstance(code, int) and (code == 429 or 500 <= code <= 599):
+            return code
+    if type(exc).__name__ == "RateLimitError":
+        return 429
+    m = re.search(r"\b(429|5\d\d)\b", str(exc))
+    return int(m.group(1)) if m else None
+
+
+def _gateway_delay(exc: Exception, attempt: int) -> float:
+    """退避秒数：网关给了 Retry-After 就听它的（封顶 90s），否则阶梯退避。"""
+    headers = getattr(getattr(exc, "response", None), "headers", None) or {}
+    try:
+        retry_after = float(headers.get("retry-after") or headers.get("Retry-After"))
+        return min(max(retry_after, 1), 90)
+    except (TypeError, ValueError):
+        return _GATEWAY_DELAYS[min(attempt, len(_GATEWAY_DELAYS) - 1)]
+
+
+async def _runner_run(agent, prompt, max_turns=10):
+    """Runner.run 统一入口：429/5xx 退避重试（最多 4 次），最终失败抛
+    ModelGatewayError 人话错误；其余异常原样上抛（调用方处理超轮次等）。"""
+    attempt = 0
+    while True:
+        try:
+            return await Runner.run(agent, prompt, max_turns=max_turns)
+        except Exception as e:
+            status = _gateway_status(e)
+            if status is None:
+                raise
+            if attempt >= len(_GATEWAY_DELAYS):
+                detail = mask.mask_text(str(e))[:200]
+                hint = ("网关限流（429），已退避重试仍被限流，请稍等一分钟再重试，"
+                        "或在设置页换模型/网关" if status == 429 else
+                        f"模型网关返回 {status}，已退避重试仍失败，"
+                        "请检查网关服务状态或在设置页换模型/网关")
+                raise ModelGatewayError(
+                    status, f"{hint}（重试 {attempt} 次，原始错误：{detail}）") from e
+            await asyncio.sleep(_gateway_delay(e, attempt))
+            attempt += 1
 
 
 # ---------- 结构化输出模型 ----------
@@ -225,9 +286,23 @@ def _tools(repo: Path, names: list[str], captured: dict, report: dict | None = N
             return _dump(task_tools.list_impacts(db, project_id, status, page))
 
     def create_draft(kind: str, payload_json: str) -> str:
-        """提交草案（AI 产出只能进草案）。返回门禁预检结果，Error 必须修正后重新提交。"""
+        """提交草案（AI 产出只能进草案）。返回门禁预检结果，Error 必须修正后重新提交。
+
+        多条草案全部保留在 captured["payloads"] 列表（批量计划不再互相覆盖）；
+        同 kind 同标题视为门禁修正重提，原地替换旧版不重复计数；
+        captured["payload"] 保留最后一条，兼容修订/自愈等单条路径。
+        """
         payload = json.loads(payload_json)
         captured["kind"], captured["payload"] = kind, payload
+        entries = captured.setdefault("payloads", [])
+        title = str(payload.get("title") or payload.get("id") or "")
+        for entry in entries:
+            if entry["kind"] == kind and title and \
+                    str(entry["payload"].get("title") or entry["payload"].get("id") or "") == title:
+                entry["payload"] = payload
+                break
+        else:
+            entries.append({"kind": kind, "payload": payload})
         result = gates.run_gates(repo, kind, payload)
         return json.dumps(result.to_dict(), ensure_ascii=False)
 
@@ -323,7 +398,8 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None,
         if ac["overridden"] and (ac["base_url"] != cfg["base_url"] or ac["api_key"] != cfg["api_key"]):
             return OpenAIChatCompletionsModel(
                 model=ac["model"],
-                openai_client=AsyncOpenAI(base_url=ac["base_url"], api_key=ac["api_key"]))
+                openai_client=AsyncOpenAI(base_url=ac["base_url"], api_key=ac["api_key"],
+                                          max_retries=0))
         return ac["model"]
 
     agents = {
@@ -346,7 +422,10 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None,
         "fc_writer": Agent(
             name="功能用例writer", model=model_for("fc_writer"), model_settings=settings_for("fc_writer"), output_type=DraftOut,
             instructions=(f"你是功能用例 writer。根据需求规则生成/修订功能用例草案，调 create_draft 提交，"
-                          f"payload 含 title/preconditions/steps/verification_points[{{id,expect}}]。{SYSTEM_RULES}"),
+                          f"payload 含 title/preconditions/steps/verification_points[{{id,expect}}]。"
+                          f"批量计划平台会逐条调用你：每轮只生成当前条目对应的一条功能用例并提交，"
+                          f"requirement_points 只填与本条真正相关的需求点编号，不要把全部需求点挂到一条上；"
+                          f"create_draft 返回门禁 Error 时保持同标题修正后重新提交。{SYSTEM_RULES}"),
             tools=_tools(repo, ["get_functional_case", "search_requirements", "search_knowledge", "create_draft"], captured)),
         "fc_reviewer": Agent(
             name="功能用例reviewer", model=model_for("fc_reviewer"), model_settings=settings_for("fc_reviewer"), output_type=ReviewOut,
@@ -586,7 +665,7 @@ async def _run_agent(repo, agent_key, prompt, captured, fallback_prompt=None,
         if captured.get("payload"):
             return DraftOut(payload_json=json.dumps(captured["payload"], ensure_ascii=False),
                             summary="草案已提交（模型未正常收尾，平台回收已提交草案）")
-        if "429" in str(e) or type(e).__name__ == "RateLimitError":
+        if isinstance(e, ModelGatewayError):
             raise
         raise RuntimeError(
             "接口用例 writer 多轮调用工具未提交草案，平台已用仅 create_draft 工具"
@@ -614,30 +693,23 @@ async def _run_agent_once(repo, agent_key, prompt, captured, max_turns=10,
              "禁止调用 glob/read/grep/bash 等未提供的工具。")
     last_err = None
     for attempt in range(3):
-        for rl in range(4):  # 网关限流 429 退避重试（免费模型常见）
-            try:
-                result = await Runner.run(agent, full, max_turns=max_turns)
-                break
-            except Exception as e:
-                if type(e).__name__ == "MaxTurnsExceeded" and captured.get("payload"):
-                    # 小模型调完 create_draft 还在打转：已提交草案可直接用
-                    return DraftOut(payload_json=json.dumps(captured["payload"], ensure_ascii=False),
-                                    summary="草案已提交（模型未正常收尾，平台回收已提交草案）")
-                if type(e).__name__ == "ModelBehaviorError" and "not found" in str(e) \
-                        and attempt < 2:
-                    # 模型幻觉调用未提供的工具（glob/read 等）：纠正后重试，不直接失败
-                    full = (prompt + f"\n\n注意：上一次你调用了不存在的工具（{str(e)[:120]}）。"
-                            f"你只能调用这些工具：{', '.join(tool_names) or '（无）'}，"
-                            "禁止 glob/read/grep/bash。"
-                            + (f"最终只输出符合此 JSON Schema 的 JSON：{schema}" if schema else ""))
-                    result = None
-                    break
-                if ("429" in str(e) or type(e).__name__ == "RateLimitError") and rl < 3:
-                    await asyncio.sleep(15 * (rl + 1))
-                    continue
-                raise
-        if result is None:
-            continue
+        try:
+            # 429/5xx 退避重试在 _runner_run 内，最终失败抛 ModelGatewayError
+            result = await _runner_run(agent, full, max_turns=max_turns)
+        except Exception as e:
+            if type(e).__name__ == "MaxTurnsExceeded" and captured.get("payload"):
+                # 小模型调完 create_draft 还在打转：已提交草案可直接用
+                return DraftOut(payload_json=json.dumps(captured["payload"], ensure_ascii=False),
+                                summary="草案已提交（模型未正常收尾，平台回收已提交草案）")
+            if type(e).__name__ == "ModelBehaviorError" and "not found" in str(e) \
+                    and attempt < 2:
+                # 模型幻觉调用未提供的工具（glob/read 等）：纠正后重试，不直接失败
+                full = (prompt + f"\n\n注意：上一次你调用了不存在的工具（{str(e)[:120]}）。"
+                        f"你只能调用这些工具：{', '.join(tool_names) or '（无）'}，"
+                        "禁止 glob/read/grep/bash。"
+                        + (f"最终只输出符合此 JSON Schema 的 JSON：{schema}" if schema else ""))
+                continue
+            raise
         if not output_type:
             return result.final_output
         try:
@@ -677,40 +749,125 @@ async def make_plan(repo: Path, intent: str, ctx: dict) -> tuple[dict, list]:
     return plan, tools
 
 
+def _captured_payloads(captured: dict, kind: str) -> list[dict]:
+    """本轮 create_draft 提交的全部草案（同标题修正版已原地替换，见 _tools）。"""
+    return [e["payload"] for e in captured.get("payloads") or [] if e["kind"] == kind]
+
+
+def _bigrams(text: str) -> set:
+    s = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]", "", str(text or ""))
+    return {s[i:i + 2] for i in range(len(s) - 1)}
+
+
+def _overlap_score(a: str, b: str) -> int:
+    return len(_bigrams(a) & _bigrams(b))
+
+
+def _attach_requirement_points(payload: dict, plan: dict, item_text: str = ""):
+    """功能用例需求点关联兜底：模型填了合法编号就保留；漏填时按标题/规则
+    与用例文本的词组重叠匹配真正相关的点，不再把全部需求点挂到每条用例。"""
+    points = [r for r in plan.get("requirement_points") or [] if r.get("id")]
+    if not points:
+        return
+    known = {r["id"] for r in points}
+    filled = [pid for pid in payload.get("requirement_points") or [] if pid in known]
+    if filled:
+        payload["requirement_points"] = filled
+        return
+    text = item_text + " " + json.dumps(payload, ensure_ascii=False)
+    matched = []
+    for r in points:
+        point_text = f"{r.get('title', '')} {r.get('rule', '')} {r.get('boundary', '')}"
+        if (r.get("title") and r["title"] in text) or _overlap_score(point_text, text) >= 6:
+            matched.append(r["id"])
+    payload["requirement_points"] = matched or ([points[0]["id"]] if len(points) == 1 else [])
+
+
+def _fc_subplan(plan: dict, item: str) -> dict:
+    """批量逐条生成时的单条子计划：只带本条相关需求点与必要上下文，
+    不把整份计划（含需求全文 context）逐条重复塞给模型烧额度。"""
+    points = plan.get("requirement_points") or []
+    scored = sorted(points, key=lambda r: -_overlap_score(
+        f"{r.get('title', '')} {r.get('rule', '')}", item))
+    related = [r for r in scored if _overlap_score(
+        f"{r.get('title', '')} {r.get('rule', '')}", item) >= 3][:3]
+    keep = ("intent", "summary", "apis", "clarifications", "requirement_file",
+            "instruction", "clarification_conclusions", "references",
+            "referenced_files", "knowledge_hits")
+    sub = {k: plan[k] for k in keep if plan.get(k)}
+    sub["items"] = [item]
+    sub["requirement_points"] = related or points
+    return sub
+
+
 async def generate_payloads(repo: Path, plan: dict) -> tuple[list[dict], list]:
-    """按计划生成草案 payload 列表（功能用例可多条）。"""
-    if ai_mode() == "real":
-        captured = {}
-        key = "fc_writer" if plan["intent"] == "functional_case" else "ac_writer"
-        prompt = "按计划生成草案并调 create_draft 提交。计划：" + \
-            json.dumps(plan, ensure_ascii=False, default=str)
-        fallback = None
-        if key == "ac_writer":
-            material = _ac_material(repo, plan=plan)
-            prompt = _ac_prompt(prompt, material)
-            fallback = _ac_prompt(
-                "上一轮你反复调用工具没有提交草案。现在必须提交完整草案，"
-                "不许再做任何查询。计划：" + json.dumps(plan, ensure_ascii=False, default=str),
-                material)
-        out = await _run_agent(repo, key, prompt, captured, fallback_prompt=fallback)
-        payload = captured.get("payload") or _extract_json(out.payload_json)
-        if plan["intent"] == "functional_case" and not payload.get("requirement_points"):
-            # 真实模型常漏填需求点关联：按计划需求点兜底挂载，保证追溯链不断
-            points = [r for r in plan.get("requirement_points") or [] if r.get("id")]
-            text = json.dumps(payload, ensure_ascii=False)
-            matched = [r["id"] for r in points
-                       if r.get("title") and (r["title"] in text or
-                                              any(k in text for k in (r.get("rule") or "").split("，") if len(k) > 4))]
-            payload["requirement_points"] = matched or [r["id"] for r in points]
-        tool_calls = [{"tool": "create_draft", "output": out.summary}]
-        if key == "ac_writer":
-            fc = material.get("functional_case") or {}
-            tool_calls.insert(0, {"tool": "prefetch", "output":
-                                  f"预取注入功能用例 {fc.get('id', '未定位到')} 全文、"
-                                  f"计划接口字段表 {len(material['contracts'])} 个、"
-                                  f"可用函数 {len(material['available_functions'])} 个"})
-        return [payload], tool_calls
-    return _mock_generate(repo, plan)
+    """按计划生成草案 payload 列表。
+
+    功能用例批量计划按 items 逐条串行调用 fc_writer（网关限流下不并发），
+    每条 create_draft 提交的草案全部保留，不再单 payload 互相覆盖只剩 1 条；
+    单条失败不丢其余已生成草案，失败条目记入 tool_calls。接口用例一轮生成，
+    模型若提交多条不同标题草案同样全部保留。
+    """
+    if ai_mode() != "real":
+        return _mock_generate(repo, plan)
+    if plan["intent"] == "functional_case" and len(plan.get("items") or []) > 1:
+        payloads, failures, last_exc = [], [], None
+        items = plan["items"]
+        for i, item in enumerate(items, 1):
+            captured = {}
+            prompt = (f"批量计划共 {len(items)} 条，本轮只生成第 {i} 条功能用例并调 "
+                      f"create_draft(kind=\"functional_case\") 提交这一条，不要生成其他条目。"
+                      f"本条计划：{item}\n子计划：" +
+                      json.dumps(_fc_subplan(plan, item), ensure_ascii=False, default=str))
+            try:
+                await _run_agent(repo, "fc_writer", prompt, captured)
+                got = _captured_payloads(captured, "functional_case")
+                if not got:
+                    raise RuntimeError("fc_writer 未调 create_draft 提交草案")
+            except Exception as e:
+                last_exc = e
+                failures.append(f"第 {i} 条「{str(item)[:40]}」失败："
+                                f"{type(e).__name__}: {str(e)[:160]}")
+                continue
+            for payload in got:
+                _attach_requirement_points(payload, plan, item)
+                payloads.append(payload)
+        if not payloads:
+            if isinstance(last_exc, ModelGatewayError):
+                raise last_exc
+            raise RuntimeError("批量生成全部失败：" + "；".join(failures))
+        output = f"按计划 {len(items)} 条逐条生成，提交 {len(payloads)} 条功能用例草案"
+        if failures:
+            output += f"；{len(failures)} 条失败（" + "；".join(failures) + "）"
+        return payloads, [{"tool": "create_draft", "output": output}]
+    captured = {}
+    key = "fc_writer" if plan["intent"] == "functional_case" else "ac_writer"
+    prompt = "按计划生成草案并调 create_draft 提交。计划：" + \
+        json.dumps(plan, ensure_ascii=False, default=str)
+    fallback = None
+    material = None
+    if key == "ac_writer":
+        material = _ac_material(repo, plan=plan)
+        prompt = _ac_prompt(prompt, material)
+        fallback = _ac_prompt(
+            "上一轮你反复调用工具没有提交草案。现在必须提交完整草案，"
+            "不许再做任何查询。计划：" + json.dumps(plan, ensure_ascii=False, default=str),
+            material)
+    out = await _run_agent(repo, key, prompt, captured, fallback_prompt=fallback)
+    payloads = _captured_payloads(captured, plan["intent"]) or \
+        [_extract_json(out.payload_json)]
+    if plan["intent"] == "functional_case":
+        for payload in payloads:
+            _attach_requirement_points(payload, plan)
+    tool_calls = [{"tool": "create_draft",
+                   "output": f"{out.summary}（提交 {len(payloads)} 条草案）"}]
+    if key == "ac_writer":
+        fc = material.get("functional_case") or {}
+        tool_calls.insert(0, {"tool": "prefetch", "output":
+                              f"预取注入功能用例 {fc.get('id', '未定位到')} 全文、"
+                              f"计划接口字段表 {len(material['contracts'])} 个、"
+                              f"可用函数 {len(material['available_functions'])} 个"})
+    return payloads, tool_calls
 
 
 async def revise_payload(repo: Path, kind: str, current: dict, instruction: str,
@@ -791,7 +948,7 @@ async def analyze_failure(repo: Path, report: dict) -> tuple[dict, list]:
     started = time.time()
     if ai_mode() == "real":
         agent = build_agents(repo, {}, report=report)["failure_analyst"]
-        out = await Runner.run(
+        out = await _runner_run(
             agent, f"分析执行 #{report.get('execution_id')}（{report.get('api_case_id')}）的失败，"
                    "先调 get_report 读报告再分流。", max_turns=20)
         result = out.final_output.model_dump()
