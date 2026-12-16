@@ -7,13 +7,16 @@ from __future__ import annotations
 落 contracts/<服务>/markdown|openapi|api-index.json（+manifest.json/接口索引.md，
 含时间戳，靠资产仓库 .gitignore 忽略，不进 diff）。
 配置从 projects.apifox_services_json 读 share_url/password_enc；
-密码用 QA_WORK_SECRET_KEY 加密，无密钥时明文兼容（调用方负责提示）。
+密码加密存储：优先环境变量 QA_WORK_SECRET_KEY，未设置时自动生成密钥
+持久化到 data/.secret_key（600 权限），不再明文入库；存量明文启动时迁移。
 """
 import asyncio
 import base64
 import hashlib
 import json
+import os
 import re
+import secrets
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,37 +27,163 @@ import httpx
 from ..config import settings
 from . import contract
 
-# ---------- 密码加密（QA_WORK_SECRET_KEY 只走环境变量，§16） ----------
+# ---------- 敏感配置加密（API Key / Apifox 密码 / DB 密码共用） ----------
+# 密钥来源：环境变量 QA_WORK_SECRET_KEY 优先；未设置时首次使用自动生成
+# 随机密钥持久化到 data/.secret_key（600 权限），保证永不明文入库。
+# 解密时环境变量与文件密钥都试：先用文件密钥加密、后补设环境变量也不丢。
 _ENC_PREFIX = "enc:v1:"
+_SECRET_FILE = ".secret_key"
+_file_secret_cache: str | None = None
 
 
-def _fernet():
+def secret_key_path() -> Path:
+    return settings.data_dir / _SECRET_FILE
+
+
+def _file_secret() -> str:
+    """读 data/.secret_key，不存在则原子生成（O_EXCL + 600），并发安全。"""
+    global _file_secret_cache
+    if _file_secret_cache:
+        return _file_secret_cache
+    path = secret_key_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        value = path.read_text(encoding="utf-8").strip()
+        if not value:  # 空文件视为损坏，重新生成覆盖
+            value = secrets.token_urlsafe(48)
+            path.write_text(value + "\n", encoding="utf-8")
+        try:
+            os.chmod(path, 0o600)  # 存量权限过宽时收紧
+        except OSError:
+            pass
+    else:
+        value = secrets.token_urlsafe(48)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(value + "\n")
+    _file_secret_cache = value
+    return value
+
+
+def secret_key_source() -> str:
+    """当前加密密钥来源：env（环境变量）/ file（data/.secret_key 自动生成）。"""
+    return "env" if settings.secret_key else "file"
+
+
+def secret_key_note() -> str:
+    if settings.secret_key:
+        return "API Key 等敏感配置使用环境变量 QA_WORK_SECRET_KEY 加密存储，不进 Git。"
+    return ("API Key 等敏感配置已加密存储；加密密钥自动生成并保存在 data/.secret_key"
+            "（仅本机、600 权限）。备份/迁移平台时请一并保管该文件，丢失将无法解密已保存的 Key。")
+
+
+def ensure_secret_key() -> str:
+    """服务初始化调用：确保加密密钥就绪（未设环境变量则生成密钥文件）。"""
+    return settings.secret_key or _file_secret()
+
+
+def _fernet(secret: str):
     from cryptography.fernet import Fernet
-    key = base64.urlsafe_b64encode(hashlib.sha256(settings.secret_key.encode()).digest())
+    key = base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest())
     return Fernet(key)
 
 
 def encrypt_password(password: str) -> str:
-    """有密钥加密存储；无密钥明文兼容（原样返回，界面/API 提示风险）。"""
+    """始终加密存储（环境变量密钥优先，否则 data/.secret_key 自动密钥）。"""
     if not password:
         return ""
-    if not settings.secret_key:
+    if is_encrypted(password):
         return password
-    return _ENC_PREFIX + _fernet().encrypt(password.encode()).decode()
+    return _ENC_PREFIX + _fernet(ensure_secret_key()).encrypt(password.encode()).decode()
 
 
 def decrypt_password(stored: str) -> str:
     if not stored:
         return ""
-    if stored.startswith(_ENC_PREFIX):
-        if not settings.secret_key:
-            raise ValueError("Apifox 密码已加密存储，但未设置环境变量 QA_WORK_SECRET_KEY，无法解密")
-        return _fernet().decrypt(stored[len(_ENC_PREFIX):].encode()).decode()
-    return stored  # 明文兼容
+    if not stored.startswith(_ENC_PREFIX):
+        return stored  # 存量明文兼容读（启动迁移会加密，见 migrate_plaintext_secrets）
+    token = stored[len(_ENC_PREFIX):].encode()
+    candidates = [settings.secret_key] if settings.secret_key else []
+    candidates.append(_file_secret())
+    for secret in dict.fromkeys(candidates):
+        try:
+            return _fernet(secret).decrypt(token).decode()
+        except Exception:
+            continue
+    raise ValueError("敏感配置已加密存储，但当前密钥（QA_WORK_SECRET_KEY / data/.secret_key）"
+                     "无法解密，请确认密钥未被更换或丢失，修正后重新保存该配置")
 
 
 def is_encrypted(stored: str) -> bool:
     return bool(stored) and stored.startswith(_ENC_PREFIX)
+
+
+def migrate_plaintext_secrets() -> dict:
+    """启动迁移：存量明文敏感配置自动加密入库（幂等，已加密的不动）。
+
+    覆盖：设置页全局 API Key、各 Agent 覆盖 Key、Apifox 分享密码、
+    环境 DB 密码。返回各处迁移条数，供启动日志/验证使用。
+    """
+    from .. import models
+    from ..db import SessionLocal
+
+    ensure_secret_key()
+    counts = {"ai_api_key": 0, "agent_api_keys": 0, "apifox_passwords": 0, "db_passwords": 0}
+    with SessionLocal() as db:
+        row = db.get(models.PlatformSetting, "ai.api_key_enc")
+        if row and row.value and not is_encrypted(row.value):
+            row.value = encrypt_password(row.value)
+            counts["ai_api_key"] += 1
+        row = db.get(models.PlatformSetting, "ai.agents")
+        if row and row.value:
+            try:
+                agents = json.loads(row.value)
+            except ValueError:
+                agents = {}
+            changed = False
+            for ov in (agents or {}).values():
+                stored = (ov or {}).get("api_key_enc") or ""
+                if stored and not is_encrypted(stored):
+                    ov["api_key_enc"] = encrypt_password(stored)
+                    counts["agent_api_keys"] += 1
+                    changed = True
+            if changed:
+                row.value = json.dumps(agents, ensure_ascii=False)
+        for project in db.query(models.Project).all():
+            try:
+                services = json.loads(project.apifox_services_json or "{}")
+            except ValueError:
+                continue
+            changed = False
+            for cfg in (services or {}).values():
+                if not isinstance(cfg, dict):
+                    continue
+                stored = cfg.get("password_enc") or cfg.get("password") or ""
+                if stored and not is_encrypted(stored):
+                    cfg["password_enc"] = encrypt_password(stored)
+                    cfg.pop("password", None)
+                    counts["apifox_passwords"] += 1
+                    changed = True
+            if changed:
+                project.apifox_services_json = json.dumps(services, ensure_ascii=False)
+        for env in db.query(models.Environment).all():
+            if not env.db_config_json:
+                continue
+            try:
+                cfg = json.loads(env.db_config_json)
+            except ValueError:
+                continue
+            if not isinstance(cfg, dict):
+                continue
+            stored = cfg.get("password_enc") or cfg.get("password") or ""
+            if stored and stored != "***" and not is_encrypted(stored):
+                cfg["password_enc"] = encrypt_password(stored)
+                cfg.pop("password", None)
+                env.db_config_json = json.dumps(cfg, ensure_ascii=False)
+                counts["db_passwords"] += 1
+        db.commit()
+    return counts
 
 
 def load_services(project) -> dict:
@@ -68,9 +197,9 @@ def services_out(project) -> dict:
         stored = cfg.get("password_enc") or cfg.get("password") or ""
         out[name] = {"share_url": cfg.get("share_url", ""), "password_set": bool(stored),
                      "password_masked": "***" if stored else "", "encrypted": is_encrypted(stored)}
-    return {"services": out, "secret_key_configured": bool(settings.secret_key),
-            "warning": "" if settings.secret_key else
-            "未设置 QA_WORK_SECRET_KEY，Apifox 密码将明文存入平台数据库（不进 Git），建议设置后重新保存"}
+    return {"services": out, "secret_key_configured": True,
+            "secret_key_source": secret_key_source(),
+            "secret_key_note": secret_key_note(), "warning": ""}
 
 
 def validate_share_url(url: str) -> bool:

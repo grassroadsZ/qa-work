@@ -18,11 +18,11 @@
     <div v-if="schedules.length" class="page-card overflow-x-auto">
       <UTable empty="暂无数据" :columns="schedColumns" :data="schedules" /></div>
 
-    <UModal v-model:open="showSchedule" title="新建定时回归" :ui="{ content: 'max-w-lg' }">
+    <UModal v-model:open="showSchedule" title="新建定时回归" :ui="{ content: 'w-[min(512px,calc(100vw-32px))] max-w-none' }">
       <template #body>
       <div class="flex flex-col gap-3">
-        <UFormField label="名称"><UInput class="w-full" v-model="schedForm.name" /></UFormField>
-        <UFormField label="环境">
+        <UFormField label="名称" required><UInput class="w-full" v-model="schedForm.name" /></UFormField>
+        <UFormField label="环境" required>
           <USelect class="w-full" v-model="schedForm.environment_id" :items="envOptions" />
         </UFormField>
         <UFormField label="计划类型">
@@ -44,17 +44,17 @@
       </div>
       </template>
       <template #footer>
-        <div style="display:flex;justify-content:flex-end;gap:8px">
+        <div style="display:flex;justify-content:flex-end;gap:8px;width:100%">
           <UButton color="neutral" variant="outline" @click="showSchedule = false">取消</UButton>
           <UButton color="primary" variant="solid" :loading="busy" @click="saveSchedule">创建</UButton>
         </div>
       </template>
     </UModal>
 
-    <UModal v-model:open="show" :title="form.id ? '编辑环境' : '新建环境'" :ui="{ content: 'max-w-3xl' }">
+    <UModal v-model:open="show" :title="form.id ? '编辑环境' : '新建环境'" :ui="{ content: 'w-[min(768px,calc(100vw-32px))] max-w-none' }">
       <template #body>
       <div class="flex flex-col gap-5">
-        <UFormField label="环境名称" hint="如 测试环境 / 预发">
+        <UFormField label="环境名称" required hint="如 测试环境 / 预发">
           <UInput class="w-full" v-model="form.name" placeholder="如 vonci 测试环境" />
         </UFormField>
 

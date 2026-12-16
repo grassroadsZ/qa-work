@@ -12,7 +12,10 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..config import settings
 from ..db import get_db
-from ..services import (apifox, audit, cases, contract, dependencies, git_repo,
+from pydantic import BaseModel
+
+from ..services import (apifox, audit, cases, contract, dependencies,
+                        drafts as draft_svc, gates, git_repo, importer,
                         overview as overview_svc, paging)
 from ..services import requirement_points as rp_svc
 from .. import models as _m
@@ -70,7 +73,11 @@ def _check_asset_path_safe(path: Path):
     """资产路径防误填：禁系统目录；已存在非空且不是资产仓库的目录拒绝
     （否则会在里面 git init 并把既有文件全量提交）。"""
     sp = str(path)
-    if sp == "/" or any(sp == d or sp.startswith(d + "/") for d in _SYSTEM_DIRS):
+    # 默认资产目录 ~/qa-work-assets 是平台自己生成的（root 运行时 home=/root），不被系统目录禁令误伤
+    default_base = str((Path.home() / "qa-work-assets").resolve())
+    if sp == default_base or sp.startswith(default_base + "/"):
+        pass
+    elif sp == "/" or any(sp == d or sp.startswith(d + "/") for d in _SYSTEM_DIRS):
         raise HTTPException(422, f"资产仓库路径不能放在系统目录: {path}")
     if path.exists() and any(path.iterdir()):
         markers = (".git", "api-cases", "functional-cases", "contracts")
@@ -224,6 +231,75 @@ def list_fcs(pid: int, keyword: str = "", page: int = 1, page_size: int = 50,
         for vp in fc.get("verification_points") or []:
             vp["coverage_status"] = cov.get(vp["id"], "uncovered")
     return out
+
+
+class FunctionalCaseCreate(BaseModel):
+    title: str
+    preconditions: list[str] = []
+    steps: list[str] = []
+    verification_points: list[str] = []  # 每条一句可判定预期
+    requirement_points: list[str] = []
+    tags: list[str] = []
+
+
+@router.post("/projects/{pid}/functional-cases")
+async def create_functional_case(pid: int, body: FunctionalCaseCreate,
+                                 db: Session = Depends(get_db)):
+    """手动新增功能用例：过同一套门禁后直接落盘 functional-cases/FC-xxxx.md
+    并 commit（人写的内容不跑 AI 审稿、不走草案采纳）。"""
+    project = _project(db, pid)
+    repo = Path(project.asset_repo_path)
+    clean = lambda xs: [str(x).strip() for x in xs if str(x).strip()]
+    title = body.title.strip()
+    steps, expects = clean(body.steps), clean(body.verification_points)
+    rp_ids = list(dict.fromkeys(clean(body.requirement_points)))
+    if not title:
+        raise HTTPException(422, "用例标题不能为空")
+    if not steps:
+        raise HTTPException(422, "操作步骤不能为空（至少写一步）")
+    if not expects:
+        raise HTTPException(422, "验证点不能为空（至少写一条可判定的预期）")
+    async with git_repo.repo_lock(str(repo)):
+        fc_id = draft_svc.next_asset_id(db, repo, "functional_case", pid)
+        rps = {r["id"]: r for r in rp_svc.scan_requirement_points(repo)}
+        payload = {
+            "id": fc_id, "title": title, "status": "active", "version": 1,
+            "tags": clean(body.tags) or ["手动新增"],
+            "requirement": next((rps[r].get("requirement") or "" for r in rp_ids
+                                 if r in rps and rps[r].get("requirement")), ""),
+            "references": [], "requirement_points": rp_ids,
+            "preconditions": clean(body.preconditions),
+            "steps": steps,
+            "verification_points": [
+                {"id": f"{fc_id}-V{i}", "expect": e,
+                 **({"requirement_point": rp_ids[0]} if len(rp_ids) == 1 else {})}
+                for i, e in enumerate(expects, 1)],
+        }
+        result = gates.run_gates(repo, "functional_case", payload)
+        if result.errors:
+            raise HTTPException(422, {"message": "功能用例校验未过，未落盘",
+                                      "errors": result.errors})
+        rel = f"functional-cases/{fc_id}.md"
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(cases.render_functional_case(payload), encoding="utf-8")
+        commit = git_repo.commit_paths(repo, f"feat: 手动新增功能用例 {fc_id} {title}", [rel])
+    audit.add(db, pid, "create_functional_case", "functional_case", fc_id,
+              detail={"title": title, "requirement_points": rp_ids}, commit_hash=commit)
+    db.commit()
+    return {**payload, "file": rel, "commit_hash": commit,
+            "warnings": result.warnings}
+
+
+@router.get("/projects/{pid}/functional-cases/import-template")
+def import_template(pid: int, db: Session = Depends(get_db)):
+    """标准导入模板下载（表头与导入列映射一致，带示例行与填写说明页）。
+    必须注册在 /functional-cases/{fc_id} 之前，否则被当成用例编号。"""
+    _project(db, pid)
+    return Response(
+        content=importer.build_template(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition":
+                 'attachment; filename="functional-cases-template.xlsx"'})
 
 
 @router.get("/projects/{pid}/functional-cases/export")

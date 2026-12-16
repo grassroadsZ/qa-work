@@ -22,8 +22,13 @@
       </div>
       <USelect :model-value="pid" :items="projectOptions" placeholder="选择项目" class="w-full"
                @update:model-value="$emit('update:pid', $event)" />
-      <p v-if="assetPath" class="mt-2 truncate font-mono text-[11px] leading-relaxed text-[#6e6e73]"
-         :title="`资产仓库：${assetPath}`">资产仓库：{{ assetPath }}</p>
+      <div v-if="assetPath" class="mt-2 flex items-start gap-1">
+        <p class="min-w-0 flex-1 truncate font-mono text-[11px] leading-relaxed text-[#6e6e73]"
+           :title="assetPath">资产仓库：{{ assetPath }}</p>
+        <UButton color="neutral" variant="ghost" size="xs" class="-my-0.5 shrink-0 px-1"
+                 :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+                 aria-label="复制资产仓库完整路径" title="复制完整路径" @click="copyAssetPath" />
+      </div>
       <div class="mt-3 flex min-w-0 gap-2">
         <UButton color="neutral" variant="outline" icon="i-lucide-plus" size="sm"
                  class="min-w-0 flex-1 justify-center whitespace-nowrap px-2"
@@ -54,7 +59,9 @@
 </template>
 
 <script setup>
-defineProps({
+import { ref } from 'vue'
+import { message } from '../ui'
+const props = defineProps({
   pid: { type: [Number, null], default: null },
   projectOptions: { type: Array, default: () => [] },
   navItems: { type: Array, default: () => [] },
@@ -62,4 +69,18 @@ defineProps({
   assetPath: { type: String, default: '' },
 })
 defineEmits(['update:pid', 'create', 'remove', 'edit', 'navigate'])
+const copied = ref(false)
+async function copyAssetPath() {
+  try {
+    await navigator.clipboard.writeText(props.assetPath)
+  } catch {  // 非安全上下文（http 隧道）无 clipboard API，走临时 textarea 兜底
+    const ta = document.createElement('textarea')
+    ta.value = props.assetPath
+    document.body.appendChild(ta); ta.select()
+    document.execCommand('copy'); ta.remove()
+  }
+  copied.value = true
+  message.success('资产仓库路径已复制')
+  setTimeout(() => { copied.value = false }, 1600)
+}
 </script>

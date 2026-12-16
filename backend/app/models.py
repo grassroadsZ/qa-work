@@ -257,12 +257,31 @@ class NotificationLog(Base):
 class PlatformSetting(Base):
     """平台级设置 KV（设置页）：如 ai.base_url / ai.api_key_enc / ai.model。
 
-    api_key 用 QA_WORK_SECRET_KEY 加密后存（无密钥明文兼容并在界面提示），不进 Git。
+    api_key 加密后存（环境变量密钥优先，未设置自动生成 data/.secret_key），不进 Git。
     """
     __tablename__ = "platform_settings"
     key: Mapped[str] = mapped_column(String(100), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+class ConversationJob(Base):
+    """对话长任务后台 job：评审/生成/任务规划等模型调用异步执行，前端轮询。
+
+    kind: message（发消息处理）/ confirm_plan（确认计划生成草案）；
+    status: running/done/failed，failed 带 error 且可经 retry-job 重跑同一 payload。
+    payload_json 存重跑所需入参（消息文本/引用文件/force），不存模型产出。
+    """
+    __tablename__ = "conversation_jobs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"))
+    kind: Mapped[str] = mapped_column(String(50))
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(50), default="running")
+    error: Mapped[str] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
 
 
 class TaskRun(Base):

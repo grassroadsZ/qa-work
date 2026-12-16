@@ -109,6 +109,7 @@ def list_requirements(repo: Path) -> list[dict]:
         out.append({
             "file_path": f"requirements/{f.name}",
             "title": first[0].lstrip("# ").strip() if first else f.name,
+            "size_bytes": f.stat().st_size,
             "updated_at": _iso(f.stat().st_mtime),
             "clarifications": _clarification_summary(parse_clarifications(text)),
         })
@@ -127,6 +128,8 @@ def requirement_detail(repo: Path, file_path: str) -> dict | None:
     first = text.splitlines()[:1]
     return {"file_path": f"requirements/{target.name}",
             "title": first[0].lstrip("# ").strip() if first else target.name,
+            "size_bytes": target.stat().st_size,
+            "updated_at": _iso(target.stat().st_mtime),
             "content": text,
             "clarifications": _clarification_summary(parse_clarifications(text))}
 

@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import settings
 from .db import init_db
 from .routers import contracts, conversations, environments, executions, knowledge, projects, requirement_points, settings as settings_router, tasks
-from .services import ai, backup, scheduler, tasks as task_svc
+from .services import ai, apifox, backup, scheduler, tasks as task_svc
 
 app = FastAPI(title="qa-work")
 
@@ -33,9 +33,9 @@ async def _value_error(_request: Request, exc: ValueError):
 
 @app.exception_handler(ai.ModelGatewayError)
 async def _gateway_error(_request: Request, exc: ai.ModelGatewayError):
-    # 模型网关 429/5xx 退避重试后仍失败：人话 detail 透传前端（errText 直接展示），
-    # 429 原样回 429 提示稍后重试，网关 5xx 回 502，不裸 Internal Server Error
-    code = 429 if exc.status_code == 429 else 502
+    # 模型网关 429/5xx 退避重试后仍失败、或单次调用超时（504）：人话 detail
+    # 透传前端（errText 直接展示），429/504 原样回，网关 5xx 回 502
+    code = exc.status_code if exc.status_code in (429, 504) else 502
     return JSONResponse(status_code=code, content={"detail": str(exc)})
 app.include_router(projects.router)
 app.include_router(contracts.router)
@@ -51,6 +51,9 @@ app.include_router(tasks.router)
 @app.on_event("startup")
 def _startup():
     init_db()
+    apifox.ensure_secret_key()  # 未设 QA_WORK_SECRET_KEY 时自动生成 data/.secret_key（600）
+    apifox.migrate_plaintext_secrets()  # 存量明文 API Key/密码自动加密入库
+    conversations.recover_jobs()  # 重启后 running 对话 job 标 failed 可重试
     backup.start_daily_backup()  # M5：SQLite 每日自动备份到 data/backups
     scheduler.start_scheduler()  # M6：定时回归调度线程
     task_svc.recover_running()  # 重启后 running 任务标 failed 提示重跑

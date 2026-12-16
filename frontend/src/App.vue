@@ -34,7 +34,12 @@
         </header>
 
         <main class="mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 sm:px-8">
-          <RouterView v-slot="{ Component }">
+          <div v-if="!projectsLoaded && !pid" aria-busy="true" aria-label="正在加载项目">
+            <USkeleton class="h-10 w-64 max-w-full" />
+            <USkeleton class="mt-6 h-40 w-full rounded-2xl" />
+            <USkeleton class="mt-4 h-40 w-full rounded-2xl" />
+          </div>
+          <RouterView v-else v-slot="{ Component }">
             <Transition name="page" mode="out-in">
               <component :is="Component" :key="`${pid}-${$route.path}`" :pid="pid"
                          @update:pid="onProject" />
@@ -48,10 +53,10 @@
       </div>
     </div>
 
-    <UModal v-model:open="showCreate" title="新建项目" :ui="{ content: 'max-w-md' }">
+    <UModal v-model:open="showCreate" title="新建项目" :ui="{ content: 'w-[min(448px,calc(100vw-32px))] max-w-none' }">
       <template #body>
         <div class="flex flex-col gap-4">
-          <UFormField label="项目名"><UInput v-model="form.name" class="w-full" /></UFormField>
+          <UFormField label="项目名" required><UInput v-model="form.name" class="w-full" /></UFormField>
           <UFormField label="资产仓库路径（可选）"
                       help="存需求/功能用例/接口用例/接口库/知识库的 Git 仓库。留空自动创建到 ~/qa-work-assets/项目名/；填相对路径按你的主目录解析。">
             <UInput v-model="form.asset_repo_path" placeholder="留空自动创建到 ~/qa-work-assets/项目名/" class="w-full" />
@@ -66,11 +71,11 @@
       </template>
     </UModal>
 
-    <UModal v-model:open="showEdit" title="编辑项目" :ui="{ content: 'max-w-md' }">
+    <UModal v-model:open="showEdit" title="编辑项目" :ui="{ content: 'w-[min(448px,calc(100vw-32px))] max-w-none' }">
       <template #body>
         <div class="flex flex-col gap-4">
-          <UFormField label="项目名"><UInput v-model="editForm.name" class="w-full" /></UFormField>
-          <UFormField label="资产仓库路径"
+          <UFormField label="项目名" required><UInput v-model="editForm.name" class="w-full" /></UFormField>
+          <UFormField label="资产仓库路径" required
                       help="改路径会在新目录初始化资产结构，旧目录保留不动（资产不会自动迁移）。相对路径按你的主目录解析。">
             <UInput v-model="editForm.asset_repo_path" class="w-full" />
           </UFormField>
@@ -84,7 +89,7 @@
       </template>
     </UModal>
 
-    <UModal :open="confirmState.open" :title="confirmState.title" :ui="{ content: 'max-w-md' }"
+    <UModal :open="confirmState.open" :title="confirmState.title" :ui="{ content: 'w-[min(448px,calc(100vw-32px))] max-w-none' }"
             @update:open="(v) => { if (!v) settleConfirm(false) }">
       <template #body><p class="text-sm leading-relaxed">{{ confirmState.content }}</p></template>
       <template #footer>
@@ -106,7 +111,10 @@ import { message, confirm, confirmState, settleConfirm, errText } from './ui'
 import AppSidebar from './components/AppSidebar.vue'
 
 const route = useRoute()
-const projects = ref([]), pid = ref(null), showCreate = ref(false), showEdit = ref(false), aiMode = ref(''), drawerOpen = ref(false)
+const projects = ref([]), showCreate = ref(false), showEdit = ref(false), aiMode = ref(''), drawerOpen = ref(false)
+const projectsLoaded = ref(false)
+// 首帧同步恢复上次选中项目，刷新/切换不再闪「请先选择项目」；列表回来后校验有效性
+const pid = ref(Number(localStorage.getItem('pid')) || null)
 const form = ref({ name: '', asset_repo_path: '' })
 const editForm = ref({ name: '', asset_repo_path: '' })
 
@@ -130,17 +138,17 @@ const projectOptions = computed(() => projects.value.map(p => ({ label: p.name, 
 const currentProject = computed(() => projects.value.find(p => p.id === pid.value))
 
 async function load() {
-  projects.value = await api.projects()
-  // 默认进最近有活动的项目（按会话/资产更新时间），不再默认第一个项目；
-  // 只有用户手动切过项目（pid_explicit）才记住上次选择——旧版自动存的 pid 不算。
-  const saved = Number(localStorage.getItem('pid'))
-  const explicit = localStorage.getItem('pid_explicit') === '1'
-  const recent = [...projects.value].sort((a, b) =>
-    String(b.last_activity_at || '').localeCompare(String(a.last_activity_at || '')))[0]
-  pid.value = (explicit && projects.value.some(p => p.id === saved))
-    ? saved : (recent?.id || null)
-  if (pid.value) localStorage.setItem('pid', pid.value)
-  aiMode.value = (await api.health()).ai_mode
+  try {
+    projects.value = await api.projects()
+    // 选中项目持久化：localStorage 恢复的 pid 仍有效就保持（不闪空态、不跳项目）；
+    // 无保存/已删除时默认进最近有活动的项目。
+    const saved = Number(localStorage.getItem('pid'))
+    const recent = [...projects.value].sort((a, b) =>
+      String(b.last_activity_at || '').localeCompare(String(a.last_activity_at || '')))[0]
+    pid.value = projects.value.some(p => p.id === saved) ? saved : (recent?.id || null)
+    if (pid.value) { localStorage.setItem('pid', pid.value); localStorage.setItem('pid_explicit', '1') }
+    aiMode.value = (await api.health()).ai_mode
+  } finally { projectsLoaded.value = true }
 }
 async function removeProject() {
   const p = currentProject.value

@@ -9,16 +9,45 @@
       <span class="spacer" />
       <UInput v-model="keyword" placeholder="搜索：编号 / 标题 / 规则 / 关联用例" class="w-72 max-w-[80vw]"
               icon="i-lucide-search" @update:model-value="onKeyword" />
-      <UButton color="neutral" variant="outline" icon="i-lucide-sparkles" @click="showSuggest = true">AI 补点</UButton>
+      <UButton color="neutral" variant="outline" icon="i-lucide-sparkles" @click="openSuggest">AI 补点</UButton>
       <UButton color="primary" icon="i-lucide-plus" @click="openCreate">新增需求点</UButton>
     </div>
     <p class="muted" style="margin:0 0 24px">
       链路：需求 → 需求评审 → 需求点 → 功能用例 → 接口用例。途中补充新点先落盘为未覆盖，
       改规则后关联功能用例标需复查，可一键生成/修订草案。</p>
     <div v-if="allTotal" class="page-card overflow-x-auto">
-      <UTable :empty="keyword ? '没有匹配的需求点，换个关键词试试' : '暂无数据'"
+      <UTable v-model:expanded="expanded"
+              :empty="keyword ? '没有匹配的需求点，换个关键词试试' : '暂无数据'"
               :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
-              @select="(e, row) => open(row.original)" />
+              @select="(e, row) => open(row.original)">
+        <template #expanded="{ row }">
+          <div class="rp-expanded">
+            <div>
+              <h4>业务规则</h4>
+              <p>{{ row.original.rule || '（未填）' }}</p>
+            </div>
+            <div>
+              <h4>边界/异常</h4>
+              <p>{{ row.original.boundary || '（未填）' }}</p>
+            </div>
+            <div v-if="row.original.source_excerpt">
+              <h4>来源段落</h4>
+              <p class="muted">{{ row.original.source_excerpt }}</p>
+            </div>
+            <div v-if="row.original.clarifications">
+              <h4>澄清结论</h4>
+              <p>{{ row.original.clarifications }}</p>
+            </div>
+            <p v-if="row.original.requirement" class="rp-expanded-src">
+              来源需求：
+              <a href="#" class="req-link" :title="row.original.requirement"
+                 @click.prevent="openRequirement(row.original)">
+                {{ row.original.requirement_title || '查看原文' }}</a>
+              <span class="ml-2 break-all font-mono text-[12.5px] text-[#86868b]">{{ row.original.requirement }}</span>
+            </p>
+          </div>
+        </template>
+      </UTable>
     </div>
     <ListPager v-if="allTotal" :page="page" :page-size="pageSize" :total="total" :all-total="allTotal"
                @update:page="(p) => { page = p; load() }"
@@ -35,9 +64,10 @@
             <UBadge size="sm" class="ml-1">v{{ detail.version }} · {{ detail.status }}</UBadge>
           </p>
           <p class="muted">来源需求：
-            <a v-if="detail.requirement" href="#" class="req-link"
+            <a v-if="detail.requirement" href="#" class="req-link" :title="detail.requirement"
                @click.prevent="openRequirement(detail)">{{ detail.requirement_title || '查看原文' }}</a>
-            <span v-else>手动补充</span></p>
+            <span v-else>手动补充</span>
+            <span v-if="detail.requirement" class="block break-all font-mono text-[12.5px]">{{ detail.requirement }}</span></p>
           <h4>业务规则</h4><p style="white-space:pre-wrap">{{ detail.rule || '（未填）' }}</p>
           <h4>边界/异常</h4><p style="white-space:pre-wrap">{{ detail.boundary || '（未填）' }}</p>
           <template v-if="detail.source_excerpt">
@@ -62,6 +92,10 @@
               {{ detail.coverage_status === 'needs_review' ? '一键修订功能用例草案' : '一键生成功能用例草案' }}
             </UButton>
             <UButton color="neutral" variant="outline" @click="openEdit(detail)">编辑需求点</UButton>
+            <UButton v-if="detail.status !== 'deprecated'" color="error" variant="outline"
+                     :loading="busy" @click="setDeprecated(detail, true)">废弃</UButton>
+            <UButton v-else color="success" variant="outline"
+                     :loading="busy" @click="setDeprecated(detail, false)">恢复</UButton>
           </div>
         </template>
       </template>
@@ -86,13 +120,13 @@
     </USlideover>
 
     <UModal v-model:open="showForm" :title="form.id ? '编辑需求点 ' + form.id : '新增需求点（途中补充）'"
-            :ui="{ content: 'max-w-xl' }">
+            :ui="{ content: 'w-[min(560px,calc(100vw-32px))] max-w-none' }">
       <template #body>
         <div class="flex flex-col gap-3">
           <UAlert v-if="form.id" color="warning" variant="subtle"
                   title="改业务规则/边界后，关联功能用例会标记需复查" />
-          <UFormField label="标题"><UInput class="w-full" v-model="form.title" /></UFormField>
-          <UFormField label="业务规则">
+          <UFormField label="标题" required><UInput class="w-full" v-model="form.title" /></UFormField>
+          <UFormField label="业务规则" required>
             <UTextarea class="w-full" v-model="form.rule" :rows="3" placeholder="一条可独立验证的业务规则" />
           </UFormField>
           <UFormField label="边界/异常">
@@ -108,19 +142,30 @@
         </div>
       </template>
       <template #footer>
-        <div style="display:flex;justify-content:flex-end;gap:8px">
+        <div style="display:flex;justify-content:flex-end;gap:8px;width:100%">
           <UButton color="neutral" variant="outline" @click="showForm = false">取消</UButton>
           <UButton color="primary" :loading="busy" @click="save">{{ form.id ? '保存' : '创建（未覆盖）' }}</UButton>
         </div>
       </template>
     </UModal>
 
-    <UModal v-model:open="showSuggest" title="AI 补点（补充需求拆候选点）" :ui="{ content: 'max-w-2xl' }">
+    <UModal v-model:open="showSuggest" title="AI 补点（补充需求拆候选点）" :ui="{ content: 'w-[min(640px,calc(100vw-32px))] max-w-none' }">
       <template #body>
         <div class="flex flex-col gap-3">
-          <UTextarea class="w-full" v-model="suggestText" :rows="4"
-                     placeholder="粘贴途中补充的需求文字，AI 拆成候选需求点，逐条确认创建" />
-          <div><UButton color="primary" :loading="busy" @click="suggest">拆点</UButton></div>
+          <UFormField label="补充需求" required>
+            <UTextarea class="w-full" v-model="suggestText" :rows="4"
+                       placeholder="粘贴途中补充的需求文字，AI 拆成候选需求点，逐条确认创建" />
+          </UFormField>
+          <!-- 失败绝不静默：弹窗内显式报错（后端 detail={message,code,retryable}）+ 重试按钮 -->
+          <UAlert v-if="suggestError" color="error" variant="subtle" icon="i-lucide-circle-alert"
+                  data-testid="suggest-error"
+                  title="AI 补点失败" :description="suggestError.message">
+            <template #actions>
+              <UButton v-if="suggestError.retryable" color="error" variant="solid" size="sm"
+                       icon="i-lucide-rotate-cw" :loading="busy" :disabled="!suggestText.trim()"
+                       data-testid="suggest-retry" @click="suggest">重试拆点</UButton>
+            </template>
+          </UAlert>
           <div v-for="(r, i) in suggestions" :key="i" class="trace-row">
             <b>{{ r.title }}</b>
             <UBadge v-if="r.duplicate" size="sm" color="warning">与已有需求点重名</UBadge>
@@ -128,6 +173,12 @@
             <UButton size="xs" color="success" variant="outline" :loading="busy"
                      @click="createFromSuggestion(r, i)">创建此需求点</UButton>
           </div>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="outline" @click="showSuggest = false">取消</UButton>
+          <UButton color="primary" variant="solid" :loading="busy" :disabled="!suggestText.trim()" @click="suggest">拆点</UButton>
         </div>
       </template>
     </UModal>
@@ -138,7 +189,7 @@ import { ref, h, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { badge, space, btn } from '../render'
 import { api } from '../api'
-import { message, errText } from '../ui'
+import { message, errText, confirm } from '../ui'
 import { renderMarkdown } from '../markdown'
 import ListPager from '../components/ListPager.vue'
 const props = defineProps({ pid: Number })
@@ -148,7 +199,8 @@ const keyword = ref(''), page = ref(1), pageSize = ref(50), total = ref(0), allT
 let kwTimer = null
 function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(() => { page.value = 1; load() }, 300) }
 const showForm = ref(false), showSuggest = ref(false), busy = ref(false)
-const form = ref({}), suggestText = ref(''), suggestions = ref([])
+const expanded = ref({})
+const form = ref({}), suggestText = ref(''), suggestions = ref([]), suggestError = ref(null)
 const covLabel = { covered: '已覆盖', uncovered: '未覆盖', needs_review: '需复查', deprecated: '已废弃' }
 const covType = { covered: 'success', uncovered: 'warning', needs_review: 'warning', deprecated: 'neutral' }
 const reqOpen = ref(false), reqLoading = ref(false), reqDetail = ref(null)
@@ -162,9 +214,19 @@ async function openRequirement(row) {
 }
 const dash = () => h('span', { class: 'muted' }, '—')
 const columns = [
+  { id: 'expand', header: '', cell: ({ row }) =>
+      btn(row.getIsExpanded() ? '收起' : '展开',
+          { onClick: () => row.toggleExpanded() }) },
   { accessorKey: 'id', header: '编号' },
   { accessorKey: 'title', header: '需求点',
-    cell: ({ row }) => h('span', { class: 'block max-w-[320px] truncate', title: row.original.title }, row.original.title) },
+    cell: ({ row }) => h('span', { class: 'block max-w-[160px] truncate', title: row.original.title }, row.original.title) },
+  { id: 'rule', header: '业务规则 / 边界', cell: ({ row }) => {
+      const text = [row.original.rule, row.original.boundary && ('边界：' + row.original.boundary)]
+        .filter(Boolean).join(' ')
+      return text
+        ? h('span', { class: 'line-clamp-2 w-[220px] max-w-[220px] break-all leading-[1.55] text-[#3a3a3c]', title: text }, text)
+        : h('span', { class: 'muted' }, '未填，点「展开规则」或编辑补充')
+    } },
   { id: 'cov', header: '覆盖状态', cell: ({ row }) =>
       badge(covType[row.original.coverage_status], covLabel[row.original.coverage_status]) },
   { id: 'fc', header: '功能用例', cell: ({ row }) => row.original.functional_cases.length
@@ -173,15 +235,21 @@ const columns = [
   { id: 'ac', header: '接口用例', cell: ({ row }) => row.original.api_cases.length
       ? space(row.original.api_cases.map(id => badge('neutral', id))) : dash() },
   { id: 'req', header: '来源需求', cell: ({ row }) => row.original.requirement
-      ? h('a', { href: '#', class: 'req-link block max-w-[260px] truncate',
-                 title: row.original.requirement_title,
+      ? h('a', { href: '#', class: 'req-link block max-w-[120px] truncate',
+                 title: row.original.requirement,  // 悬浮显示完整 Git 路径，点击直达原文
                  onClick: (e) => { e.preventDefault(); e.stopPropagation(); openRequirement(row.original) } },
           row.original.requirement_title || '查看原文')
       : h('span', { class: 'muted' }, '手动补充') },
-  { id: 'act', header: '操作', cell: ({ row }) => space([
+  { id: 'act', header: '操作', cell: ({ row }) => h('div',
+      { class: 'flex max-w-[190px] flex-wrap items-center gap-1.5' }, [
+      btn('详情', { onClick: () => open(row.original) }),
       btn(row.original.coverage_status === 'needs_review' ? '修订草案' : '生成草案',
           { color: 'primary', onClick: () => generateDraft(row.original) }),
-      btn('编辑', { onClick: () => openEdit(row.original) })]) },
+      btn('编辑', { onClick: () => openEdit(row.original) }),
+      row.original.status === 'deprecated'
+        ? btn('恢复', { color: 'success', onClick: () => setDeprecated(row.original, false) })
+        : btn('废弃', { color: 'error', onClick: () => setDeprecated(row.original, true) }),
+    ]) },
 ]
 async function load() {
   if (!props.pid) return
@@ -216,10 +284,21 @@ async function save() {
   } catch (e) { message.error(errText(e)) }
   busy.value = false
 }
+function openSuggest() { suggestError.value = null; showSuggest.value = true }
 async function suggest() {
-  busy.value = true
-  try { suggestions.value = (await api.suggestRequirementPoints(props.pid, suggestText.value)).points }
-  catch (e) { message.error(errText(e)) }
+  busy.value = true; suggestError.value = null
+  try {
+    suggestions.value = (await api.suggestRequirementPoints(props.pid, suggestText.value)).points
+  } catch (e) {
+    // 后端结构化错误 detail={message,code,retryable}；非结构化（网络断/422 字符串）也兜底显示+可重试
+    const d = e.response?.data?.detail
+    suggestError.value = {
+      message: errText(e) || 'AI 补点失败，请重试',
+      code: (d && typeof d === 'object' && d.code) || '',
+      retryable: !(d && typeof d === 'object') || d.retryable !== false,
+    }
+    message.error(suggestError.value.message)
+  }
   busy.value = false
 }
 async function createFromSuggestion(r, i) {
@@ -240,10 +319,38 @@ async function generateDraft(row) {
   } catch (e) { message.error(errText(e)) }
   busy.value = false
 }
+async function setDeprecated(row, deprecated) {
+  if (deprecated) {
+    try {
+      await confirm(`废弃需求点 ${row.id}「${row.title}」？废弃后不再计入覆盖统计，关联功能用例保留，可随时恢复。`,
+                    '废弃需求点')
+    } catch { return }
+  }
+  busy.value = true
+  try {
+    await api.updateRequirementPoint(props.pid, row.id,
+      { status: deprecated ? 'deprecated' : 'active' })
+    message.success(deprecated ? `需求点 ${row.id} 已废弃` : `需求点 ${row.id} 已恢复`)
+    await load()
+  } catch (e) { message.error(errText(e)) }
+  busy.value = false
+}
 onMounted(load)
 </script>
 <style scoped>
 .trace-row { border: 1px solid #e8e8ed; border-radius: 16px; padding: 16px 20px; margin: 12px 0; background: #fff; }
 .req-link { color: #0e6b5c; text-decoration: none; }
 .req-link:hover { text-decoration: underline; }
+.rp-rule-preview {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; width: 250px; max-width: 250px; line-height: 1.55; color: #3a3a3c;
+  overflow-wrap: anywhere;
+}
+.rp-expanded {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 8px 32px; padding: 8px 4px; text-align: left;
+}
+.rp-expanded h4 { margin: 8px 0 4px; font-size: 13.5px; }
+.rp-expanded p { margin: 0; white-space: pre-wrap; line-height: 1.7; }
+.rp-expanded-src { grid-column: 1 / -1; }
 </style>

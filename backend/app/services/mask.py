@@ -17,6 +17,7 @@ _ENV_REF = re.compile(r"^\$\{ENV_[A-Za-z0-9_]+\}$")
 _ID_CARD = re.compile(r"(?<!\d)\d{17}[\dXx](?![\dXx])")
 _BANK_CARD = re.compile(r"(?<![\d.])(?:\d[ -]?){15,18}\d(?![\d.])")
 _BEARER = re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-]{6,}")
+_SK_KEY = re.compile(r"\bsk-[A-Za-z0-9._\-]{6,}")  # OpenAI 形态 API Key 裸出现也打码
 _KV_SECRET = re.compile(r"(?i)\b(password|passwd|pwd|token|secret|api[_-]?key|auth|session|cookie)\b(\s*[:=]\s*)[^\s,;\"']+")
 
 
@@ -37,7 +38,7 @@ def mask_text(text: str) -> str:
         return text
     if _ENV_REF.match(text.strip()):
         return text
-    text = _BEARER.sub(r"\1" + MASK, text)
+    text = _SK_KEY.sub(MASK, _BEARER.sub(r"\1" + MASK, text))
     text = _KV_SECRET.sub(lambda m: m.group(1) + m.group(2) + MASK, text)
     text = _ID_CARD.sub(lambda m: m.group(0)[:4] + "********" + m.group(0)[-4:], text)
 

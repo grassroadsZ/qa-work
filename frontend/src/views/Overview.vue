@@ -23,14 +23,28 @@
       </button>
     </div>
 
-    <!-- 原始需求 -->
-    <section v-if="data.requirements.length" class="page-card p-6">
-      <h3 class="mb-4">原始需求</h3>
+    <!-- 原始需求：上传 / 多份版本切换查看 -->
+    <section class="page-card p-6">
+      <div class="mb-4 flex flex-wrap items-center gap-3">
+        <h3>原始需求</h3>
+        <UBadge v-if="data.requirements.length" size="sm" color="neutral" variant="subtle">
+          {{ data.requirements.length }} 份</UBadge>
+        <span class="text-[13px] text-[#86868b]">支持 .docx / .md / .txt，上传后落盘到需求库，可切换查看每一份</span>
+        <span class="flex-1" />
+        <input ref="reqFileInput" type="file" accept=".docx,.md,.txt" class="hidden"
+               @change="(e) => { uploadRequirement(e.target.files[0]); e.target.value = '' }" />
+        <UButton color="primary" variant="outline" icon="i-lucide-upload"
+                 :loading="uploadingReq" @click="reqFileInput.click()">上传需求文档</UButton>
+      </div>
+      <p v-if="!data.requirements.length" class="text-sm text-[#6e6e73]">
+        这个项目还没有需求。上传需求文档（.docx/.md/.txt），或去对话页粘贴需求文字，AI 先评审再拆需求点。</p>
       <div v-for="r in data.requirements" :key="r.file_path"
            class="flex flex-wrap items-center gap-3 border-t border-[#ececf0] py-4 first:border-t-0 first:pt-0 last:pb-0">
         <div class="min-w-0 flex-1">
           <p class="font-semibold leading-snug">{{ r.title }}</p>
-          <p v-if="r.updated_at" class="mt-1 text-[13px] text-[#6e6e73]">更新于 {{ fmtTime(r.updated_at) }}</p>
+          <p class="mt-1 break-all font-mono text-[12.5px] text-[#86868b]">{{ r.file_path }}</p>
+          <p v-if="r.updated_at" class="mt-1 text-[13px] text-[#6e6e73]">
+            更新于 {{ fmtTime(r.updated_at) }}<span v-if="r.size_bytes"> · {{ fmtSize(r.size_bytes) }}</span></p>
           <p v-if="r.clarifications.total" class="mt-1.5 flex flex-wrap gap-1.5">
             <UBadge size="sm" color="neutral" variant="subtle">评审疑问 {{ r.clarifications.total }} 条</UBadge>
             <UBadge v-if="r.clarifications.default_accepted" size="sm" color="success" variant="subtle">
@@ -41,12 +55,14 @@
               待业务确认 {{ r.clarifications.pending }}</UBadge>
           </p>
         </div>
-        <UButton color="neutral" variant="outline" icon="i-lucide-file-text"
-                 @click="openRequirement(r)">查看原文</UButton>
+        <div class="flex flex-wrap gap-2">
+          <UButton color="neutral" variant="outline" icon="i-lucide-file-text"
+                   @click="openRequirement(r)">查看原文</UButton>
+          <UButton color="neutral" variant="ghost" icon="i-lucide-messages-square"
+                   @click="goChatGenerate(r)">去对话生成</UButton>
+        </div>
       </div>
     </section>
-    <UAlert v-else color="neutral" variant="subtle" title="这个项目还没有需求"
-            description="去对话页粘贴需求文字或上传需求文档，AI 先评审再拆需求点。" />
 
     <!-- 评审疑问处理状态 -->
     <section v-if="data.clarifications.total" class="page-card p-6">
@@ -125,6 +141,17 @@
         <div class="flex items-start gap-3 border-b border-[#e8e8ed] px-6 py-4">
           <div class="min-w-0 flex-1">
             <p class="font-semibold leading-snug">{{ reqDetail?.title || '需求原文' }}</p>
+            <p v-if="reqDetail" class="mt-1 break-all font-mono text-[12.5px] text-[#86868b]">
+              {{ reqDetail.file_path }}<span v-if="reqDetail.updated_at"> · 更新于 {{ fmtTime(reqDetail.updated_at) }}</span></p>
+            <div v-if="data && data.requirements.length > 1" class="mt-3 flex flex-wrap items-center gap-2">
+              <span class="text-[13px] text-[#6e6e73]">切换版本</span>
+              <USelect :model-value="reqFile" :items="reqOptions" class="w-80 max-w-full"
+                       @update:model-value="switchRequirement" />
+              <UButton color="neutral" variant="outline" size="sm" :disabled="!prevReq"
+                       @click="prevReq && switchRequirement(prevReq.file_path)">上一份</UButton>
+              <UButton color="neutral" variant="outline" size="sm" :disabled="!nextReq"
+                       @click="nextReq && switchRequirement(nextReq.file_path)">下一份</UButton>
+            </div>
           </div>
           <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="关闭"
                    @click="reqOpen = false" />
@@ -140,6 +167,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { api } from '../api'
 import { message, errText } from '../ui'
 import { renderMarkdown } from '../markdown'
@@ -148,6 +176,8 @@ const props = defineProps({ pid: Number })
 defineEmits(['update:pid'])
 const data = ref(null), projects = ref([]), showSettled = ref(false)
 const reqOpen = ref(false), reqLoading = ref(false), reqDetail = ref(null)
+const reqFile = ref(''), reqFileInput = ref(null), uploadingReq = ref(false)
+const router = useRouter()
 
 const projectOptions = computed(() => projects.value.map(p => ({ label: p.name, value: p.id })))
 const cards = computed(() => {
@@ -173,6 +203,14 @@ const allQuestions = computed(() => (data.value?.requirements || [])
 const pendingQuestions = computed(() => allQuestions.value.filter(q => q.status === 'pending'))
 const settledQuestions = computed(() => allQuestions.value.filter(q => q.status !== 'pending'))
 const reqHtml = computed(() => renderMarkdown(reqDetail.value?.content || ''))
+const reqOptions = computed(() => (data.value?.requirements || [])
+  .map(r => ({ label: `${r.title}（${r.file_path}）`, value: r.file_path })))
+const reqIndex = computed(() => (data.value?.requirements || [])
+  .findIndex(r => r.file_path === reqFile.value))
+const prevReq = computed(() => reqIndex.value > 0 ? data.value.requirements[reqIndex.value - 1] : null)
+const nextReq = computed(() => reqIndex.value >= 0 && reqIndex.value < (data.value?.requirements.length || 0) - 1
+  ? data.value.requirements[reqIndex.value + 1] : null)
+function fmtSize(n) { return n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB' }
 
 function sevColor(s) { return { high: 'error', medium: 'warning', low: 'neutral' }[s] || 'neutral' }
 function fmtTime(iso) {
@@ -181,15 +219,39 @@ function fmtTime(iso) {
     day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 async function openRequirement(r) {
+  reqFile.value = r.file_path
   reqOpen.value = true; reqLoading.value = true; reqDetail.value = null
   try { reqDetail.value = await api.requirementDetail(props.pid, r.file_path) }
   catch (e) { message.error(errText(e)); reqOpen.value = false }
   reqLoading.value = false
 }
-onMounted(async () => {
-  if (!props.pid) return
+async function switchRequirement(file) {
+  if (!file || file === reqFile.value) return
+  await openRequirement({ file_path: file })
+}
+function goChatGenerate(r) {
+  router.push({ path: '/chat',
+    query: { prefill: `根据需求文件 ${r.file_path} 生成功能用例` } })
+}
+async function uploadRequirement(file) {
+  if (!file) return
+  if (!/\.(docx|md|txt)$/i.test(file.name)) {
+    message.error('只支持 .docx / .md / .txt 需求文档'); return
+  }
+  uploadingReq.value = true
+  try {
+    const r = await api.uploadRequirement(props.pid, file)
+    message.success(`需求已落盘 ${r.file_path}`)
+    await load()
+    const saved = data.value.requirements.find(x => x.file_path === r.file_path)
+    if (saved) await openRequirement(saved)
+  } catch (e) { message.error(errText(e)) }
+  uploadingReq.value = false
+}
+async function load() {
   ;[data.value, projects.value] = await Promise.all([api.overview(props.pid), api.projects()])
-})
+}
+onMounted(async () => { if (props.pid) await load() })
 </script>
 
 <style scoped>

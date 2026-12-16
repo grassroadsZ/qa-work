@@ -4,12 +4,14 @@ from __future__ import annotations
 计划段停下等确认（auto_confirm_plan 开关可跳过）；生成段 create_draft 跑门禁+审稿；
 采纳段写文件+commit。草案不满意在同一会话继续改，版本链递增。
 """
+import asyncio
 import io
 import json
 import logging
 import re
+import threading
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -18,7 +20,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
-from ..db import get_db
+from ..db import SessionLocal, get_db
 from ..services import (ai, audit, cases, context as context_svc,
                         drafts as draft_svc, git_repo, knowledge,
                         report as report_svc, tasks as task_svc)
@@ -29,6 +31,30 @@ logger = logging.getLogger(__name__)
 CAT_ZH = {'completeness': '完整性', 'consistency': '一致性', 'testability': '可测性', 'risk': '风险'}
 SEV_ZH = {'high': '高', 'medium': '中', 'low': '低'}
 router = APIRouter(prefix="/api", tags=["conversations"])
+
+# 正在生成的对话后台 job：cid -> (loop, task)。
+# 前端「停止生成」走 cancel-generation 取消该 task；已落盘内容（用户消息/
+# 需求文件/需求点）保留，未完成的计划保留可重试，不回滚资产。
+_inflight: dict[int, tuple] = {}
+_cancel_requested: set[int] = set()
+
+
+async def _run_cancellable(cid: int, coro):
+    """把生成协程跑成可取消 task；返回 (结果, 是否被用户停止)。"""
+    task = asyncio.ensure_future(coro)
+    _inflight[cid] = (asyncio.get_running_loop(), task)
+    if cid in _cancel_requested:  # 停止请求先于 task 注册到达（竞态窗口）
+        task.cancel()
+    try:
+        return await task, False
+    except asyncio.CancelledError:
+        if cid in _cancel_requested:
+            return None, True
+        raise  # 客户端断开等非用户停止：照常传播
+    finally:
+        _cancel_requested.discard(cid)
+        if _inflight.get(cid, (None, None))[1] is task:
+            _inflight.pop(cid, None)
 
 
 def _project(db, pid):
@@ -47,8 +73,10 @@ def _conv(db, cid):
 
 def _conv_out(c, db=None):
     task = task_svc.latest_task(db, c.id) if db is not None else None
+    job = _latest_job(db, c.id) if db is not None else None
     return {"id": c.id, "project_id": c.project_id, "title": c.title, "stage": c.stage,
             "task": task_svc.task_out(db, task) if task else None,
+            "job": _job_out(job) if job else None,
             "intent": c.intent, "pending_plan": json.loads(c.pending_plan_json) if c.pending_plan_json else None,
             "active_draft_id": c.active_draft_id, "auto_confirm_plan": bool(c.auto_confirm_plan),
             "ai_mode": ai.ai_mode(),
@@ -81,12 +109,12 @@ def _ai_error_msg(db, conv, exc):
     db.rollback()
     if isinstance(exc, ai.ModelGatewayError):
         return _add_msg(db, conv, "system",
-                        f"模型调用失败：{exc}\n本次消息已保留，稍后重新发送即可。")
+                        f"模型调用失败：{exc}\n本次消息已保留，点「重试」或重新发送即可。")
     detail = f"{type(exc).__name__}: {exc}"[:300]
     return _add_msg(db, conv, "system",
                     f"模型调用失败：{detail}\n"
                     "请检查设置页的网关地址、API Key 与模型名是否可用（可用测试连接验证），"
-                    "修正后重新发送即可；本次消息已保留，完整堆栈见后端日志。")
+                    "修正后点「重试」或重新发送即可；本次消息已保留，完整堆栈见后端日志。")
 
 
 def _record_run(db, conv, agent_name, tool_calls, started):
@@ -98,6 +126,141 @@ def _record_run(db, conv, agent_name, tool_calls, started):
     db.commit()
     db.refresh(run)
     return run
+
+
+# ---------- 对话长任务异步 job（评审/生成不占 HTTP 连接，前端轮询） ----------
+def _latest_job(db, cid):
+    return (db.query(models.ConversationJob)
+            .filter_by(conversation_id=cid)
+            .order_by(models.ConversationJob.id.desc()).first())
+
+
+def _job_out(job):
+    started = job.started_at or job.created_at
+    finished = job.finished_at or datetime.now(timezone.utc)
+    if started is not None and started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    if finished.tzinfo is None:
+        finished = finished.replace(tzinfo=timezone.utc)
+    return {"id": job.id, "kind": job.kind, "status": job.status,
+            "error": job.error or "", "retryable": job.status in ("failed", "cancelled"),
+            "elapsed_ms": int((finished - started).total_seconds() * 1000) if started else 0,
+            "created_at": job.created_at.isoformat() if job.created_at else None,
+            "finished_at": job.finished_at.isoformat() if job.finished_at else None}
+
+
+_running_jobs: set[int] = set()
+
+
+async def _run_job(job_id: int):
+    """后台执行一个对话 job（独立 DB session）；失败把人话错误写进对话+job。
+
+    注册进 _inflight，cancel-generation 的「停止生成」可取消本 job；
+    取消后 job=cancelled 可重试，已落盘内容保留。
+    """
+    if job_id in _running_jobs:
+        return
+    _running_jobs.add(job_id)
+    try:
+        with SessionLocal() as db:
+            job = db.get(models.ConversationJob, job_id)
+            if not job or job.status != "running":
+                return
+            conv = db.get(models.Conversation, job.conversation_id)
+            payload = json.loads(job.payload_json or "{}")
+            kind = job.kind
+
+            async def work():
+                if kind == "confirm_plan":
+                    await _generate(db, conv, _project(db, conv.project_id))
+                else:
+                    await _handle_message(
+                        db, conv, payload.get("content", ""),
+                        referenced_files=payload.get("referenced_files"),
+                        context_budget=payload.get("context_budget"),
+                        skip_user_msg=True)
+
+            try:
+                _, cancelled = await _run_cancellable(conv.id, work())
+            except Exception as exc:  # 模型/网关/超时等：对话里回人话，job 标 failed 可重试
+                msg = _ai_error_msg(db, conv, exc)
+                job = db.get(models.ConversationJob, job_id)
+                job.status, job.error = "failed", msg.content
+            else:
+                job = db.get(models.ConversationJob, job_id)
+                if cancelled:
+                    db.rollback()
+                    job = db.get(models.ConversationJob, job_id)
+                    job.status = "cancelled"
+                    job.error = ("已停止生成。本次消息与已落盘的需求/计划保留，"
+                                 "可点「重试」重新执行，或修改后重新发送。")
+                    _add_msg(db, conv, "system", job.error)
+                else:
+                    job.status, job.error = "done", None
+            job.finished_at = datetime.now(timezone.utc)
+            db.commit()
+    except asyncio.CancelledError:
+        # 启动前/外层被取消（停止生成抢在 _run_cancellable 注册前）：落 cancelled 可重试
+        with SessionLocal() as db:
+            job = db.get(models.ConversationJob, job_id)
+            if job and job.status == "running":
+                job.status = "cancelled"
+                job.error = ("已停止生成。本次消息与已落盘的需求/计划保留，"
+                             "可点「重试」重新执行，或修改后重新发送。")
+                job.finished_at = datetime.now(timezone.utc)
+                conv = db.get(models.Conversation, job.conversation_id)
+                if conv:
+                    _add_msg(db, conv, "system", job.error)
+                db.commit()
+        raise
+    finally:
+        _running_jobs.discard(job_id)
+
+
+def _launch_job(job_id: int, cid: int | None = None):
+    try:
+        loop = asyncio.get_running_loop()
+        task = loop.create_task(_run_job(job_id))
+        if cid is not None:
+            _inflight[cid] = (loop, task)  # 立即注册，停止生成不等 job 真正开跑
+    except RuntimeError:  # 无事件循环（测试直调）退到线程
+        threading.Thread(target=lambda: asyncio.run(_run_job(job_id)),
+                         daemon=True, name=f"qa-conv-job-{job_id}").start()
+
+
+def _create_job(db, conv, kind, payload):
+    """建 job 并后台启动；同一对话已有 running job 时 409（不并发改同一状态机）。"""
+    running = (db.query(models.ConversationJob)
+               .filter_by(conversation_id=conv.id, status="running").first())
+    if running:
+        raise HTTPException(409, {"message": "上一条还在处理中（评审/生成进行中），"
+                                  "请等它完成或失败后再发送",
+                                  "code": "job_running", "job": _job_out(running)})
+    job = models.ConversationJob(
+        conversation_id=conv.id, kind=kind, status="running",
+        payload_json=json.dumps(payload, ensure_ascii=False),
+        started_at=datetime.now(timezone.utc))
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    _launch_job(job.id, conv.id)
+    return job
+
+
+def recover_jobs() -> int:
+    """进程重启后 running job 标 failed（可重试），对话里留痕，不假装还在跑。"""
+    with SessionLocal() as db:
+        rows = db.query(models.ConversationJob).filter_by(status="running").all()
+        for job in rows:
+            job.status = "failed"
+            job.error = "平台重启，处理中断；点「重试」可重新执行（消息与计划已保留）。"
+            job.finished_at = datetime.now(timezone.utc)
+            conv = db.get(models.Conversation, job.conversation_id)
+            if conv:
+                _add_msg(db, conv, "system", job.error)
+        if rows:
+            db.commit()
+        return len(rows)
 
 
 # ---------- 需求落盘 ----------
@@ -200,8 +363,18 @@ def list_requirements(pid: int, db: Session = Depends(get_db)):
     out = []
     for f in sorted((repo / "requirements").glob("*.md")):
         first = f.read_text(encoding="utf-8", errors="ignore").splitlines()[:1]
-        out.append({"file_path": f"requirements/{f.name}", "title": first[0].lstrip("# ") if first else f.name})
+        st = f.stat()
+        out.append({"file_path": f"requirements/{f.name}",
+                    "title": first[0].lstrip("# ").strip() if first else f.name,
+                    "size_bytes": st.st_size,
+                    "updated_at": _iso_ts(st.st_mtime)})
+    out.sort(key=lambda r: r["updated_at"] or "", reverse=True)
     return out
+
+
+def _iso_ts(ts: float) -> str:
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat()
 
 
 @router.post("/projects/{pid}/requirements")
@@ -214,16 +387,33 @@ async def upload_requirement(pid: int, request: Request, db: Session = Depends(g
         if upload is None:
             raise HTTPException(400, "缺少 file")
         raw = await upload.read()
-        title = str(form.get("title") or Path(upload.filename).stem)
-        if upload.filename.lower().endswith(".docx"):
+        filename = upload.filename or ""
+        suffix = Path(filename).suffix.lower()
+        if suffix not in (".docx", ".md", ".txt"):
+            raise HTTPException(
+                400, f"不支持的需求文件格式「{suffix or filename}」，只支持 .docx / .md / .txt")
+        if not raw:
+            raise HTTPException(400, "上传的需求文件为空")
+        title = str(form.get("title") or Path(filename).stem)
+        if suffix == ".docx":
             import docx
-            doc = docx.Document(io.BytesIO(raw))
+            try:
+                doc = docx.Document(io.BytesIO(raw))
+            except Exception as e:
+                raise HTTPException(
+                    400, f"docx 解析失败，文件可能损坏或不是 Word 文档（{type(e).__name__}），"
+                         "请在 Word 里另存为 .docx 后重试")
             lines = [p.text for p in doc.paragraphs if p.text.strip()]
             for table in doc.tables:
                 lines += [" | ".join(c.text for c in row.cells) for row in table.rows]
             content = "\n".join(lines)
         else:
-            content = raw.decode("utf-8", errors="ignore")
+            try:
+                content = raw.decode("utf-8-sig")
+            except UnicodeDecodeError:  # 中文 .txt 常见 GBK 编码
+                content = raw.decode("gb18030", errors="ignore")
+        if not content.strip():
+            raise HTTPException(400, "需求文件没有可读文本内容（可能是空文档或只有图片）")
     else:
         body = await request.json()
         title, content = body.get("title") or "粘贴需求", body.get("content") or ""
@@ -468,13 +658,16 @@ async def _generate(db, conv, project):
     return msgs
 
 
-async def _handle_message(db, conv, text, referenced_files=None, context_budget=None):
+async def _handle_message(db, conv, text, referenced_files=None, context_budget=None,
+                          skip_user_msg=False):
     project = _project(db, conv.project_id)
     repo = Path(project.asset_repo_path)
     referenced_files = list(dict.fromkeys(
         (referenced_files or []) + context_svc.parse_at_mentions(text)))
     referenced_files = [f for f in referenced_files if context_svc.read_asset(repo, f) is not None]
-    msgs = [_add_msg(db, conv, "user", text, referenced_files=referenced_files)]
+    # 异步 job 路径用户消息已在请求内落盘（立即可见），后台处理不再重复添加
+    msgs = [] if skip_user_msg else [
+        _add_msg(db, conv, "user", text, referenced_files=referenced_files)]
 
     # 任务运行中：取消/重试/跳过立即处理，其余消息排队，步骤间由汇总步骤读取（steering 一期）
     if conv.stage == "task_running":
@@ -762,29 +955,57 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
     return msgs
 
 
-@router.post("/conversations/{cid}/messages")
+@router.post("/conversations/{cid}/messages", status_code=202)
 async def send_message(cid: int, body: schemas.MessageCreateV2, request: Request, db: Session = Depends(get_db)):
+    """异步发送：用户消息立即落盘，评审/生成/任务规划转后台 job 立即返回 202。
+
+    前端轮询 GET /conversations/{cid} 的 conversation.job
+    （status=running/done/failed/cancelled，含 elapsed_ms/error/retryable）
+    与 messages，直到 job 非 running；失败点重试走 POST .../retry-job。
+    长需求不再占 HTTP 连接，隧道/代理超时不会 502 丢结果。
+    """
     conv = _conv(db, cid)
-    if not body.content.strip():
+    text = body.content.strip()
+    if not text:
         raise HTTPException(422, "消息内容不能为空")
-    try:
-        msgs = await _handle_message(db, conv, body.content.strip(),
-                                     referenced_files=body.referenced_files,
-                                     context_budget=body.context_budget)
-    except HTTPException:
-        raise
-    except Exception as exc:  # 模型/网关异常回人话，不 500
-        msgs = [_ai_error_msg(db, conv, exc)]
+    running = (db.query(models.ConversationJob)
+               .filter_by(conversation_id=cid, status="running").first())
+    if running:
+        raise HTTPException(409, {"message": "上一条还在处理中（评审/生成进行中），"
+                                  "请等它完成或失败后再发送",
+                                  "code": "job_running", "job": _job_out(running)})
+    project = _project(db, conv.project_id)
+    repo = Path(project.asset_repo_path)
+    referenced = list(dict.fromkeys(
+        (body.referenced_files or []) + context_svc.parse_at_mentions(text)))
+    referenced = [f for f in referenced if context_svc.read_asset(repo, f) is not None]
+    user_msg = _add_msg(db, conv, "user", text, referenced_files=referenced)
+    job = _create_job(db, conv, "message",
+                      {"content": text, "referenced_files": referenced,
+                       "context_budget": body.context_budget})
     db.refresh(conv)
-    payload = {"conversation": _conv_out(conv, db), "messages": [_msg_out(db, m) for m in msgs]}
-    if "text/event-stream" in request.headers.get("accept", ""):  # §8 SSE：逐条推消息与状态
-        def stream():
-            for m in payload["messages"]:
-                yield f"event: message\ndata: {json.dumps(m, ensure_ascii=False)}\n\n"
-            yield f"event: state\ndata: {json.dumps(payload['conversation'], ensure_ascii=False)}\n\n"
-            yield "event: done\ndata: {}\n\n"
-        return StreamingResponse(stream(), media_type="text/event-stream")
-    return payload
+    return {"conversation": _conv_out(conv, db), "job": _job_out(job),
+            "cancelled": False, "messages": [_msg_out(db, user_msg)]}
+
+
+@router.post("/conversations/{cid}/retry-job", status_code=202)
+def retry_job(cid: int, db: Session = Depends(get_db)):
+    """重试最近一个 failed/cancelled 的对话 job（同 payload 重跑，不重复添加用户消息）。"""
+    conv = _conv(db, cid)
+    last = _latest_job(db, cid)
+    if not last or last.status not in ("failed", "cancelled"):
+        raise HTTPException(409, {"message": "当前没有可重试的失败处理",
+                                  "code": "no_retryable_job",
+                                  "job": _job_out(last) if last else None})
+    if last.kind == "confirm_plan" and (
+            conv.stage != "awaiting_plan_confirm" or not conv.pending_plan_json):
+        raise HTTPException(409, {"message": "计划已不在待确认状态，无法重试生成；"
+                                  "请重新发送需求或在对话中继续",
+                                  "code": "plan_not_pending"})
+    job = _create_job(db, conv, last.kind, json.loads(last.payload_json or "{}"))
+    db.refresh(conv)
+    return {"conversation": _conv_out(conv, db), "job": _job_out(job),
+            "cancelled": False, "messages": []}
 
 
 @router.put("/conversations/{cid}/plan-answers")
@@ -800,9 +1021,13 @@ def save_plan_answers(cid: int, body: schemas.PlanConfirm, db: Session = Depends
     return _conv_out(conv)
 
 
-@router.post("/conversations/{cid}/confirm-plan")
+@router.post("/conversations/{cid}/confirm-plan", status_code=202)
 async def confirm_plan(cid: int, body: schemas.PlanConfirm | None = None,
                        db: Session = Depends(get_db)):
+    """确认计划后生成转后台 job 立即返回 202（轮询/重试同 send_message）。
+
+    高严重疑问阻断仍同步校验并 409 返回，不进后台。
+    """
     conv = _conv(db, cid)
     if conv.stage != "awaiting_plan_confirm" or not conv.pending_plan_json:
         raise HTTPException(409, "当前没有待确认计划")
@@ -822,14 +1047,49 @@ async def confirm_plan(cid: int, body: schemas.PlanConfirm | None = None,
     msgs = []
     if plan["force_continue"]:
         msgs.append(_add_msg(db, conv, "system", "用户显式带疑问继续，跳过高严重疑问阻断（留痕）。"))
-    try:
-        msgs += await _generate(db, conv, _project(db, conv.project_id))
-    except HTTPException:
-        raise
-    except Exception as exc:  # 模型/网关异常回人话，不 500；计划保留可重试
-        msgs.append(_ai_error_msg(db, conv, exc))
+    job = _create_job(db, conv, "confirm_plan", {"force": bool(body.force)})
     db.refresh(conv)
-    return {"conversation": _conv_out(conv), "messages": [_msg_out(db, m) for m in msgs]}
+    return {"conversation": _conv_out(conv, db), "job": _job_out(job),
+            "cancelled": False, "messages": [_msg_out(db, m) for m in msgs]}
+
+
+@router.post("/conversations/{cid}/cancel-generation")
+def cancel_generation(cid: int, db: Session = Depends(get_db)):
+    """停止生成：取消正在跑的 send/confirm-plan 请求；通用任务走任务取消。"""
+    conv = _conv(db, cid)
+    entry = _inflight.get(cid)
+    if entry and not entry[1].done():
+        _cancel_requested.add(cid)
+        entry[0].call_soon_threadsafe(entry[1].cancel)
+        return {"cancelled": True, "mode": "generation",
+                "message": "已请求停止生成"}
+    job = _latest_job(db, cid)
+    if job and job.status == "running":
+        # job 已建但后台 task 尚未注册进 _inflight（或刚跑完待落状态）：
+        # 短暂等待复查，注册了就取消、已结束就如实回报，不留残余停止意图
+        _cancel_requested.add(cid)
+        for _ in range(20):
+            time.sleep(0.05)
+            entry = _inflight.get(cid)
+            if entry and not entry[1].done():
+                entry[0].call_soon_threadsafe(entry[1].cancel)
+                return {"cancelled": True, "mode": "generation", "job_id": job.id,
+                        "message": "已请求停止生成"}
+            db.expire_all()
+            job = _latest_job(db, cid)
+            if not job or job.status != "running":
+                _cancel_requested.discard(cid)
+                return {"cancelled": False,
+                        "message": "生成刚完成，没有可停止的内容"}
+        return {"cancelled": True, "mode": "generation", "job_id": job.id,
+                "message": "已请求停止生成"}
+    if conv.stage in ("task_running", "awaiting_task_confirm"):
+        task = task_svc.latest_task(db, cid)
+        if task and task.status in ("running", "awaiting_confirm", "failed"):
+            task_svc.cancel_task(db, task)
+            return {"cancelled": True, "mode": "task", "task_id": task.id,
+                    "message": f"任务 #{task.id} 已请求取消，当前步骤在检查点停下"}
+    return {"cancelled": False, "message": "当前没有正在生成的内容"}
 
 
 @router.post("/conversations/{cid}/cancel-plan")

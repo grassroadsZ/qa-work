@@ -167,7 +167,7 @@
 
     <UModal v-model:open="showManual" :title="manualForm.original_api_key ? '编辑手动接口' : '手动添加接口'"
             description="不在 Apifox 里的自定义接口，保存到资产仓库 contracts/<服务>/manual/，同步不会覆盖。"
-            :ui="{ content: 'w-[860px]' }">
+            :ui="{ content: 'w-[min(860px,calc(100vw-32px))] max-w-none' }">
       <template #body>
         <div class="mb-5 inline-flex rounded-[10px] bg-[#f5f5f7] p-1" role="tablist" aria-label="添加方式">
           <button type="button" role="tab" :aria-selected="manualMode === 'form'"
@@ -180,7 +180,7 @@
                   @click="manualMode = 'paste'">粘贴 OpenAPI</button>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="服务" hint="可选已有服务，也可新建">
+          <UFormField label="服务" required hint="可选已有服务，也可新建">
             <UInput v-model="manualForm.service" list="manual-services" placeholder="如 vonci" class="w-full" />
             <datalist id="manual-services"><option v-for="n in manualServiceOptions" :key="n" :value="n" /></datalist>
           </UFormField>
@@ -190,10 +190,10 @@
         </div>
         <template v-if="manualMode === 'form'">
           <div class="mt-4 grid gap-4 sm:grid-cols-[140px_1fr]">
-            <UFormField label="方法">
+            <UFormField label="方法" required>
               <USelect v-model="manualForm.method" :items="['GET','POST','PUT','PATCH','DELETE']" class="w-full" />
             </UFormField>
-            <UFormField label="路径">
+            <UFormField label="路径" required>
               <UInput v-model="manualForm.path" placeholder="/api/v1/app/custom-orders" class="w-full font-mono" />
             </UFormField>
           </div>
@@ -256,7 +256,7 @@
 
     <UModal v-model:open="showDeleteManual" title="删除手动接口"
             :description="`删除 ${detail?.api_key || ''}？删除会提交到资产仓库 Git。`"
-            :ui="{ content: 'w-[480px]' }">
+            :ui="{ content: 'w-[min(480px,calc(100vw-32px))] max-w-none' }">
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton color="neutral" variant="outline" @click="showDeleteManual = false">取消</UButton>
@@ -267,7 +267,7 @@
 
     <UModal v-model:open="showConflicts" title="手动接口与 Apifox 同名冲突"
             description="默认保留手动接口，Apifox 同名接口不生效。需要改用 Apifox 版的逐条点覆盖。"
-            :ui="{ content: 'w-[640px]' }">
+            :ui="{ content: 'w-[min(640px,calc(100vw-32px))] max-w-none' }">
       <template #body>
         <div class="flex flex-col gap-2">
           <div v-for="c in syncConflicts" :key="c.api_key"
@@ -284,7 +284,8 @@
         </div>
       </template>
       <template #footer>
-        <div class="flex w-full justify-end">
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="outline" @click="showConflicts = false">取消</UButton>
           <UButton color="primary" variant="solid" @click="showConflicts = false">全部保留手动</UButton>
         </div>
       </template>
@@ -292,7 +293,7 @@
 
     <UModal v-model:open="showSyncSelect" title="选择要同步的服务"
             description="只同步勾选的服务，没勾的保持不变。"
-            :ui="{ content: 'w-[560px]' }">
+            :ui="{ content: 'w-[min(560px,calc(100vw-32px))] max-w-none' }">
       <template #body>
         <div class="flex flex-col gap-2">
           <div v-for="name in serviceNames" :key="name" data-testid="sync-service-row"
@@ -328,7 +329,7 @@
 
     <UModal v-model:open="showConfig" title="Apifox 服务配置"
             description="每个服务填分享链接与分享密码，同步时拉取接口定义到接口库。空行保存时自动忽略。"
-            :ui="{ content: 'w-[720px]' }">
+            :ui="{ content: 'w-[min(720px,calc(100vw-32px))] max-w-none' }">
       <template #body>
       <p v-if="warning" class="mb-4 text-[13px] text-[#6e6e73]">{{ warning }}</p>
       <div class="flex flex-col gap-4">

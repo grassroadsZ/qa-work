@@ -17,6 +17,7 @@
                :loading="busy" @click="clearAll">删除界面配置（恢复 mock）</UButton>
     </div>
     <p v-if="cfg.warning" class="text-[13px] text-[#6e6e73]">{{ cfg.warning }}</p>
+    <p v-if="cfg.secret_key_note" class="text-[13px] text-[#6e6e73]">{{ cfg.secret_key_note }}</p>
 
     <!-- 全局默认配置 -->
     <div class="page-card p-6">
@@ -41,6 +42,11 @@
         <UFormField label="审稿模型 reviewer_model（可选）" hint="reviewer 类 Agent 默认用它，留空同默认模型">
           <UInputMenu v-model="form.reviewer_model" :items="modelOptions" create-item class="w-full"
                       placeholder="留空 = 同默认模型" @create="addModel" />
+        </UFormField>
+        <UFormField label="模型调用超时 timeout_seconds（秒）"
+                    hint="单次模型调用最长等待，长需求评审/生成慢时调大；默认 600，范围 10-3600">
+          <UInput v-model.number="form.timeout_seconds" type="number" :min="10" :max="3600"
+                  class="w-full" placeholder="600" />
         </UFormField>
       </div>
       <div class="mt-4 flex flex-wrap items-center gap-2">
@@ -148,7 +154,7 @@ import { api } from '../api'
 import { message, confirm, errText } from '../ui'
 
 const cfg = ref({})
-const form = ref({ base_url: '', api_key: '', model: '', reviewer_model: '' })
+const form = ref({ base_url: '', api_key: '', model: '', reviewer_model: '', timeout_seconds: 600 })
 const agents = ref([])
 const busy = ref(false), testing = ref(false), testResult = ref(null)
 const testedModels = ref([])
@@ -161,7 +167,8 @@ const sourceLabel = computed(() => ({
 function apply(data) {
   cfg.value = data
   form.value = { base_url: data.base_url || '', api_key: '', model: data.model || '',
-                 reviewer_model: data.reviewer_model || '' }
+                 reviewer_model: data.reviewer_model || '',
+                 timeout_seconds: data.timeout_seconds ?? 600 }
   agents.value = (data.agents || []).map(a => ({ ...a, override_api_key: '' }))
 }
 async function load() {

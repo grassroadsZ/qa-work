@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..db import get_db
-from ..services import ai, audit, cases, drafts as draft_svc, git_repo, paging
+from ..services import ai, audit, cases, drafts as draft_svc, git_repo, mask, paging
 from ..services import impacts as impact_svc
 from ..services import requirement_points as rp_svc
 
@@ -127,11 +127,34 @@ async def suggest_points(pid: int, body: schemas.RequirementPointSuggest,
     if not body.text.strip():
         raise HTTPException(422, "补充需求文字不能为空")
     ctx = {"requirement_text": body.text, "requirement_file": body.requirement or ""}
-    if ai.ai_mode() == "real":
-        plan, _ = await ai.make_plan(repo, "functional_case", ctx)
-        points = plan.get("requirement_points") or []
-    else:
-        points = ai._mock_split_points(body.text, ctx)
+    # 失败绝不静默：统一 detail={message, code, retryable}，前端提示+可重试
+    try:
+        if ai.ai_mode() == "real":
+            plan, _ = await ai.make_plan(repo, "functional_case", ctx)
+            points = plan.get("requirement_points") or []
+        else:
+            points = ai._mock_split_points(body.text, ctx)
+    except ai.ModelTimeoutError as exc:
+        raise HTTPException(504, {"message": f"AI 补点失败：{exc}",
+                                  "code": "model_timeout", "retryable": True})
+    except ai.ModelGatewayError as exc:
+        raise HTTPException(429 if exc.status_code == 429 else 502,
+                            {"message": f"AI 补点失败：{exc}",
+                             "code": "model_gateway_error", "retryable": True,
+                             "gateway_status": exc.status_code})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, {
+            "message": "AI 补点失败："
+                       f"{mask.mask_text(f'{type(exc).__name__}: {exc}')[:300]}"
+                       "。请检查设置页网关地址、API Key 与模型名（可用测试连接验证），修正后重试",
+            "code": "ai_suggest_failed", "retryable": True})
+    if not points:
+        raise HTTPException(502, {
+            "message": "AI 补点未拆出候选需求点：补充文字可能太短或模型未返回结果，"
+                       "请补充业务规则后重试，或改用手动新增需求点",
+            "code": "ai_suggest_empty", "retryable": True})
     existing = {r["title"] for r in rp_svc.scan_requirement_points(repo)}
     for r in points:
         r["duplicate"] = r["title"] in existing

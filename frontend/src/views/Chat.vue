@@ -2,11 +2,11 @@
   <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <div v-else class="chat-layout">
     <div class="conv-list">
-      <UButton color="primary" variant="solid" block style="margin-bottom:10px" @click="newConv">新建对话</UButton>
+      <UButton color="primary" variant="solid" block style="margin-bottom:10px" :disabled="busy" @click="newConv">新建对话</UButton>
       <UAlert v-if="aiMode === 'mock'" color="warning" class="mock-alert mb-2" variant="subtle"
               title="mock 模型模式" description="未配置 Magpie 网关，本地规则生成器替身；通用任务（巡检/补覆盖/重跑失败）需配置模型后可用" />
       <div v-for="c in mainConversations" :key="c.id" class="conv-item"
-           :class="{ active: c.id === cid }" @click="open(c.id)">
+           :class="{ active: c.id === cid, locked: busy }" :title="busy ? '生成中，停止或等完成后再切换对话' : ''" @click="!busy && open(c.id)">
         <div class="conv-title">{{ c.title }}</div>
         <span class="flex flex-wrap gap-1.5">
           <UBadge v-if="c.is_main" size="sm" color="primary">主对话</UBadge>
@@ -21,7 +21,7 @@
         </button>
         <template v-if="showRpConvs">
           <div v-for="c in rpConversations" :key="c.id" class="conv-item conv-item-sub"
-               :class="{ active: c.id === cid }" @click="open(c.id)">
+               :class="{ active: c.id === cid, locked: busy }" :title="busy ? '生成中，停止或等完成后再切换对话' : ''" @click="!busy && open(c.id)">
             <div class="conv-title">{{ c.title }}</div>
             <UBadge size="sm" color="neutral" variant="subtle">{{ c.message_count ?? 0 }} 条消息</UBadge>
           </div>
@@ -43,7 +43,7 @@
 
       <div ref="scrollBox" class="messages">
         <p v-if="!messages.length" class="muted">
-          粘贴需求文字发送，或上传需求文档（.docx/.md），AI 先出计划、确认后生成草案；也可以说「为 FC-0001 生成接口用例」。
+          粘贴需求文字发送，或上传需求文档（.docx/.md/.txt），AI 先评审出计划、确认后生成草案；也可以说「为 FC-0001 生成接口用例」。
           通用任务直接说一句话，如「对所有 GET 接口做巡检」「把交易模块没覆盖的接口补上用例」「昨天失败的用例重跑一遍」，AI 先出任务计划、确认后执行。
         </p>
         <div v-for="m in messages" :key="m.id" class="msg" :class="m.role">
@@ -51,6 +51,7 @@
             <UBadge size="sm" :color="{ user: 'primary', assistant: 'success', system: 'neutral' }[m.role]">
               {{ { user: '我', assistant: 'AI', system: '系统' }[m.role] }}{{ m.model_name ? ' · ' + m.model_name : '' }}
             </UBadge>
+            <UBadge v-if="m.optimistic" size="sm" color="neutral" variant="subtle" class="ml-1">已发送，等待处理</UBadge>
             <div class="msg-content">{{ m.content }}</div>
             <div v-if="m.referenced_files?.length" style="margin:4px 0">
               <UBadge color="warning" v-for="f in m.referenced_files" :key="f" size="sm" style="margin-right:4px">@{{ f }}</UBadge>
@@ -74,6 +75,36 @@
           <div class="bubble">
             <TaskCard :key="'task-' + conv.task.id" :task="conv.task"
                       @changed="reload" @send="sendText" />
+          </div>
+        </div>
+
+        <UAlert v-if="!pending && conv?.job?.retryable" color="warning" variant="subtle" class="my-3"
+                :title="conv.job.status === 'cancelled' ? '上次生成已停止' : '上次生成失败'"
+                :description="conv.job.error || '消息与计划已保留，可重试重新执行'">
+          <template #actions>
+            <UButton color="warning" variant="solid" size="sm" @click="retryJob">重试</UButton>
+          </template>
+        </UAlert>
+        <div v-if="pending" class="msg assistant" data-testid="generation-progress">
+          <div class="bubble progress-bubble">
+            <p class="progress-head">
+              <UIcon name="i-lucide-loader-circle" class="size-4 spin" />
+              <strong>{{ pending.stopping ? '正在停止…' : '正在生成' }}</strong>
+              <span class="muted">已等待 {{ pending.elapsed }} 秒，真实模型生成可能要几分钟</span>
+              <span class="spacer" />
+              <UButton color="error" variant="outline" size="sm" icon="i-lucide-square"
+                       :loading="pending.stopping" @click="stopGeneration">停止生成</UButton>
+            </p>
+            <ol class="progress-steps">
+              <li v-for="(step, i) in pending.steps" :key="step"
+                  :class="{ done: i < pending.stepIndex, active: i === pending.stepIndex }">
+                <UIcon :name="i < pending.stepIndex ? 'i-lucide-circle-check'
+                              : i === pending.stepIndex ? 'i-lucide-loader-circle' : 'i-lucide-circle'"
+                       class="size-4" :class="{ spin: i === pending.stepIndex }" />
+                {{ step }}
+              </li>
+            </ol>
+            <p class="muted progress-note">进度按后端真实事件推进（需求落盘/计划卡/草案消息）；停止后已落盘内容保留。</p>
           </div>
         </div>
 
@@ -170,14 +201,16 @@
         </UCard>
       </div>
 
-      <div v-if="referencedFiles.length" style="margin-top:8px">
-        <UBadge color="warning" v-for="f in referencedFiles" :key="f" class="mr-1.5">
-          @{{ f }}
+      <div v-if="referencedFiles.length" class="ref-tags">
+        <UBadge color="warning" v-for="f in referencedFiles" :key="f" :title="f">
+          <span class="ref-tag-text">@{{ f }}</span>
           <UButton color="warning" variant="link" size="xs" icon="i-lucide-x" class="p-0"
-                   @click="referencedFiles = referencedFiles.filter(x => x !== f)" />
+                   aria-label="移除引用" @click="referencedFiles = referencedFiles.filter(x => x !== f)" />
         </UBadge>
       </div>
-      <div v-if="suggestions.length" class="suggestions">
+      <div v-if="suggestOpen" class="suggestions">
+        <p v-if="suggestLoading" class="suggestion muted">正在找可引用文件…</p>
+        <p v-else-if="!suggestions.length" class="suggestion muted">没有可引用的文件（需求/需求点/功能用例/知识）</p>
         <div v-for="sug in suggestions" :key="sug.file_path" class="suggestion"
              @click="pickSuggestion(sug)">
           <UBadge size="sm">
@@ -188,16 +221,17 @@
       <div class="composer">
         <input ref="fileInput" type="file" accept=".docx,.md,.txt" class="hidden"
                @change="(e) => { upload(e.target.files[0]); e.target.value = '' }" />
-        <UButton color="neutral" variant="outline" icon="i-lucide-upload" @click="fileInput.click()">上传需求</UButton>
-        <div style="flex:1;min-width:0"><UTextarea class="w-full" v-model="input" :rows="3" placeholder="粘贴需求 / 生成指令 / 一句话任务（如：对所有 GET 接口做巡检）/ 修改意见；输入 @ 引用文件（Enter 发送）" @update:model-value="onInput" @keydown.enter.exact.prevent="send" /></div>
-        <UButton color="primary" variant="solid" :loading="busy" @click="send">发送</UButton>
+        <UButton color="neutral" variant="outline" icon="i-lucide-upload" :disabled="busy" title="支持 .docx / .md / .txt" @click="fileInput.click()">上传需求</UButton>
+        <div style="flex:1;min-width:0"><UTextarea ref="composerInput" class="w-full" v-model="input" :rows="3" :disabled="busy" :placeholder="busy ? '生成中，输入区已锁定；点「停止生成」后可再编辑发送' : '粘贴需求 / 生成指令 / 一句话任务（如：对所有 GET 接口做巡检）/ 修改意见；输入 @ 引用文件（Enter 发送）'" @update:model-value="onInput" @keydown="onComposerKeydown" @keydown.enter.exact.prevent="send" /></div>
+        <UButton v-if="busy" color="error" variant="solid" icon="i-lucide-square" :loading="pending?.stopping" @click="stopGeneration">停止生成</UButton>
+        <UButton v-else color="primary" variant="solid" @click="send">发送</UButton>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { message, errText } from '../ui'
 import { api } from '../api'
@@ -209,8 +243,12 @@ const conversations = ref([]), conv = ref(null), messages = ref([]), cid = ref(n
 const input = ref(route.query.prefill || ''), busy = ref(false), aiMode = ref('')
 const autoConfirm = ref(false), refreshKey = ref(0), scrollBox = ref(null)
 const referencedFiles = ref([]), suggestions = ref([]), rulings = ref({}), fileInput = ref(null)
+const suggestOpen = ref(false), suggestLoading = ref(false), composerInput = ref(null)
 const answers = ref({}), answerStatus = ref({}), planPoints = ref([])
 const pendingDrafts = ref(0), adoptingAll = ref(false), showRpConvs = ref(false)
+// 生成中状态：乐观消息 + 阶段进度（轮询后端真实事件推进）+ 停止生成
+const pending = ref(null)
+let pendingTimers = []
 // 主对话（后端置顶标记）与普通会话在前；逐需求点补齐的会话折叠分组，不淹没主对话
 const mainConversations = computed(() => conversations.value.filter(c => c.kind !== 'rp'))
 const rpConversations = computed(() => conversations.value.filter(c => c.kind === 'rp'))
@@ -250,6 +288,18 @@ async function open(id) {
   }
   scroll()
   loadPending()
+  if (conv.value?.job?.status === 'running' && !busy.value) {
+    busy.value = true
+    const kind = conv.value.job.kind === 'confirm_plan' ? 'confirm' : 'send'
+    startPending(kind, kind === 'confirm'
+      ? ['澄清记录写回需求文档', '需求点落盘', '生成用例草案', '门禁与审稿']
+      : ['发送消息', '需求落盘 / 上下文组装', '需求评审与计划生成', '计划卡待确认'])
+    if (pending.value) pending.value.elapsed = Math.floor((conv.value.job.elapsed_ms || 0) / 1000)
+    waitForJob({ job: conv.value.job })
+      .then(() => reload())
+      .catch(() => {})
+      .finally(() => { endPending(); busy.value = false })
+  }
 }
 async function reload() {
   refreshKey.value++
@@ -277,16 +327,119 @@ function showTaskCard(m) {
   return !!conv.value?.task && m.task_id === conv.value.task.id && m.id === lastTaskMsgId.value
 }
 async function sendText(text) { input.value = text; await send() }
+function stepsFor(text) {
+  return (text.length > 60 || /需求|功能用例|接口用例/.test(text))
+    ? ['发送消息', '需求落盘 / 上下文组装', '需求评审与计划生成', '计划卡待确认']
+    : ['发送消息', 'AI 处理中', '结果返回']
+}
+function startPending(kind, steps) {
+  stopPendingTimers()
+  pending.value = { kind, steps, stepIndex: 1, elapsed: 0, stopping: false,
+                    startedAt: Date.now(),
+                    baseMsgId: Math.max(0, ...messages.value.filter(m => typeof m.id === 'number').map(m => m.id)) }
+  pendingTimers = [
+    setInterval(() => { if (pending.value) pending.value.elapsed =
+      Math.floor((Date.now() - pending.value.startedAt) / 1000) }, 1000),
+    setInterval(pollProgress, 2500),
+  ]
+}
+function stopPendingTimers() { pendingTimers.forEach(clearInterval); pendingTimers = [] }
+function endPending() { stopPendingTimers(); pending.value = null }
+// 轮询对话：新落盘消息（需求已落盘/澄清写回/需求点落盘/草案）与 stage 是真实进度事件；
+// 只合并消息与状态，不覆盖计划卡上正在编辑的回答/需求点
+async function pollProgress() {
+  if (!pending.value || !cid.value) return
+  try {
+    const fresh = await api.conversation(cid.value)
+    if (!pending.value) return
+    const optimistic = messages.value.filter(m => m.optimistic)
+    messages.value = fresh.messages
+    for (const m of optimistic) {
+      if (!fresh.messages.some(x => x.role === 'user' && x.id > pending.value.baseMsgId
+                                    && x.content === m.content)) messages.value.push(m)
+    }
+    if (conv.value) { conv.value.stage = fresh.stage; conv.value.task = fresh.task; conv.value.job = fresh.job }
+    const freshMsgs = fresh.messages.filter(m => m.id > pending.value.baseMsgId)
+    const has = (re) => freshMsgs.some(m => re.test(m.content || ''))
+    let idx = pending.value.stepIndex
+    if (pending.value.kind === 'confirm') {
+      if (has(/澄清记录已写回/)) idx = Math.max(idx, 1)
+      if (has(/需求点已落盘/)) idx = Math.max(idx, 2)
+      if (freshMsgs.some(m => m.draft_id)) idx = Math.max(idx, 3)
+    } else {
+      if (has(/需求已落盘/)) idx = Math.max(idx, 2)
+      if (fresh.stage === 'awaiting_plan_confirm' || fresh.stage === 'reviewing_draft'
+          || freshMsgs.some(m => m.role === 'assistant')) idx = pending.value.steps.length - 1
+    }
+    pending.value.stepIndex = Math.min(idx, pending.value.steps.length - 1)
+    scroll()
+  } catch { /* 轮询失败不打断生成，下一轮再试 */ }
+}
+async function stopGeneration() {
+  if (!pending.value || pending.value.stopping || !cid.value) return
+  pending.value.stopping = true
+  try {
+    const r = await api.cancelGeneration(cid.value)
+    if (!r.cancelled) {
+      message.info(r.message || '当前没有正在生成的内容')
+      if (pending.value) pending.value.stopping = false
+    }
+  } catch (e) {
+    message.error('停止失败：' + errText(e))
+    if (pending.value) pending.value.stopping = false
+  }
+}
+// 后端异步 job：send/confirm 立即 202 返回，轮询到 job 终态才解锁输入区；
+// 旧同步后端无 job 字段时直接返回（兼容）
+async function waitForJob(initial) {
+  let job = initial?.job || initial?.conversation?.job
+  while (job?.status === 'running') {
+    await new Promise(r => setTimeout(r, 1500))
+    await pollProgress()
+    job = conv.value?.job
+    if (!job) {  // 轮询没拿到 job 时直查一次
+      const fresh = await api.conversation(cid.value).catch(() => null)
+      job = fresh?.job
+      if (!fresh) break
+    }
+  }
+  return job
+}
+async function retryJob() {
+  if (busy.value || !cid.value) return
+  busy.value = true
+  const kind = conv.value?.job?.kind === 'confirm_plan' ? 'confirm' : 'send'
+  startPending(kind, kind === 'confirm'
+    ? ['澄清记录写回需求文档', '需求点落盘', '生成用例草案', '门禁与审稿']
+    : ['重新发送', '需求落盘 / 上下文组装', '需求评审与计划生成', '计划卡待确认'])
+  try {
+    const r = await api.retryJob(cid.value)
+    await waitForJob(r)
+    await reload()
+  } catch (e) { message.error(errText(e)); await reload().catch(() => {}) }
+  finally { endPending(); busy.value = false }
+}
 async function send() {
   if (busy.value || !input.value.trim()) return  // 生成中 Enter 连发守卫
   if (!cid.value) await newConv()
+  const text = input.value.trim(), refs = [...referencedFiles.value]
+  // 乐观渲染：用户消息立即上屏，输入区清空并锁定，失败时把原文放回输入框
+  messages.value.push({ id: 'tmp-' + Date.now(), role: 'user', content: text,
+                        referenced_files: refs, optimistic: true })
+  input.value = ''; referencedFiles.value = []; suggestions.value = []; suggestOpen.value = false
   busy.value = true
+  startPending('send', stepsFor(text))
+  scroll()
   try {
-    await api.sendMessage(cid.value, input.value, referencedFiles.value)
-    input.value = ''; referencedFiles.value = []; suggestions.value = []
+    const r = await api.sendMessage(cid.value, text, refs)
+    const job = await waitForJob(r)
+    if (r?.cancelled || job?.status === 'cancelled') message.info('已停止生成，已落盘内容保留，可点重试')
     await reload()
-  } catch (e) { message.error(errText(e)) }
-  busy.value = false
+  } catch (e) {
+    message.error(errText(e))
+    input.value = text; referencedFiles.value = refs
+    messages.value = messages.value.filter(m => !m.optimistic)
+  } finally { endPending(); busy.value = false }
 }
 const blockingCount = computed(() =>
   (conv.value?.pending_plan?.review?.questions || [])
@@ -341,28 +494,60 @@ watch([planPoints, answers, answerStatus], () => {
   autosaveTimer = setTimeout(() => savePlanEdits(true), 800)
 }, { deep: true })
 async function confirmPlan(force) {
+  if (busy.value) return
   busy.value = true
-  try { await api.confirmPlan(cid.value, { answers: collectAnswers(), force: !!force, requirement_points: planPoints.value }); await reload() }
-  catch (e) { message.error(errText(e)) }
-  busy.value = false
+  startPending('confirm', ['澄清记录写回需求文档', '需求点落盘', '生成用例草案', '门禁与审稿'])
+  scroll()
+  try {
+    const r = await api.confirmPlan(cid.value, { answers: collectAnswers(), force: !!force, requirement_points: planPoints.value })
+    const job = await waitForJob(r)
+    if (r?.cancelled || job?.status === 'cancelled') message.info('已停止生成，计划保留可重试')
+    await reload()
+  } catch (e) { message.error(errText(e)); await reload().catch(() => {}) }
+  finally { endPending(); busy.value = false }
 }
 async function cancel() { await api.cancelPlan(cid.value); await reload() }
 async function upload(file) {
+  if (!file || busy.value) return
+  if (!/\.(docx|md|txt)$/i.test(file.name)) {
+    message.error('只支持 .docx / .md / .txt 需求文档'); return
+  }
+  busy.value = true
+  startPending('upload', ['上传需求文档', '需求落盘', '需求评审与计划生成', '计划卡待确认'])
   try {
     const r = await api.uploadRequirement(props.pid, file)
     message.success(`需求已落盘 ${r.file_path}`)
+    if (pending.value) pending.value.stepIndex = 2
+    endPending(); busy.value = false
     input.value = `根据需求文件 ${r.file_path} 生成功能用例`
     await send()
-  } catch (e) { message.error(errText(e)) }
+  } catch (e) { message.error(errText(e)); endPending(); busy.value = false }
+}
+let suggestSeq = 0
+async function fetchSuggestions(q) {
+  const seq = ++suggestSeq
+  suggestOpen.value = true; suggestLoading.value = true
+  try {
+    const rows = await api.assetSuggest(props.pid, q)
+    if (seq === suggestSeq) suggestions.value = rows  // 慢响应不覆盖新查询
+  } catch { if (seq === suggestSeq) suggestions.value = [] }
+  if (seq === suggestSeq) suggestLoading.value = false
+}
+function onComposerKeydown(e) {
+  // 单敲 @ 立即弹候选（字符还没进输入框，先按空查询拉全量候选）
+  if (e.key === '@') fetchSuggestions('')
+  else if (e.key === 'Escape') { suggestOpen.value = false; suggestions.value = [] }
 }
 async function onInput(v) {
   const m = /@([^\s@]*)$/.exec(v || '')
-  suggestions.value = m ? await api.assetSuggest(props.pid, m[1]) : []
+  if (m) fetchSuggestions(m[1])
+  else { suggestSeq++; suggestOpen.value = false; suggestions.value = [] }
 }
 function pickSuggestion(sug) {
   if (!referencedFiles.value.includes(sug.file_path)) referencedFiles.value.push(sug.file_path)
   input.value = input.value.replace(/@[^\s@]*$/, '')
-  suggestions.value = []
+  suggestions.value = []; suggestOpen.value = false
+  composerInput.value?.textareaRef?.focus?.() || composerInput.value?.$el?.querySelector?.('textarea')?.focus()
 }
 async function saveKnowledge(m) {
   if (!cid.value) return
@@ -381,6 +566,7 @@ async function ruleConflict(c) {
   } catch (e) { message.error(errText(e)) }
 }
 function scroll() { nextTick(() => { if (scrollBox.value) scrollBox.value.scrollTop = scrollBox.value.scrollHeight }) }
+onUnmounted(endPending)
 onMounted(async () => {
   if (!props.pid) return
   await loadList()
@@ -411,7 +597,9 @@ onMounted(async () => {
 }
 .conv-group-toggle:hover { color: #0e6b5c; }
 .chat-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.messages { flex: 1; overflow: auto; padding-right: 6px; }
+.messages { flex: 1; overflow: auto; padding-right: 6px; padding-bottom: 8px; }
+.ref-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; flex: none; }
+.ref-tag-text { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg { display: flex; margin: 12px 0; }
 .msg.user { justify-content: flex-end; }
 .msg-content { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
@@ -426,10 +614,20 @@ onMounted(async () => {
 .question-box { border: 1px solid #e8e8ed; border-radius: 16px; padding: 16px 20px; margin: 12px 0; background: #ffffff; }
 .question-box.blocking { border-color: #e3a08f; border-left: 2px solid #c2410c; }
 .suggestions { border: 1px solid #e8e8ed; border-radius: 16px; background: #fff;
-  margin-top: 8px; max-height: 180px; overflow: auto; }
+  margin-top: 8px; max-height: 180px; overflow: auto; flex: none; }
 .suggestion { padding: 8px 12px; cursor: pointer; }
 .suggestion:hover { background: #f5f5f7; }
-.composer { display: flex; gap: 8px; margin-top: 24px; padding: 16px; background: #fff; border: 1px solid #e8e8ed; border-radius: 16px; align-items: flex-end; }
+.composer { display: flex; gap: 8px; margin-top: 12px; flex: none; padding: 16px; background: #fff; border: 1px solid #e8e8ed; border-radius: 16px; align-items: flex-end; }
+.conv-item.locked { opacity: .55; cursor: not-allowed; }
+.progress-bubble { min-width: min(520px, 92%); }
+.progress-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+.progress-steps { list-style: none; margin: 12px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.progress-steps li { display: flex; align-items: center; gap: 8px; color: #86868b; font-size: 14px; }
+.progress-steps li.done { color: #0e6b5c; }
+.progress-steps li.active { color: #111111; font-weight: 600; }
+.progress-note { margin: 8px 0 0; font-size: 12.5px; }
+.spin { animation: qa-spin 1s linear infinite; }
+@keyframes qa-spin { to { transform: rotate(360deg); } }
 @media (max-width: 820px) {
   .chat-layout { flex-direction: column; height: auto; gap: 12px; }
   .conv-list { width: auto; max-height: 180px; }

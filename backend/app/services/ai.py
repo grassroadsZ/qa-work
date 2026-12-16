@@ -7,6 +7,7 @@ from __future__ import annotations
 """
 import asyncio
 import functools
+import hashlib
 import json
 import re
 import time
@@ -41,6 +42,24 @@ def ai_mode() -> str:
     return "real" if (_SDK_OK and cfg["base_url"] and cfg["api_key"] and cfg["model"]) else "mock"
 
 
+_clients: dict = {}
+
+
+def _gateway_client(base_url: str, api_key: str, timeout_seconds: int):
+    """OpenAI 兼容网关 client（按地址/Key/超时缓存复用）。
+
+    单次模型调用超时用设置页 timeout_seconds，建连超时固定 10s，
+    网关不可达时快速失败而不是等满整段超时。
+    """
+    import httpx
+    key = (base_url, hashlib.sha256(api_key.encode()).hexdigest(), timeout_seconds)
+    if key not in _clients:
+        _clients[key] = AsyncOpenAI(
+            base_url=base_url, api_key=api_key, max_retries=0,
+            timeout=httpx.Timeout(timeout_seconds, connect=10.0))
+    return _clients[key]
+
+
 def init_sdk():
     """启动/配置变更后初始化：关 tracing、切 Chat Completions、client 指向 Magpie（§6 两个默认坑）。
 
@@ -55,8 +74,7 @@ def init_sdk():
     cfg = current_config()
     if cfg["base_url"] and cfg["api_key"]:
         set_default_openai_client(
-            AsyncOpenAI(base_url=cfg["base_url"], api_key=cfg["api_key"],
-                        max_retries=0),
+            _gateway_client(cfg["base_url"], cfg["api_key"], cfg["timeout_seconds"]),
             use_for_tracing=False)
 
 
@@ -68,6 +86,16 @@ class ModelGatewayError(RuntimeError):
     def __init__(self, status_code: int, message: str):
         super().__init__(message)
         self.status_code = status_code
+
+
+class ModelTimeoutError(ModelGatewayError):
+    """单次模型调用超时（设置页 timeout_seconds）：status_code=504，可调大超时后重试。"""
+
+    def __init__(self, timeout_seconds: int):
+        super().__init__(504, f"单次模型调用超时（已等待 {timeout_seconds} 秒），"
+                              "可在设置页调大「模型调用超时」后重试；"
+                              "若网关本身无响应，请先用设置页测试连接确认网关可用")
+        self.timeout_seconds = timeout_seconds
 
 
 _GATEWAY_DELAYS = (10, 20, 40, 60)  # 秒；网关限 15 次/分钟时等满窗口再试
@@ -103,6 +131,11 @@ async def _runner_run(agent, prompt, max_turns=10):
         try:
             return await Runner.run(agent, prompt, max_turns=max_turns)
         except Exception as e:
+            if isinstance(e, (asyncio.TimeoutError, TimeoutError)) or \
+                    type(e).__name__ in ("APITimeoutError", "ReadTimeout", "ConnectTimeout") or \
+                    "timed out" in str(e).lower():
+                raise ModelTimeoutError(
+                    current_config()["timeout_seconds"]) from e
             status = _gateway_status(e)
             if status is None:
                 raise
@@ -393,14 +426,19 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None,
         return ModelSettings()
 
     def model_for(key):
-        """每 Agent 生效模型：覆盖了网关/Key 用独立 client，否则模型名走全局 client。"""
+        """每 Agent 生效模型：一律用 OpenAIChatCompletionsModel 兼容包装。
+
+        自定义 OpenAI 兼容网关下模型 ID 常带厂商前缀（如 deepseek-ai/xxx），
+        若把模型名以字符串交给 Agents SDK，它会把 / 前段当 provider 解析并报
+        Unknown prefix；显式包装把完整模型 ID 原样透传给网关，不做前缀解析。
+        """
         ac = ai_settings.agent_config(key)
-        if ac["overridden"] and (ac["base_url"] != cfg["base_url"] or ac["api_key"] != cfg["api_key"]):
+        if ac["base_url"] and ac["api_key"] and ac["model"]:
             return OpenAIChatCompletionsModel(
                 model=ac["model"],
-                openai_client=AsyncOpenAI(base_url=ac["base_url"], api_key=ac["api_key"],
-                                          max_retries=0))
-        return ac["model"]
+                openai_client=_gateway_client(ac["base_url"], ac["api_key"],
+                                              ac["timeout_seconds"]))
+        return ac["model"]  # 未配网关（mock）不会真正调用，保留字符串占位
 
     agents = {
         "requirement_analyst": Agent(

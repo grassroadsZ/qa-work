@@ -1,8 +1,9 @@
 from __future__ import annotations
 """Magpie 网关配置（设置页）：界面配置存平台数据库，优先级 界面 > 环境变量 > config.yaml。
 
-api_key 复用 Apifox 密码加密逻辑（QA_WORK_SECRET_KEY 加密，无密钥明文兼容并提示）；
-对外只回脱敏掩码，绝不回显明文、不进 Git、不进日志。
+api_key 复用敏感配置加密逻辑（环境变量密钥优先，未设置自动生成
+data/.secret_key 600 权限密钥，永不明文入库）；对外只回脱敏掩码。
+timeout_seconds 为单次模型调用超时（秒），同走界面 > 环境变量 > config.yaml。
 """
 import json
 
@@ -13,12 +14,24 @@ from . import apifox
 
 _FIELDS = ("base_url", "api_key", "model", "reviewer_model")
 _KEYS = {"base_url": "ai.base_url", "api_key": "ai.api_key_enc",
-         "model": "ai.model", "reviewer_model": "ai.reviewer_model"}
+         "model": "ai.model", "reviewer_model": "ai.reviewer_model",
+         "timeout_seconds": "ai.timeout_seconds"}
+DEFAULT_TIMEOUT_SECONDS = 600
+TIMEOUT_MIN, TIMEOUT_MAX = 10, 3600
+
+
+def _parse_timeout(value) -> int | None:
+    try:
+        n = int(float(value))
+    except (TypeError, ValueError):
+        return None
+    return n if TIMEOUT_MIN <= n <= TIMEOUT_MAX else None
 
 
 def _ui_values() -> dict:
     """界面保存的配置（api_key 已解密）；表不存在/解密失败时按未配置处理并带 error。"""
     out = {f: "" for f in _FIELDS}
+    out["timeout_seconds"] = ""
     try:
         with SessionLocal() as db:
             rows = {r.key: r.value for r in db.query(PlatformSetting)
@@ -33,6 +46,7 @@ def _ui_values() -> dict:
             except Exception:
                 raw = ""
         out[f] = raw
+    out["timeout_seconds"] = rows.get(_KEYS["timeout_seconds"]) or ""
     return out
 
 
@@ -49,6 +63,16 @@ def effective_config() -> dict:
             cfg[f], sources[f] = settings.ai_yaml[f], "config_yaml"
         else:
             cfg[f], sources[f] = "", ""
+    timeout = _parse_timeout(ui.get("timeout_seconds"))
+    timeout_source = "ui" if timeout else ""
+    if not timeout:
+        timeout = _parse_timeout(settings.ai_env.get("timeout_seconds"))
+        timeout_source = "env" if timeout else ""
+    if not timeout:
+        timeout = _parse_timeout(settings.ai_yaml.get("timeout_seconds"))
+        timeout_source = "config_yaml" if timeout else "default"
+    cfg["timeout_seconds"] = timeout or DEFAULT_TIMEOUT_SECONDS
+    sources["timeout_seconds"] = timeout_source
     cfg["sources"] = sources
     # 整体来源：任一字段来自界面即界面配置；三要素齐全才谈得上 real
     cfg["source"] = ("ui" if "ui" in sources.values() else
@@ -71,19 +95,27 @@ def public_config(ai_mode: str) -> dict:
         "reviewer_model": cfg["reviewer_model"],
         "api_key_set": bool(cfg["api_key"]), "api_key_masked": mask_key(cfg["api_key"]),
         "source": cfg["source"], "sources": cfg["sources"], "ai_mode": ai_mode,
+        "timeout_seconds": cfg["timeout_seconds"],
         "agents": agents_public(),
         "ui_configured": any(ui.values()) or bool(_agent_overrides_raw()),
-        "secret_key_configured": bool(settings.secret_key),
-        "warning": "" if settings.secret_key else
-        "未设置 QA_WORK_SECRET_KEY，界面保存的 API Key 将明文存入平台数据库（不进 Git），建议设置后重新保存",
+        "secret_key_configured": True,
+        "secret_key_source": apifox.secret_key_source(),
+        "secret_key_note": apifox.secret_key_note(),
+        "warning": "",
     }
 
 
-def save_config(base_url: str, api_key: str, model: str, reviewer_model: str) -> None:
-    """保存界面配置；api_key 传空表示保留原值（不改）。"""
+def save_config(base_url: str, api_key: str, model: str, reviewer_model: str,
+                timeout_seconds: int | None = None) -> None:
+    """保存界面配置；api_key 传空保留原值，timeout_seconds 传 None 保留原值。"""
     values = {"ai.base_url": (base_url or "").strip().rstrip("/"),
               "ai.model": (model or "").strip(),
               "ai.reviewer_model": (reviewer_model or "").strip()}
+    if timeout_seconds is not None:
+        parsed = _parse_timeout(timeout_seconds)
+        if parsed is None:
+            raise ValueError(f"模型调用超时须为 {TIMEOUT_MIN}-{TIMEOUT_MAX} 秒")
+        values[_KEYS["timeout_seconds"]] = str(parsed)
     if api_key:
         values["ai.api_key_enc"] = apifox.encrypt_password(api_key.strip())
     with SessionLocal() as db:
@@ -145,7 +177,7 @@ def agent_config(key: str) -> dict:
             pass
     return {"model": ov.get("model") or default_model,
             "base_url": ov.get("base_url") or cfg["base_url"],
-            "api_key": api_key,
+            "api_key": api_key, "timeout_seconds": cfg["timeout_seconds"],
             "overridden": bool(ov.get("model") or ov.get("base_url") or ov.get("api_key_enc"))}
 
 

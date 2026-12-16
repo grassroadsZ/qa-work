@@ -370,5 +370,6 @@ async def import_excel(pid: int, file: UploadFile = File(...),
     audit.add(db, pid, "import_excel", "functional_case", file.filename or "",
               detail={"created": len(created), "skipped": len(skipped)})
     db.commit()
-    return {"total": len(payloads), "created": created, "skipped": skipped,
+    return {"total": len(payloads), "total_rows": len(payloads) + len(skipped),
+            "created": created, "skipped": skipped,
             "column_mapping": mapping, "warnings": warnings}

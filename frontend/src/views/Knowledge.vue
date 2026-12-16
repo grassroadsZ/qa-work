@@ -2,16 +2,17 @@
   <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
-      <UInput v-model="query" placeholder="检索知识正文（只返回 active，带出处）" style="width:300px;max-width:70vw" @keyup.enter="search" />
-      <UButton color="neutral" variant="outline" @click="search">检索</UButton>
-      <UInput v-model="keyword" placeholder="筛选列表：编号 / 标题 / 来源" class="w-64 max-w-[80vw]"
+      <UInput v-model="query" placeholder="检索知识正文（只返回 active，带出处）" class="min-w-0 flex-[1_1_220px] max-w-[300px]" @keyup.enter="search" />
+      <UButton color="neutral" variant="outline" class="shrink-0 whitespace-nowrap" @click="search">检索</UButton>
+      <UInput v-model="keyword" placeholder="筛选列表：编号 / 标题 / 来源" class="min-w-0 flex-[1_1_180px] max-w-64"
               icon="i-lucide-search" @update:model-value="onKeyword" />
-      <span class="text-[13px] text-[#6e6e73]">筛选</span>
-      <USelect v-model="statusFilter" style="width:150px" :items="statusOptions" aria-label="知识状态筛选"
+      <span class="shrink-0 whitespace-nowrap text-[13px] text-[#6e6e73]">筛选</span>
+      <USelect v-model="statusFilter" class="w-[150px] shrink-0" :items="statusOptions" aria-label="知识状态筛选"
                 @update:model-value="() => { page = 1; load() }" />
       <span class="spacer" />
-      <UButton color="neutral" variant="outline" @click="extract">接口库码值提取</UButton>
-      <UButton color="primary" variant="solid" @click="openCreate">人工编写知识</UButton>
+      <UButton color="neutral" variant="outline" class="shrink-0 whitespace-nowrap"
+               :loading="extracting" :disabled="extracting" @click="extract">接口库码值提取</UButton>
+      <UButton color="primary" variant="solid" class="shrink-0 whitespace-nowrap" @click="openCreate">人工编写知识</UButton>
     </div>
 
     <UAlert v-if="hits.length" color="success" title="检索命中（带出处）" class="mb-4" variant="subtle">
@@ -71,11 +72,11 @@
       </template>
     </USlideover>
 
-    <UModal v-model:open="showForm" :title="form.kb_id ? '编辑知识（生成修订草案）' : '人工编写知识（生成草案）'" :ui="{ content: 'max-w-xl' }">
+    <UModal v-model:open="showForm" :title="form.kb_id ? '编辑知识（生成修订草案）' : '人工编写知识（生成草案）'" :ui="{ content: 'w-[min(560px,calc(100vw-32px))] max-w-none' }">
       <template #body>
       <div class="flex flex-col gap-3">
-        <UFormField label="标题"><UInput class="w-full" v-model="form.title" /></UFormField>
-        <UFormField label="正文">
+        <UFormField label="标题" required><UInput class="w-full" v-model="form.title" /></UFormField>
+        <UFormField label="正文" required>
           <UTextarea class="w-full" v-model="form.content" :rows="8" placeholder="写清业务规则与出处，如：委托状态已报→部成→已成，撤单后为已撤" />
         </UFormField>
         <UFormField label="来源出处">
@@ -84,7 +85,7 @@
       </div>
       </template>
       <template #footer>
-        <div style="display:flex;justify-content:flex-end;gap:8px">
+        <div style="display:flex;justify-content:flex-end;gap:8px;width:100%">
           <UButton color="neutral" variant="outline" @click="showForm = false">取消</UButton>
           <UButton color="primary" variant="solid" :loading="busy" @click="save">生成草案</UButton>
         </div>
@@ -93,7 +94,7 @@
   </template>
 </template>
 <script setup>
-import { ref, computed, h, onMounted } from 'vue'
+import { ref, computed, h, onMounted, onUnmounted } from 'vue'
 import { badge, space } from '../render'
 import { message, errText } from '../ui'
 import { api } from '../api'
@@ -105,7 +106,9 @@ const sourceLabels = ref({}), query = ref(''), hits = ref([]), statusFilter = re
 const keyword = ref(''), page = ref(1), pageSize = ref(50), total = ref(0), allTotal = ref(0)
 let kwTimer = null
 function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(() => { page.value = 1; load() }, 300) }
-const detail = ref(null), show = ref(false), showForm = ref(false), busy = ref(false)
+const detail = ref(null), show = ref(false), showForm = ref(false), busy = ref(false), extracting = ref(false)
+let unmounted = false
+onUnmounted(() => { unmounted = true })
 const form = ref({}), rulings = ref({}), refreshKey = ref(0)
 const pendingConflicts = computed(() => conflicts.value.filter(c => c.status === 'pending'))
 const statusOptions = [
@@ -157,10 +160,14 @@ async function save() {
   busy.value = false
 }
 async function extract() {
+  if (extracting.value) return
+  extracting.value = true
   try {
     await api.contractExtract(props.pid)
-    message.success('接口库码值提取草案已生成'); await load()
+    message.success('接口库码值提取草案已生成')
+    if (!unmounted) load()  // 列表刷新不阻塞 Toast；已切页不串页刷新
   } catch (e) { message.error(errText(e)) }
+  extracting.value = false
 }
 async function rule(c) {
   if (!rulings.value[c.id]) return message.warning('先写裁决结论')

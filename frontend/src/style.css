@@ -49,6 +49,7 @@ strong, b { font-weight: 600; }
 
 .mono { font-family: var(--font-mono); font-size: 12.5px; white-space: pre-wrap; word-break: break-all; }
 .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.toolbar button, .toolbar a { flex: none; white-space: nowrap; }
 .toolbar .spacer { flex: 1; }
 .muted { color: #6e6e73; }
 .warn-text { color: #b25e09; }
@@ -134,7 +135,6 @@ main [data-slot="root"], aside .rounded-2xl { border-radius: 16px !important; }
 
 /* 弹窗/抽屉：不超出视口，内容区滚动，页脚常驻可见 */
 [role="dialog"][data-slot="content"] {
-  max-width: calc(100vw - 32px) !important;
   max-height: calc(100dvh - 32px) !important;
   display: flex;
   flex-direction: column;

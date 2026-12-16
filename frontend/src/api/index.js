@@ -35,6 +35,8 @@ export const api = {
   confirmPlan: (cid, body) => http.post(`/conversations/${cid}/confirm-plan`, body || {}).then(r => r.data),
   savePlanAnswers: (cid, answers, requirementPoints) => http.put(`/conversations/${cid}/plan-answers`, { answers, requirement_points: requirementPoints }).then(r => r.data),
   cancelPlan: (cid) => http.post(`/conversations/${cid}/cancel-plan`).then(r => r.data),
+  cancelGeneration: (cid) => http.post(`/conversations/${cid}/cancel-generation`).then(r => r.data),
+  retryJob: (cid) => http.post(`/conversations/${cid}/retry-job`).then(r => r.data),
   // 通用任务 Agent：状态轮询 / 确认 / 取消 / 步骤重试跳过 / 巡检报告分页
   task: (tid) => http.get(`/tasks/${tid}`).then(r => r.data),
   confirmTask: (tid, body) => http.post(`/tasks/${tid}/confirm`, body || {}).then(r => r.data),
@@ -106,6 +108,8 @@ export const api = {
   ruleConflict: (cid, ruling) => http.post(`/conflicts/${cid}/rule`, { ruling }).then(r => r.data),
   dismissConflict: (cid) => http.post(`/conflicts/${cid}/dismiss`).then(r => r.data),
   drafts: (pid, kind, status) => http.get(`/projects/${pid}/drafts`, { params: { kind: kind || '', status: status ?? 'pending' } }).then(r => r.data),
+  createFunctionalCase: (pid, body) => http.post(`/projects/${pid}/functional-cases`, body).then(r => r.data),
+  importTemplateUrl: (pid) => `/api/projects/${pid}/functional-cases/import-template`,
   importExcel: (pid, file) => {
     const fd = new FormData(); fd.append('file', file)
     return http.post(`/projects/${pid}/functional-cases/import-excel`, fd).then(r => r.data)
