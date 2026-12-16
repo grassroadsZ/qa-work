@@ -87,7 +87,7 @@ async def detect_contract_changes(pid: int, db: Session = Depends(get_db)):
 # ---------- 手动接口（不在 Apifox 里的自定义接口） ----------
 class ManualField(BaseModel):
     name: str = ""
-    location: str = "body"  # query | header | body（响应字段不用）
+    location: str = "body"  # query | header | path | body | form | multipart（响应字段不用）
     type: str = "string"
     required: bool = False
     description: str = ""

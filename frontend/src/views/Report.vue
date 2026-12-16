@@ -51,13 +51,17 @@
       </template>
       <template #step="{ item: { step } }">
         <UAlert v-if="step.error" color="error" :title="step.error" class="mb-2" variant="subtle" />
+        <UAlert v-if="failureHint(step)" color="warning" :title="failureHint(step)" class="mb-2" variant="subtle" />
+        <p v-if="step.started_at" class="muted">开始 {{ step.started_at }} · 耗时 {{ step.duration_ms }}ms</p>
         <template v-if="step.params_override && Object.keys(step.params_override).length">
           <h4>include 参数覆盖</h4><pre>{{ pretty(step.params_override) }}</pre>
         </template>
-        <h4>请求 {{ step.request?.method }} {{ step.request?.url }}</h4>
+        <h4>请求 {{ step.request?.method }} {{ step.request?.url }}
+          <UBadge v-if="step.request?.body_type" size="sm" color="neutral" variant="subtle">{{ step.request.body_type }}</UBadge>
+          <UButton v-if="step.request?.url" size="xs" color="neutral" variant="outline" @click="copyCurl(step)">复制 curl 复现</UButton></h4>
         <pre>{{ pretty(pick(step.request, ['headers', 'query', 'body', 'files'])) }}</pre>
-        <h4>响应 {{ step.response?.status_code }}</h4>
-        <pre>{{ pretty(step.response?.body) }}</pre>
+        <h4>响应 {{ step.response?.status_code }} · {{ step.duration_ms }}ms</h4>
+        <pre>{{ pretty(pick(step.response, ['headers', 'body'])) }}</pre>
         <template v-if="step.extract && Object.keys(step.extract).length">
           <h4>提取变量</h4><pre>{{ pretty(step.extract) }}</pre>
         </template>
@@ -108,6 +112,7 @@ function pick(obj, keys) {
   return out
 }
 const assertColumns = [
+  { id: 'description', header: '断言说明', cell: ({ row }) => row.original.description || '' },
   { accessorKey: 'type', header: '类型' },
   { id: 'path', header: '路径/列', cell: ({ row }) => row.original.path || row.original.column || '' },
   { accessorKey: 'op', header: 'op' },
@@ -117,6 +122,37 @@ const assertColumns = [
       badge(row.original.passed ? 'success' : 'error', row.original.passed ? '通过' : '失败') },
   { accessorKey: 'message', header: '说明' },
 ]
+function failureHint(step) {
+  if (!['failed', 'error'].includes(step.status)) return ''
+  const code = step.response?.status_code
+  if (code >= 500) return `服务端异常 HTTP ${code}，带下方请求/响应查被测服务日志`
+  if (code === 401 || code === 403) return `鉴权失败 HTTP ${code}，查登录前置与 token 引用`
+  if (code >= 400) return `请求被拒 HTTP ${code}，核对接口路径与参数`
+  const bad = (step.assertions || []).filter(a => !a.passed)
+  if (bad.length) return `断言未过 ${bad.length} 条：` + bad.map(a =>
+    `${a.path || a.type} 期望 ${a.op} ${fmt(a.expected)}，实际 ${fmt(a.actual)}`).join('；')
+  return ''
+}
+function curlOf(step) {
+  const r = step.request || {}
+  let url = r.url || ''
+  const q = new URLSearchParams(r.query || {}).toString()
+  if (q) url += (url.includes('?') ? '&' : '?') + q
+  const lines = [`curl -X ${r.method || 'GET'} '${url}'`]
+  for (const [k, v] of Object.entries(r.headers || {})) lines.push(`  -H '${k}: ${v}'`)
+  if (r.body !== undefined && r.body !== null && JSON.stringify(r.body) !== '{}') {
+    if (r.body_type === 'form' || r.body_type === 'multipart') {
+      for (const [k, v] of Object.entries(r.body))
+        for (const x of Array.isArray(v) ? v : [v])
+          lines.push(r.body_type === 'form' ? `  --data-urlencode '${k}=${x}'` : `  -F '${k}=${x}'`)
+    } else lines.push(`  -d '${JSON.stringify(r.body)}'`)
+  }
+  return lines.join(' \\\n')
+}
+async function copyCurl(step) {
+  try { await navigator.clipboard.writeText(curlOf(step)); message.success('curl 已复制（敏感字段已脱敏，替换 *** 后执行）') }
+  catch { message.error('复制失败，浏览器不允许剪贴板') }
+}
 async function analyze() {
   analyzing.value = true
   try { analysis.value = await api.analyzeExecution(exec.value.id) }

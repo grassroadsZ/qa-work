@@ -1,5 +1,16 @@
 from __future__ import annotations
+import os
 from pathlib import Path
+
+# 本机地址不走代理；且清理 httpx 解析不了的 no_proxy 条目（如 [::1] 带括号 IPv6，
+# agents SDK import 时建 httpx.Client 会直接 InvalidURL 崩，start.sh 同样处理）
+for _k in ("no_proxy", "NO_PROXY"):
+    _parts = [x.strip() for x in os.environ.get(_k, "").split(",")
+              if x.strip() and "[" not in x and x.count(":") <= 1]
+    for _must in ("127.0.0.1", "localhost"):
+        if _must not in _parts:
+            _parts.append(_must)
+    os.environ[_k] = ",".join(_parts)
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse

@@ -79,6 +79,12 @@ def missing_required(op: dict) -> list[str]:
                 continue  # 嵌套字段由父级必填把关
             if f.get("required") and param_value(f) is None:
                 out.append(f"{loc}.{f['path']}")
+    # 必填文件字段（format: binary）巡检无法构造文件内容（示例值多半只是文件名），
+    # 一律跳过不编造；上面的无示例值分支已覆盖无示例情形，这里补有示例/GET 的情形
+    for f in op.get("body_fields") or []:
+        if f.get("required") and f.get("format") == "binary" \
+                and f"body_fields.{f['path']}" not in out:
+            out.append(f"body_fields.{f['path']}")
     return out
 
 
@@ -94,8 +100,8 @@ def _step_for(op: dict) -> dict:
             step[loc] = vals
     body = {}
     for f in op.get("body_fields") or []:
-        if "[]" in f["path"]:
-            continue
+        if "[]" in f["path"] or f.get("format") == "binary":
+            continue  # 文件字段巡检不编造（必填 binary 已在 missing_required 跳过整接口）
         v = param_value(f)
         if v is None:
             continue
@@ -109,8 +115,11 @@ def _step_for(op: dict) -> dict:
             cur[parts[-1]] = v
     if body:
         step["body"] = body
-        if "x-www-form-urlencoded" in (op.get("body_content_type") or ""):
-            step["body_type"] = "form"
+    # 表单/上传接口即使无示例字段也要标 body_type，否则执行器发 JSON 被拒
+    if "x-www-form-urlencoded" in (op.get("body_content_type") or ""):
+        step["body_type"] = "form"
+    elif "multipart/form-data" in (op.get("body_content_type") or ""):
+        step["body_type"] = "multipart"
     return step
 
 

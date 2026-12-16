@@ -19,6 +19,7 @@ import os
 import re
 import threading
 import time
+import uuid
 from datetime import datetime, time as dtime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -33,7 +34,11 @@ _ENV_REF = re.compile(r"\$\{ENV_([A-Za-z0-9_]+)\}")
 
 
 class StepError(Exception):
-    """参数解析/连接等执行错误（区别于断言失败）。"""
+    """参数解析/连接等执行错误（区别于断言失败）。request 为已构建的脱敏请求记录，
+    网络失败时报告里也能看到实际发出的请求，不只剩一句错误。"""
+    def __init__(self, message, request=None):
+        super().__init__(message)
+        self.request = request or {}
 
 
 # ---------- 环境配置 ----------
@@ -232,6 +237,26 @@ def _is_file_value(v):
     return isinstance(v, dict) and set(v) == {"__file__"}
 
 
+def _contains_file(v) -> bool:
+    if _is_file_value(v):
+        return True
+    if isinstance(v, dict):
+        return any(_contains_file(x) for x in v.values())
+    if isinstance(v, list):
+        return any(_contains_file(x) for x in v)
+    return False
+
+
+def _form_scalar(v) -> str:
+    """form/multipart 普通字段值转字符串：None 空串、dict 转 JSON 字符串
+    （嵌套对象在表单里只能以 JSON 文本传，常见服务端如此约定）。"""
+    if v is None:
+        return ""
+    if isinstance(v, (dict, list)):
+        return json.dumps(v, ensure_ascii=False)
+    return str(v)
+
+
 # ---------- 交易时段 ----------
 def in_trading_hours(case: dict) -> bool:
     cfg = case.get("trading_hours") or {}
@@ -257,7 +282,8 @@ def eval_assertions(ctx: Context, step: dict, resp_status, resp_body, duration_m
             continue
         op = a.get("op") or ("lt" if atype == "duration_ms" else "eq")
         item = {"type": atype, "path": a.get("path"), "column": a.get("column"),
-                "op": op, "expected": a.get("value"), "verifies": a.get("verifies") or []}
+                "op": op, "expected": a.get("value"), "verifies": a.get("verifies") or [],
+                "description": a.get("assert") or ""}
         try:
             if atype == "status_code":
                 item["actual"] = resp_status
@@ -365,9 +391,10 @@ class LoginCache:
 
 
 def _login_cache_key(env_id, prebuilt) -> str:
-    method, url, headers, query, body, form, _files = prebuilt
+    method, url, headers, query, body, form, files, _content = prebuilt
     payload = json.dumps({"env": env_id, "method": method, "url": url,
                           "query": query, "body": form if form is not None else body,
+                          "files": [[field, part[0]] for field, part in files if part[0]],
                           "headers": headers},
                          ensure_ascii=False, sort_keys=True, default=str)
     return payload
@@ -446,47 +473,95 @@ class Runner:
             headers.update(ctx.auth_headers)
         for k, v in (step.get("headers") or {}).items():
             headers[str(k)] = str(expand_env(resolve(ctx, v)))
-        files, form = {}, None
-        if str(step.get("body_type") or "").lower() == "form":
+        # body_type: form -> urlencoded；multipart -> multipart/form-data（无文件字段
+        # 也必须真 multipart，不能退化 urlencoded 被服务端拒）。body 里有 file 字段
+        # 时无论 body_type 如何都走 multipart（文件无法 urlencode/JSON）。
+        # 列表值展开为重复字段（同名多 part，httpx/常见服务端兼容），dict 值转 JSON 字符串。
+        body_type = str(step.get("body_type") or "").lower()
+        files, form, content = [], None, None
+        if body_type in ("form", "multipart"):
+            if body is None:
+                body = {}
             if not isinstance(body, dict):
-                raise StepError("body_type=form 时 body 必须是字段对象")
-            form = {k: ("" if v is None else str(v)) for k, v in body.items()}
+                raise StepError(f"body_type={body_type} 时 body 必须是字段对象")
+        has_file = isinstance(body, dict) and any(_contains_file(v) for v in body.values())
+        if body_type == "form" and not has_file:
+            form = {}
+            for k, v in body.items():
+                values = [_form_scalar(x) for x in v] if isinstance(v, list) else [_form_scalar(v)]
+                if values:
+                    form[k] = values[0] if len(values) == 1 else values
             headers.setdefault("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
             body = None
-        if isinstance(body, dict):
-            file_fields = {k: v for k, v in body.items() if _is_file_value(v)}
-            if file_fields:
-                form = {k: ("" if v is None else str(v)) for k, v in body.items() if k not in file_fields}
-                for field, spec in file_fields.items():
-                    rel = spec["__file__"]
-                    fpath = (ctx.repo / "files" / rel).resolve()
-                    if (ctx.repo / "files").resolve() not in fpath.parents or not fpath.is_file():
-                        raise StepError(f"文件参数 {field} 引用的 files/{rel} 不存在")
-                    files[field] = (fpath.name, fpath.read_bytes(),
-                                    mimetypes.guess_type(fpath.name)[0] or "application/octet-stream")
-                body = None
+        elif body_type == "multipart" or has_file:
+            form = {}
+            for field, v in body.items():
+                for item in v if isinstance(v, list) else [v]:
+                    if _is_file_value(item):
+                        rel = item["__file__"]
+                        fpath = (ctx.repo / "files" / rel).resolve()
+                        if (ctx.repo / "files").resolve() not in fpath.parents or not fpath.is_file():
+                            raise StepError(f"文件参数 {field} 引用的 files/{rel} 不存在")
+                        files.append((field, (fpath.name, fpath.read_bytes(),
+                                              mimetypes.guess_type(fpath.name)[0]
+                                              or "application/octet-stream")))
+                    elif _contains_file(item):
+                        raise StepError(f"文件参数 {field} 必须是 body 顶层字段"
+                                        "（或顶层字段的列表元素），不能嵌在对象里")
+                    else:
+                        text = _form_scalar(item)
+                        # 普通字段也进 files 列表（filename=None）：httpx 只在有 files 时
+                        # 发 multipart，这样无文件字段也不退化成 urlencoded
+                        files.append((field, (None, text)))
+                        form.setdefault(field, []).append(text)
+            form = {k: vs[0] if len(vs) == 1 else vs for k, vs in form.items()}
+            # 去掉手写 Content-Type（无 boundary 会让服务端解析失败），由 httpx 生成带 boundary 的
+            headers = {k: v for k, v in headers.items() if k.lower() != "content-type"}
+            if not files:  # 空 multipart：httpx 无 part 时不发 Content-Type，手工拼合法空体
+                boundary = uuid.uuid4().hex
+                content = f"--{boundary}--\r\n".encode()
+                headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+            body = None
         url = base.rstrip("/") + "/" + path.lstrip("/")
-        return method, url, headers, query, body, form, files
+        return method, url, headers, query, body, form, files, content
 
     def _send(self, step: dict, skip_auth=False, prebuilt=None):
-        method, url, headers, query, body, form, files = prebuilt or self._build_request(step, skip_auth)
+        method, url, headers, query, body, form, files, content = \
+            prebuilt or self._build_request(step, skip_auth)
+        # 先构建脱敏请求记录：网络失败时也随异常带进报告，排查不用猜发了什么
+        file_report: dict = {}
+        for field, part in files:
+            if part[0] is None:
+                continue
+            entry = {"filename": part[0], "size": len(part[1])}
+            if field in file_report:
+                prev = file_report[field]
+                file_report[field] = prev + [entry] if isinstance(prev, list) else [prev, entry]
+            else:
+                file_report[field] = entry
+        body_type = ("multipart" if files or content is not None else
+                     "form" if form is not None else
+                     "json" if body is not None else "none")
+        request = {"method": method, "url": mask.mask_url(url),
+                   "headers": mask.mask_value(headers), "query": mask.mask_value(query),
+                   "body_type": body_type,
+                   "body": mask.mask_value(form if form is not None else body),
+                   "files": file_report}
         started = time.time()
         try:
             resp = self.client.request(method, url, headers=headers, params=query or None,
                                        json=body if form is None and body is not None else None,
-                                       data=form, files=files or None,
+                                       data=form if not files and content is None else None,
+                                       files=files or None, content=content,
                                        timeout=float(step.get("timeout") or 30))
         except httpx.HTTPError as e:
-            raise StepError(f"请求失败 {method} {url}: {type(e).__name__} {e}") from e
+            raise StepError(f"请求失败 {method} {url}: {type(e).__name__} {e}",
+                            request=request) from e
         duration = int((time.time() - started) * 1000)
         try:
             resp_body = resp.json()
         except ValueError:
             resp_body = resp.text[:10000]
-        request = {"method": method, "url": mask.mask_url(url),
-                   "headers": mask.mask_value(headers), "query": mask.mask_value(query),
-                   "body": mask.mask_value(form if form is not None else body),
-                   "files": {k: {"filename": v[0], "size": len(v[1])} for k, v in files.items()}}
         response = {"status_code": resp.status_code,
                     "headers": mask.mask_value(dict(resp.headers)),
                     "body": mask.mask_value(resp_body)}
@@ -504,6 +579,7 @@ class Runner:
             request, response, raw_body, duration, raw_headers = self._send(step, skip_auth)
         record = {"phase": phase, "name": step.get("name", ""), "api": step.get("api", ""),
                   "status": "passed", "duration_ms": duration, "attempts": 1,
+                  "started_at": datetime.now().isoformat(timespec="milliseconds"),
                   "request": request, "response": response, "assertions": [],
                   "extract": {}, "error": None, "_raw_body": raw_body,
                   "_raw_headers": raw_headers}
@@ -601,7 +677,9 @@ class Runner:
         except StepError as e:
             return {"phase": phase, "name": step.get("name", ""), "api": step.get("api", ""),
                     "status": "error", "duration_ms": int((time.time() - started) * 1000),
-                    "attempts": 1, "request": {}, "response": {}, "assertions": [],
+                    "attempts": 1, "request": getattr(e, "request", {}) or {},
+                    "response": {}, "assertions": [],
+                    "started_at": datetime.fromtimestamp(started).isoformat(timespec="milliseconds"),
                     "extract": {}, "error": mask.mask_text(str(e)),
                     "depth": depth, "include_path": include_path,
                     "case_id": include_path[-1] if include_path else None}
@@ -895,7 +973,7 @@ def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=Non
              login_cache: LoginCache | None = None) -> dict:
     """执行一条接口用例，返回脱敏报告 dict（不落盘，调用方写文件+落库）。"""
     started = time.time()
-    started_at = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
+    started_at = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="milliseconds")
     report = {"execution_id": execution_id, "api_case_id": case.get("id"),
               "title": case.get("title", ""), "environment_id": env.get("id"),
               "environment_name": env.get("name", ""), "status": "running",
@@ -952,7 +1030,7 @@ def _finish(report: dict, started: float) -> dict:
         "failed_assertions": sum(not a.get("passed") for a in asserts),
     }
     report["duration_ms"] = int((time.time() - started) * 1000)
-    report["finished_at"] = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
+    report["finished_at"] = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="milliseconds")
     for s in _leaf_steps(report["steps"]) + report["steps"]:
         s.pop("_raw_body", None)
         s.pop("_raw_headers", None)

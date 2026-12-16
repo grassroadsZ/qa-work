@@ -53,6 +53,27 @@ def _flatten_steps(steps, prefix=""):
     return out
 
 
+def _curl(req: dict) -> str:
+    """由脱敏请求记录拼 curl 复现命令（*** 需替换真实值后执行）。"""
+    from urllib.parse import urlencode
+    url = str(req.get("url", ""))
+    if req.get("query"):
+        url += ("&" if "?" in url else "?") + urlencode(req["query"], doseq=True)
+    lines = [f"curl -X {req.get('method', 'GET')} '{url}'"]
+    for k, v in (req.get("headers") or {}).items():
+        lines.append(f"  -H '{k}: {v}'")
+    body = req.get("body")
+    if body not in (None, {}, []):
+        if req.get("body_type") in ("form", "multipart") and isinstance(body, dict):
+            flag = "--data-urlencode" if req["body_type"] == "form" else "-F"
+            for k, v in body.items():
+                for x in v if isinstance(v, list) else [v]:
+                    lines.append(f"  {flag} '{k}={x}'")
+        else:
+            lines.append(f"  -d '{json.dumps(body, ensure_ascii=False)}'")
+    return " \\\n".join(lines)
+
+
 def render_html(report: dict) -> str:
     status = report.get("status", "")
     summary = report.get("summary") or {}
@@ -81,12 +102,15 @@ def render_html(report: dict) -> str:
       {f'· 轮询 {step["attempts"]} 次' if step.get("attempts", 1) > 1 else ""}</span></summary>
     {f'<p class="err">{html.escape(str(step["error"]))}</p>' if step.get("error") else ""}
     {f'<h4>include 参数覆盖</h4>{_pre(step["params_override"])}' if step.get("params_override") else ""}
-    <h4>请求 {html.escape(str(req.get("method", "")))} {html.escape(str(req.get("url", "")))}</h4>
+    {f'<p class="muted">开始 {html.escape(str(step["started_at"]))} · 耗时 {step.get("duration_ms", 0)}ms</p>' if step.get("started_at") else ""}
+    <h4>请求 {html.escape(str(req.get("method", "")))} {html.escape(str(req.get("url", "")))}
+      {f'（{html.escape(str(req["body_type"]))}）' if req.get("body_type") else ""}</h4>
     {_pre({k: req[k] for k in ("headers", "query", "body", "files") if req.get(k) not in (None, {}, [])})}
-    <h4>响应 {resp.get("status_code", "")}</h4>
-    {_pre(resp.get("body"))}
+    {f'<h4>curl 复现（敏感字段已脱敏）</h4>{_pre(_curl(req))}' if req.get("url") else ""}
+    <h4>响应 {resp.get("status_code", "")} · {step.get("duration_ms", 0)}ms</h4>
+    {_pre({k: resp[k] for k in ("headers", "body") if resp.get(k) not in (None, {}, [])})}
     {f'<h4>提取变量</h4>{_pre(step["extract"])}' if step.get("extract") else ""}
-    {f'<h4>断言</h4><table><tr><th>类型</th><th>路径/列</th><th>op</th><th>期望</th><th>实际</th><th>结果</th><th>说明</th></tr>{asserts}</table>' if asserts else ""}
+    {f'<h4>断言</h4><table><tr><th>断言说明</th><th>类型</th><th>路径/列</th><th>op</th><th>期望</th><th>实际</th><th>结果</th><th>说明</th></tr>{asserts}</table>' if asserts else ""}
   </details>
 </section>""")
     analysis = report.get("analysis") or {}

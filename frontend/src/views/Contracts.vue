@@ -499,7 +499,8 @@ const columns = [
 const fieldColumns = [
   { accessorKey: 'path', header: '字段',
     cell: ({ row }) => h('span', { class: 'font-mono text-[13px] break-all', title: row.original.path }, row.original.path) },
-  { accessorKey: 'type', header: '类型', size: 96, meta: { class: { th: 'w-24', td: 'w-24' } } },
+  { accessorKey: 'type', header: '类型', size: 120, meta: { class: { th: 'w-28', td: 'w-28' } },
+    cell: ({ row }) => row.original.format ? `${row.original.type}/${row.original.format}` : row.original.type },
   { id: 'required', header: '必填', size: 64, meta: { class: { th: 'w-16', td: 'w-16' } },
     cell: ({ row }) => row.original.required ? '是' : '' },
   { accessorKey: 'description', header: '说明',
@@ -675,8 +676,8 @@ const manualMode = ref('form'), savingManual = ref(false), deletingManual = ref(
 const syncConflicts = ref([])
 const locationOptions = [{ label: 'body', value: 'body' }, { label: 'query', value: 'query' },
   { label: 'header', value: 'header' }, { label: 'path', value: 'path' },
-  { label: 'form（表单）', value: 'form' }]
-const typeOptions = ['string', 'integer', 'number', 'boolean', 'object', 'array']
+  { label: 'form（表单）', value: 'form' }, { label: 'multipart（文件上传）', value: 'multipart' }]
+const typeOptions = ['string', 'integer', 'number', 'boolean', 'object', 'array', 'file']
 const emptyParam = () => ({ name: '', location: 'body', type: 'string', required: false, description: '' })
 const emptyField = () => ({ name: '', location: 'body', type: 'string', required: false, description: '' })
 const manualForm = ref({ service: '', module: '', method: 'POST', path: '', summary: '',
@@ -693,7 +694,10 @@ function openManual(row) {
         required: f.required, description: f.description || '' })),
       ...(row.headers || []).map(f => ({ name: f.path, location: 'header', type: f.type,
         required: f.required, description: f.description || '' })),
-      ...(row.body_fields || []).map(f => ({ name: f.path, location: (row.body_content_type || '').includes('x-www-form-urlencoded') ? 'form' : 'body', type: f.type,
+      ...(row.body_fields || []).map(f => ({ name: f.path,
+        location: (row.body_content_type || '').includes('multipart/form-data') ? 'multipart'
+          : (row.body_content_type || '').includes('x-www-form-urlencoded') ? 'form' : 'body',
+        type: f.format === 'binary' ? 'file' : f.type,
         required: f.required, description: f.description || '' })),
     ]
     manualForm.value = { service: row.service, module: row.module || '', method: row.method,

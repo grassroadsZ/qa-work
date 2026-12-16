@@ -70,6 +70,8 @@ def _fields(schema, prefix=""):
         sub = sub if isinstance(sub, dict) else {}
         field = {"path": path, "type": sub.get("type", "object"),
                  "required": name in required, "description": sub.get("description", "")}
+        if sub.get("format"):  # format: binary = 文件字段，writer/巡检靠它识别
+            field["format"] = sub["format"]
         for k in ("example", "default", "enum"):
             if sub.get(k) is not None:
                 field[k] = sub[k]
@@ -121,6 +123,8 @@ def parse_openapi_file(path: Path, service: str) -> list[dict]:
                     schema = p.get("schema") or {}
                     param = {"path": str(p.get("name", "")).strip(), "type": schema.get("type", "string"),
                              "required": bool(p.get("required")), "description": p.get("description", "")}
+                    if schema.get("format"):
+                        param["format"] = schema["format"]
                     for k in ("example", "default", "enum"):
                         v = p.get(k) if p.get(k) is not None else schema.get(k)
                         if v is not None:
@@ -172,6 +176,8 @@ def _merge_fields(docs: list[dict], loc: str) -> list[dict]:
                 cur = by_path[f["path"]]
                 if not cur.get("description") and f.get("description"):
                     cur["description"] = f["description"]
+                if not cur.get("format") and f.get("format"):
+                    cur["format"] = f["format"]
                 for k in ("example", "default", "enum"):
                     if cur.get(k) is None and f.get(k) is not None:
                         cur[k] = f[k]
@@ -296,6 +302,8 @@ def _schema_for(rows: list[dict]) -> dict:
             cur.setdefault("properties", {})
         typ = str(row.get("type") or "string").lower()
         leaf = {"type": typ if typ in FIELD_TYPES else "string"}
+        if typ == "file" or row.get("format"):  # 手动接口文件字段：type=file 落 format: binary
+            leaf["format"] = str(row.get("format") or "binary")
         if row.get("description"):
             leaf["description"] = str(row["description"])
         if typ == "array":
@@ -313,7 +321,7 @@ def build_manual_doc(service: str, method: str, path: str, summary: str, module:
     op: dict = {"summary": summary, "x-source": "manual", "responses": {}}
     if module:
         op["tags"] = [module]
-    parameters, body_rows, form_rows = [], [], []
+    parameters, body_rows, form_rows, multipart_rows = [], [], [], []
     for row in params or []:
         name = str(row.get("name") or row.get("path") or "").strip()
         if not name:
@@ -323,6 +331,8 @@ def build_manual_doc(service: str, method: str, path: str, summary: str, module:
             body_rows.append(row)
         elif loc == "form":
             form_rows.append(row)
+        elif loc == "multipart":
+            multipart_rows.append(row)
         elif loc in ("query", "header", "path"):
             typ = str(row.get("type") or "string").lower()
             parameters.append({
@@ -331,13 +341,20 @@ def build_manual_doc(service: str, method: str, path: str, summary: str, module:
                 "description": str(row.get("description") or ""),
                 "schema": {"type": typ if typ in FIELD_TYPES else "string"}})
         else:
-            raise ValueError(f"参数 {name} 的位置 {loc} 不支持，只能是 query/header/body/form")
+            raise ValueError(f"参数 {name} 的位置 {loc} 不支持，只能是 query/header/path/body/form/multipart")
     if parameters:
         op["parameters"] = parameters
-    if body_rows or form_rows:
-        ctype = "application/x-www-form-urlencoded" if form_rows and not body_rows else "application/json"
+    if body_rows or form_rows or multipart_rows:
+        # 有 multipart 行则整体 multipart/form-data（文件+普通字段同体）；
+        # 纯 form 才 urlencoded；其余（body 或 body+form 混排）按原规则 JSON
+        if multipart_rows:
+            ctype = "multipart/form-data"
+        elif form_rows and not body_rows:
+            ctype = "application/x-www-form-urlencoded"
+        else:
+            ctype = "application/json"
         op["requestBody"] = {"required": True, "content": {
-            ctype: {"schema": _schema_for(body_rows + form_rows)}}}
+            ctype: {"schema": _schema_for(body_rows + form_rows + multipart_rows)}}}
     resp_schema = _schema_for(response_fields)
     op["responses"]["200"] = {"description": "成功", "content": {
         "application/json": {"schema": resp_schema}}}

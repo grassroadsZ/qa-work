@@ -19,6 +19,12 @@ if [ ! -d frontend/dist ]; then
   (cd frontend && npm install && npm run build)
 fi
 cd backend
+# 本机地址不走代理；清理 httpx 解析不了的 no_proxy 条目（如 [::1] 带括号 IPv6 会让后端启动即崩）
+_sanitize_no_proxy() {
+  echo "$1" | tr ',' '\n' | grep -v '\[' | awk -F: 'NF<=2' | paste -sd, -
+}
+export no_proxy="$(_sanitize_no_proxy "${no_proxy:-}"),127.0.0.1,localhost"
+export NO_PROXY="$(_sanitize_no_proxy "${NO_PROXY:-}"),127.0.0.1,localhost"
 nohup .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../data/backend.log 2>&1 &
 echo $! > ../data/backend.pid
 for i in $(seq 1 15); do curl -s -o /dev/null --max-time 2 http://127.0.0.1:8000/api/health && break; sleep 1; done

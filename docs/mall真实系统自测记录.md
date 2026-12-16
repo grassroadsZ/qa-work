@@ -17,6 +17,9 @@ API https://portal-api.macrozheng.com ，公开演示账号 member。
 1. 执行器只会发 JSON，表单登录（x-www-form-urlencoded）400。新增 body_type: form，
    契约记录 body_content_type，手动接口参数可标 form，巡检/生成提示词/门禁同步；
    草案规范化自动补 body_type，步骤字段白名单补 body_type/login（此前被剥掉）。
+   （2026-12-16 补同类缺口：multipart/form-data 上传接口对称支持 body_type: multipart，
+   无文件字段也真发 multipart，契约保留 format: binary 标识文件字段，手动接口可标
+   multipart/file，巡检/门禁/草案规范化/生成提示词同步；本地 HTTP 服务实测，未验真实上传接口。）
 2. ac_writer 提示词 f-string 花括号未转义，真实模型一调用 NameError 崩。
 3. 长任务句（含「下单」等业务词）被误判为需求粘贴。明确任务指令走任务 Agent。
 4. generate_case_for_api 流程型指令逐接口拆多对 FC+AC（9 接口约 36 次模型调用）。

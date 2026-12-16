@@ -268,11 +268,16 @@ def _gates_ac(repo, p, g):
             g.error("G1", f"{where} 缺少 api")
         elif not op:
             g.error("G2", f"{where} 接口 {api_key} 不存在")
-        # 表单接口必须标 body_type: form，否则执行器发 JSON 被服务端 400（mall 登录实测）
+        # 表单/上传接口必须标 body_type，否则执行器发 JSON 被服务端 400（mall 登录实测；
+        # multipart 即使步骤已有 file source 也要求显式标注，保持一致）
         if op and "x-www-form-urlencoded" in (op.get("body_content_type") or "") \
                 and str(step.get("body_type") or "").lower() != "form":
             g.error("G3", f"{where} 接口 {api_key} 是表单提交"
                           "（application/x-www-form-urlencoded），步骤必须加 body_type: form")
+        if op and "multipart/form-data" in (op.get("body_content_type") or "") \
+                and str(step.get("body_type") or "").lower() != "multipart":
+            g.error("G3", f"{where} 接口 {api_key} 是文件上传提交"
+                          "（multipart/form-data），步骤必须加 body_type: multipart")
         # G1/G3/G4/G8 参数
         for container, field, spec in iter_param_specs(step):
             loc = f"{where}.{container}.{field}"

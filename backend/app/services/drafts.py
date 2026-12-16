@@ -166,10 +166,12 @@ def _normalize_ac(repo, p: dict) -> dict:
                     if isinstance(request.get(container), dict):
                         step.setdefault(container, {}).update(request[container])
             step = {k: v for k, v in step.items() if k in _AC_STEP_KEYS}
-            # 表单接口自动补 body_type: form（writer 漏写/被剥字段时确定性纠偏）
+            # 表单/上传接口自动补 body_type（writer 漏写/被剥字段时确定性纠偏）
             op = contract_ops.get(str(step.get("api") or ""))
             if op and "x-www-form-urlencoded" in (op.get("body_content_type") or ""):
                 step["body_type"] = "form"
+            elif op and "multipart/form-data" in (op.get("body_content_type") or ""):
+                step["body_type"] = "multipart"
             p[section][i] = step
             params = step.get("params")
             if isinstance(params, dict) and not step.get("include"):
