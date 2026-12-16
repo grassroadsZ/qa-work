@@ -58,8 +58,8 @@
         <div class="flex flex-col gap-4">
           <UFormField label="项目名" required><UInput v-model="form.name" class="w-full" placeholder="如：交易大赛 V1.1" @keyup.enter="create" /></UFormField>
           <UFormField label="资产仓库路径（可选）"
-                      help="存需求/功能用例/接口用例/接口库/知识库的 Git 仓库。留空自动创建到 ~/qa-work-assets/项目名/；填相对路径按你的主目录解析。">
-            <UInput v-model="form.asset_repo_path" placeholder="留空自动创建到 ~/qa-work-assets/项目名/" class="w-full" />
+                      help="存需求/功能用例/接口用例/接口库/知识库的 Git 仓库。留空自动创建到 平台 data/projects/项目名/；填相对路径按你的主目录解析。">
+            <UInput v-model="form.asset_repo_path" placeholder="留空自动创建到 平台 data/projects/项目名/" class="w-full" />
           </UFormField>
         </div>
       </template>

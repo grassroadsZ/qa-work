@@ -54,7 +54,7 @@ def close_dialog(page):
 
 
 def backend_checks(base):
-    """真实 bug 回归：默认资产路径在主目录+撞车后缀；同步前自动提交不 409。"""
+    """真实 bug 回归：默认资产路径在平台 data/projects+撞车后缀；同步前自动提交不 409。"""
     import os
     import shutil
     import threading
@@ -63,11 +63,11 @@ def backend_checks(base):
 
     created = []
     try:
-        # 1) 不指定路径 -> ~/qa-work-assets/<slug>，slug 撞车自动 -2
+        # 1) 不指定路径 -> platform/data/projects/<slug>，slug 撞车自动 -2
         p1 = api(base, "POST", "/api/projects", {"name": "ui check 默认路径", "asset_repo_path": ""})
         created.append(p1)
-        check("默认资产路径在 ~/qa-work-assets",
-              p1["asset_repo_path"].startswith(str(Path.home() / "qa-work-assets")),
+        check("默认资产路径在 platform/data/projects",
+              "/data/projects/" in p1["asset_repo_path"],
               p1["asset_repo_path"])
         p2 = api(base, "POST", "/api/projects", {"name": "ui-check-默认路径", "asset_repo_path": ""})
         created.append(p2)

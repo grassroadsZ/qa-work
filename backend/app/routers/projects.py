@@ -42,14 +42,15 @@ def _project_out(p: models.Project, db: Session | None = None) -> dict:
 
 
 def _resolve_asset_path(db: Session, raw: str, name: str) -> Path:
-    """资产仓库路径解析：留空自动建 ~/qa-work-assets/<slug>/；~/ 展开；
+    """资产仓库路径解析：留空自动建 <平台>/data/projects/<slug>/（项目目录内，
+    与 DB/报告同处 data/，clone 后自包含）；~/ 展开；
     相对路径拼用户主目录（不按后端启动目录，避免建到 backend/ 下找不到）。
     默认目录撞车（已存在且非空，或已被其他项目使用）自动加后缀 -2/-3，
     绝不覆盖合并已有目录。"""
     raw = (raw or "").strip()
     if not raw:
         slug = re.sub(r"[^\w\-]+", "-", name.strip(), flags=re.UNICODE).strip("-") or "project"
-        base = Path.home() / "qa-work-assets"
+        base = settings.data_dir / "projects"
         candidate, n = base / slug, 1
         while True:
             taken = db.query(models.Project).filter_by(
@@ -73,8 +74,8 @@ def _check_asset_path_safe(path: Path):
     """资产路径防误填：禁系统目录；已存在非空且不是资产仓库的目录拒绝
     （否则会在里面 git init 并把既有文件全量提交）。"""
     sp = str(path)
-    # 默认资产目录 ~/qa-work-assets 是平台自己生成的（root 运行时 home=/root），不被系统目录禁令误伤
-    default_base = str((Path.home() / "qa-work-assets").resolve())
+    # 默认资产目录 data/projects 是平台自己生成的（root 运行时平台可能在 /root 下），不被系统目录禁令误伤
+    default_base = str((settings.data_dir / "projects").resolve())
     if sp == default_base or sp.startswith(default_base + "/"):
         pass
     elif sp == "/" or any(sp == d or sp.startswith(d + "/") for d in _SYSTEM_DIRS):

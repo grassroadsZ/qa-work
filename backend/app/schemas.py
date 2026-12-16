@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 class ProjectCreate(BaseModel):
     name: str
-    asset_repo_path: str = ""  # 留空自动建到 ~/qa-work-assets/<项目名slug>/
+    asset_repo_path: str = ""  # 留空自动建到 平台 data/projects/<项目名slug>/
     apifox_services: dict = {}
 
 
