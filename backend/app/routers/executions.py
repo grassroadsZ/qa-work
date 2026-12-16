@@ -91,6 +91,10 @@ def create_execution(pid: int, body: schemas.ExecutionCreate, db: Session = Depe
     case = next((c for c in cases.scan_api_cases(repo) if c["id"] == body.api_case_id), None)
     if not case:
         raise HTTPException(404, f"接口用例 {body.api_case_id} 不存在")
+    if case.get("status") == "deprecated":
+        raise HTTPException(
+            400, f"接口用例 {body.api_case_id} 已 deprecated，不能执行"
+                 "（如需执行先把 status 改回 active）")
     case.pop("raw_yaml", None)
     execution = models.Execution(project_id=pid, environment_id=env.id,
                                  api_case_id=body.api_case_id, status="running")

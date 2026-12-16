@@ -216,6 +216,12 @@ async def fetch_service(service: str, share_url: str, password: str, dest: Path)
         return await _fetch_service(service, share_url, password, dest)
     except (httpx.HTTPError, httpx.InvalidURL) as e:
         raise ValueError(f"Apifox 同步请求失败（{share_url}）: {type(e).__name__} {e}") from e
+    finally:
+        # 失败时清掉临时目录：残留的 .<服务>.tmp 会被接口库扫描误认成服务，
+        # 还会被下次同步的自动提交带进 Git。成功时 tmp 已 rename 成 dest，不存在。
+        tmp = dest.parent / f".{service}.tmp"
+        if tmp.exists():
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 async def _fetch_service(service: str, share_url: str, password: str, dest: Path) -> dict:

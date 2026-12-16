@@ -7,7 +7,7 @@ _locks: dict[str, asyncio.Lock] = {}
 
 ASSET_DIRS = ["requirements", "requirement-points", "contracts", "functional-cases", "api-cases",
               "functions", "files", "knowledge/raw"]
-GITIGNORE = "contracts/*/manifest.json\ncontracts/*/接口索引.md\n__pycache__/\n*.pyc\n"
+GITIGNORE = "contracts/*/manifest.json\ncontracts/*/接口索引.md\ncontracts/.*.tmp/\n__pycache__/\n*.pyc\n"
 
 
 def repo_lock(path: str) -> asyncio.Lock:

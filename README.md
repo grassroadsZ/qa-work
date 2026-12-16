@@ -177,7 +177,10 @@ Excel 存量导入：功能用例页「Excel 存量导入」上传 .xlsx（标�
 容错、表头在前 5 行内找、无表头按顺序兜底），批量生成草案逐条采纳。
 CI 触发：`POST /api/projects/{id}/execution-batches` 带 `trigger_type:"ci"` 与
 `callback_url`，批次完成后回调结果摘要 JSON（counts/失败用例/报告链接），
-`callback_status` 与通知记录可查。定时回归：环境页配置（cron 5 段或间隔秒，
+`callback_status` 与通知记录可查。回调只有 generic JSON 一种格式
+（`type: qa-work-batch-callback`），GitLab/Jenkins 等 CI 用其 generic webhook
+接收端解析即可，平台不按 CI 类型区分格式；回调失败（非 2xx/不可达）记
+`callback_status=failed` + 原因，不影响批次结论。定时回归：环境页配置（cron 5 段或间隔秒，
 项目+环境级、标签/用例筛选、并发），后台调度线程到点触发批次。
 失败通知：环境 `webhook_url` 按域名区分企业微信（qyapi.weixin.qq.com，markdown）/
 飞书（open.feishu.cn，interactive 卡片）格式，批次/单条失败发摘要（不含敏感数据），

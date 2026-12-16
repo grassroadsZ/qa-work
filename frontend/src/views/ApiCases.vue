@@ -5,7 +5,7 @@
       <span>执行环境</span>
       <USelect v-model="envId" placeholder="选择环境" style="width:220px" :items="envOptions" />
       <UButton color="neutral" variant="outline" @click="$router.push('/environments')">管理环境</UButton>
-      <span v-if="!envs.length" class="warn-text">还没有环境，先去环境页新建（指向 dev-mock 或测试环境）</span>
+      <span v-if="!envs.length" class="warn-text">还没有环境，先新建</span>
       <span class="spacer" />
       <span>并发数</span>
       <UInputNumber v-model="concurrency" :min="1" :max="20" size="sm" style="width:100px" />
@@ -29,6 +29,9 @@
         <span style="margin-left:12px">进度 {{ batch.finished_count }}/{{ batch.total_count }}
           · 通过 {{ batch.counts.passed }} · 失败 {{ batch.counts.failed + batch.counts.error }}
           · 跳过 {{ batch.counts.skipped }} · 并发 {{ batch.filter.concurrency }}</span>
+        <UButton v-if="batch.status === 'completed' && batch.failed_count" color="primary" variant="outline"
+                 size="sm" style="margin-left:12px" :loading="batchRunning" @click="rerunFailed">
+          重跑失败（{{ batch.failed_count }} 条）</UButton>
         <UProgress :model-value="batch.progress_percent" style="margin-top:8px" />
       </template>
       <UTable empty="暂无数据" :columns="batchColumns" :data="batch.executions" :ui="{ tr: 'cursor-pointer' }"
@@ -40,7 +43,7 @@
       </p>
     </UCard>
     <div class="page-card overflow-x-auto">
-      <UTable :empty="keyword ? '没有匹配的接口用例，换个关键词试试' : '暂无数据'"
+      <UTable :loading="loading" :empty="keyword ? '没有匹配的接口用例，换个关键词试试' : '暂无接口用例，去对话里生成'"
               v-model:row-selection="rowSelection" :columns="columns" :data="rows"
               :get-row-id="(r) => r.id" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
@@ -80,7 +83,7 @@ import ApiSteps from './ApiSteps.vue'
 import ListPager from '../components/ListPager.vue'
 const props = defineProps({ pid: Number })
 const router = useRouter()
-const rows = ref([]), detail = ref(null), show = ref(false)
+const rows = ref([]), detail = ref(null), show = ref(false), loading = ref(true)
 const keyword = ref(''), page = ref(1), pageSize = ref(50), total = ref(0), allTotal = ref(0)
 let kwTimer = null
 function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(() => { page.value = 1; loadCases() }, 300) }
@@ -95,34 +98,39 @@ const envOptions = computed(() => envs.value.map(e => ({ label: e.name, value: e
 // 勾选按 id 存 rowSelection，翻页/搜索不清空，跨页保留；批量执行语义不变
 const selectedIds = computed(() => Object.keys(rowSelection.value).filter(id => rowSelection.value[id]))
 const statusTag = (s) => badge(tagType(s), label(s))
-const columns = [
+const hasInclude = computed(() => rows.value.some(r => r.includes?.length || r.included_by?.length))
+const columns = computed(() => [
   { id: 'select', header: ({ table }) => checkHeader(table), cell: ({ row }) => checkCell(row) },
-  { accessorKey: 'id', header: '编号' },
-  { accessorKey: 'title', header: '标题' },
-  { accessorKey: 'version', header: '版本' },
+  { accessorKey: 'id', header: '编号', size: 92, meta: { class: { th: 'w-[92px]', td: 'w-[92px] whitespace-nowrap' } } },
+  { accessorKey: 'title', header: '标题',
+    cell: ({ row }) => h('span', { class: 'block max-w-[230px] truncate', title: row.original.title }, row.original.title) },
+  { accessorKey: 'version', header: '版本', size: 56, meta: { class: { th: 'w-14', td: 'w-14' } },
+    cell: ({ row }) => row.original.version ?? '—' },
   { accessorKey: 'status', header: '状态', cell: ({ row }) => ({ active: '生效中', deprecated: '已废弃', draft: '草稿' }[row.original.status] || row.original.status) },
   { id: 'sync', header: '同步状态', cell: ({ row }) => { const r = row.original; return space([
       badge(r.coverage_status === 'stale' ? 'error' : r.coverage_status === 'uncovered' ? 'neutral' : 'success',
         r.coverage_status === 'stale' ? '已过期' : r.coverage_status === 'uncovered' ? '未覆盖' : '已同步'),
       ...(r.pending_impacts ? [badge('warning', `待同步 ${r.pending_impacts}`)] : []),
   ]) } },
-  { id: 'include', header: 'include', cell: ({ row }) => { const r = row.original; return [
+  ...(hasInclude.value ? [{ id: 'include', header: 'include', cell: ({ row }) => { const r = row.original; return [
       r.includes?.length ? `引用 ${r.includes.join(', ')}` : '',
       r.included_by?.length ? h('span', { class: 'muted' }, ` 被 ${r.included_by.join(', ')} 引用`) : '',
-  ] } },
-  { id: 'covers', header: '覆盖验证点', cell: ({ row }) => (row.original.covers || []).map(c => c.point).join(', ') },
-  { id: 'steps', header: '步骤数', cell: ({ row }) => (row.original.setup || []).length + (row.original.steps || []).length },
-  { id: 'last', header: '最近执行', cell: ({ row }) => lastExec.value[row.original.id]
+  ] } }] : []),
+  { id: 'covers', header: '覆盖验证点',
+    cell: ({ row }) => { const pts = (row.original.covers || []).map(c => c.point)
+      return h('span', { class: 'block max-w-[130px] truncate', title: pts.join(', ') }, pts.join(', ')) } },
+  { id: 'steps', header: '步骤数', size: 64, meta: { class: { th: 'w-16', td: 'w-16' } }, cell: ({ row }) => (row.original.setup || []).length + (row.original.steps || []).length },
+  { id: 'last', header: '最近执行', meta: { class: { th: 'w-[104px]', td: 'w-[104px] whitespace-nowrap' } }, cell: ({ row }) => lastExec.value[row.original.id]
       ? badge(tagType(lastExec.value[row.original.id].status),
           `#${lastExec.value[row.original.id].id} ${label(lastExec.value[row.original.id].status)}`,
           { class: 'cursor-pointer', onClick: (e) => { e.stopPropagation(); router.push(`/reports/${lastExec.value[row.original.id].id}`) } })
       : h('span', { class: 'muted' }, '未执行') },
-  { id: 'ops', header: '操作', cell: ({ row }) => space([
+  { id: 'ops', header: '操作', meta: { class: { th: 'w-[168px]', td: 'w-[168px] whitespace-nowrap' } }, cell: ({ row }) => space([
       btn('执行', { color: 'primary', variant: 'solid', loading: running.value === row.original.id,
         onClick: () => execute(row.original) }),
       btn('对话调整', { onClick: () => toChat(row.original) }),
   ]) },
-]
+])
 const batchColumns = [
   { accessorKey: 'api_case_id', header: '接口用例' },
   { id: 'status', header: '结果', cell: ({ row }) => statusTag(row.original.status) },
@@ -141,16 +149,19 @@ const historyColumns = [
 ]
 async function loadCases() {
   if (!props.pid) return
-  const r = await api.apiCases(props.pid, {
-    keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
-  rows.value = r.items; total.value = r.total; allTotal.value = r.all_total; page.value = r.page
+  loading.value = true
+  try {
+    const r = await api.apiCases(props.pid, {
+      keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
+    rows.value = r.items; total.value = r.total; allTotal.value = r.all_total; page.value = r.page
+  } finally { loading.value = false }
 }
 async function load() {
   if (!props.pid) return
-  await loadCases()
-  envs.value = await api.environments(props.pid)
+  const [, envList, execs] = await Promise.all([
+    loadCases(), api.environments(props.pid), api.executions(props.pid)])
+  envs.value = envList
   envId.value = Number(localStorage.getItem(`env-${props.pid}`)) || envs.value[0]?.id || null
-  const execs = await api.executions(props.pid)
   lastExec.value = {}
   for (const e of execs) if (!lastExec.value[e.api_case_id]) lastExec.value[e.api_case_id] = e
 }
@@ -173,6 +184,13 @@ async function execute(row) {
 }
 function toChat(row) {
   router.push({ path: '/chat', query: { prefill: `调整接口用例 ${row.id}《${row.title}》：` } })
+}
+async function rerunFailed() {
+  const ids = [...new Set((batch.value?.executions || [])
+    .filter(e => ['failed', 'error'].includes(e.status)).map(e => e.api_case_id))]
+  if (!ids.length) return
+  rowSelection.value = Object.fromEntries(ids.map(id => [id, true]))
+  await executeBatch()
 }
 async function executeBatch() {
   if (!envId.value) { message.warning('先选择执行环境'); return }

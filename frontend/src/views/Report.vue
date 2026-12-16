@@ -7,12 +7,14 @@
       <span class="spacer" />
       <UButton color="neutral" variant="outline" @click="$router.push('/api-cases')">返回接口用例</UButton>
       <a :href="exec.report_html_url" target="_blank"><UButton color="neutral" variant="outline">HTML 报告</UButton></a>
-      <UButton color="primary" variant="solid" :loading="analyzing" @click="analyze">AI 分析失败</UButton>
+      <UButton color="primary" variant="solid" :loading="rerunning" @click="rerun">重新执行</UButton>
+      <UButton v-if="exec.status !== 'passed'" color="neutral" variant="outline"
+               :loading="analyzing" @click="analyze">AI 分析失败</UButton>
       <UButton color="neutral" variant="outline" @click="toChat">跳对话分析</UButton>
     </div>
     <UAlert v-if="report.message" :title="report.message" style="margin-bottom:24px" :color="exec.status === 'passed' ? 'success' : exec.status === 'skipped' ? 'info' : 'error'" variant="subtle" />
     <p class="muted">
-      环境 {{ report.environment_name }} · {{ report.started_at }} · 耗时 {{ report.duration_ms }}ms ·
+      环境 {{ report.environment_name }} · {{ fmtTime(report.started_at) }} · 耗时 {{ report.duration_ms }}ms ·
       步骤通过 {{ report.summary?.passed_steps }}/{{ report.summary?.total_steps }} ·
       断言通过 {{ report.summary?.passed_assertions }}/{{ report.summary?.total_assertions }} ·
       敏感字段已脱敏
@@ -52,16 +54,20 @@
       <template #step="{ item: { step } }">
         <UAlert v-if="step.error" color="error" :title="step.error" class="mb-2" variant="subtle" />
         <UAlert v-if="failureHint(step)" color="warning" :title="failureHint(step)" class="mb-2" variant="subtle" />
-        <p v-if="step.started_at" class="muted">开始 {{ step.started_at }} · 耗时 {{ step.duration_ms }}ms</p>
+        <p v-if="step.started_at" class="muted">开始 {{ fmtTime(step.started_at) }} · 耗时 {{ step.duration_ms }}ms</p>
         <template v-if="step.params_override && Object.keys(step.params_override).length">
           <h4>include 参数覆盖</h4><pre>{{ pretty(step.params_override) }}</pre>
         </template>
-        <h4>请求 {{ step.request?.method }} {{ step.request?.url }}
-          <UBadge v-if="step.request?.body_type" size="sm" color="neutral" variant="subtle">{{ step.request.body_type }}</UBadge>
-          <UButton v-if="step.request?.url" size="xs" color="neutral" variant="outline" @click="copyCurl(step)">复制 curl 复现</UButton></h4>
-        <pre>{{ pretty(pick(step.request, ['headers', 'query', 'body', 'files'])) }}</pre>
-        <h4>响应 {{ step.response?.status_code }} · {{ step.duration_ms }}ms</h4>
-        <pre>{{ pretty(pick(step.response, ['headers', 'body'])) }}</pre>
+        <template v-if="step.request?.url || Object.keys(pick(step.request, ['headers', 'query', 'body', 'files'])).length">
+          <h4>请求 {{ step.request?.method }} {{ step.request?.url }}
+            <UBadge v-if="step.request?.body_type" size="sm" color="neutral" variant="subtle">{{ step.request.body_type }}</UBadge>
+            <UButton v-if="step.request?.url" size="xs" color="neutral" variant="outline" @click="copyCurl(step)">复制 curl 复现</UButton></h4>
+          <pre v-if="Object.keys(pick(step.request, ['headers', 'query', 'body', 'files'])).length">{{ pretty(pick(step.request, ['headers', 'query', 'body', 'files'])) }}</pre>
+        </template>
+        <template v-if="step.response?.status_code || Object.keys(pick(step.response, ['headers', 'body'])).length">
+          <h4>响应 {{ step.response?.status_code }} · {{ step.duration_ms }}ms</h4>
+          <pre v-if="Object.keys(pick(step.response, ['headers', 'body'])).length">{{ pretty(pick(step.response, ['headers', 'body'])) }}</pre>
+        </template>
         <template v-if="step.extract && Object.keys(step.extract).length">
           <h4>提取变量</h4><pre>{{ pretty(step.extract) }}</pre>
         </template>
@@ -76,6 +82,7 @@
     </UAccordion>
   </div>
   <UAlert v-else-if="error" color="error" :title="error" variant="subtle" />
+  <p v-else class="muted">加载执行报告…</p>
 </template>
 <script setup>
 import { ref, computed, h, onMounted } from 'vue'
@@ -84,9 +91,10 @@ import { badge } from '../render'
 import { message, errText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
+const props = defineProps({ pid: Number })
 const route = useRoute(), router = useRouter()
 const exec = ref(null), analysis = ref(null), analyzing = ref(false), error = ref('')
-const savingLesson = ref(false), lessonDraftId = ref(null)
+const savingLesson = ref(false), lessonDraftId = ref(null), rerunning = ref(false)
 const openSteps = ref([])
 const report = computed(() => exec.value?.report || {})
 const flatSteps = computed(() => {
@@ -152,6 +160,20 @@ function curlOf(step) {
 async function copyCurl(step) {
   try { await navigator.clipboard.writeText(curlOf(step)); message.success('curl 已复制（敏感字段已脱敏，替换 *** 后执行）') }
   catch { message.error('复制失败，浏览器不允许剪贴板') }
+}
+const fmtTime = (v) => v ? String(v).replace('T', ' ').replace(/\.\d+/, '').replace(/\+\d{2}:\d{2}$/, '') : ''
+async function rerun() {
+  const pid = props.pid || exec.value.project_id
+  if (!pid || !exec.value.environment_id) { message.warning('缺少项目或环境信息，回接口用例页执行'); return }
+  rerunning.value = true
+  try {
+    const r = await api.execute(pid, {
+      api_case_id: report.value.api_case_id, environment_id: exec.value.environment_id })
+    message[r.status === 'passed' ? 'success' : 'warning'](
+      `${report.value.api_case_id} 重新执行${label(r.status)}（#${r.id}）`)
+    router.push(`/reports/${r.id}`)
+  } catch (e) { message.error(errText(e)) }
+  rerunning.value = false
 }
 async function analyze() {
   analyzing.value = true

@@ -19,7 +19,7 @@ def parse_requirement_point(path: Path) -> dict:
     if not text.startswith("---"):
         raise ValueError(f"{path.name}: 缺少 frontmatter")
     _, fm, body = text.split("---", 2)
-    data = yaml.safe_load(fm) or {}
+    data = cases.yaml_load(fm) or {}
     data["file"] = f"{DIR}/{path.name}"
     data.setdefault("status", "active")
     data.setdefault("knowledge", [])
@@ -57,8 +57,8 @@ def render_requirement_point(data: dict) -> str:
 
 
 def scan_requirement_points(repo: Path) -> list[dict]:
-    d = repo / DIR
-    return [parse_requirement_point(p) for p in sorted(d.glob("RP-*.md"))] if d.exists() else []
+    # 与 FC/AC 共用逐文件指纹缓存（功能用例列表每请求都要扫需求点标题）
+    return cases.scan_cached(repo / DIR, "RP-*.md", parse_requirement_point)
 
 
 def get_requirement_point(repo: Path, rp_id: str) -> dict | None:

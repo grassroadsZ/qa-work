@@ -1,5 +1,5 @@
 <template>
-  <div class="mt-4 flex flex-wrap items-center gap-3" data-testid="list-pager">
+  <div v-if="allTotal" class="mt-4 flex flex-wrap items-center gap-3" data-testid="list-pager">
     <UPagination :page="page" :total="total" :items-per-page="pageSize" :sibling-count="1"
                  @update:page="$emit('update:page', $event)" />
     <USelect :model-value="pageSize" :items="pageSizeOptions" style="width:110px" aria-label="每页条数"

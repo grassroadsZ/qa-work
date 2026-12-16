@@ -12,6 +12,7 @@ from __future__ import annotations
 """
 import ast
 import hashlib
+import re as _re
 import importlib.util
 import inspect
 import multiprocessing
@@ -26,6 +27,7 @@ from pathlib import Path
 LEASE_TTL_SECONDS = int(os.environ.get("QA_WORK_ACCOUNT_LEASE_TTL_SECONDS", "600"))
 LEASE_WAIT_SECONDS = float(os.environ.get("QA_WORK_ACCOUNT_LEASE_WAIT_SECONDS", "30"))
 FUNCTION_TIMEOUT_SECONDS = float(os.environ.get("QA_WORK_FUNCTION_TIMEOUT_SECONDS", "5"))
+FUNCTION_MEMORY_MB = int(os.environ.get("QA_WORK_FUNCTION_MEMORY_MB", "2048"))
 
 
 # ---------- 内置函数 ----------
@@ -149,12 +151,29 @@ BANNED_NAMES = {"open", "eval", "exec", "compile", "__import__", "input", "globa
                 "locals", "vars", "getattr", "setattr", "delattr", "hasattr",
                 "breakpoint", "exit", "quit", "help", "memoryview", "object",
                 "super", "type"}
+_FORMAT_DUNDER = _re.compile(r"\{[^{}]*__\w+__")
 BANNED_ATTRS = {"system", "popen", "run", "call", "check_output", "connect", "request",
                 "urlopen", "socket", "remove", "unlink", "rmdir", "mkdir", "rename",
                 "write", "writelines", "read", "readline", "readlines", "seek",
                 "truncate", "flush", "close", "send", "recv", "bind", "listen",
                 "accept", "fork", "kill", "execv", "execve", "spawnl", "spawnv",
                 "getenv", "environ", "putenv", "chdir", "listdir", "walk", "glob"}
+
+
+def _is_literal(node) -> bool:
+    """顶层赋值/默认参数只允许字面量：它们在平台进程加载模块时就求值，
+    "a"*10**9 这类表达式会直接在平台进程里吃内存，必须拦在 AST 层。"""
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        return isinstance(node.operand, ast.Constant) \
+            and isinstance(node.operand.value, (int, float))
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return all(_is_literal(e) for e in node.elts)
+    if isinstance(node, ast.Dict):
+        return all(k is not None and _is_literal(k) and _is_literal(v)
+                   for k, v in zip(node.keys, node.values))
+    return False
 
 
 def validate_function_code(code: str, filename: str = "project_funcs.py") -> list[str]:
@@ -173,9 +192,12 @@ def validate_function_code(code: str, filename: str = "project_funcs.py") -> lis
         if isinstance(node, ast.FunctionDef):
             funcs.append(node)
             continue
-        if isinstance(node, ast.Assign) and not any(
-                isinstance(n, ast.Call) for n in ast.walk(node.value)):
-            continue  # 顶层常量赋值
+        if isinstance(node, ast.Assign):
+            if _is_literal(node.value):
+                continue  # 顶层常量赋值（只允许字面量，加载期在平台进程求值）
+            errors.append(f"{filename} 第 {node.lineno} 行顶层赋值只允许字面量常量"
+                          "（加载期在平台进程求值），表达式请放进函数里")
+            continue
         errors.append(f"{filename} 顶层只允许 import/函数定义/常量赋值，"
                       f"第 {node.lineno} 行是 {type(node).__name__}")
     if not funcs:
@@ -194,6 +216,11 @@ def validate_function_code(code: str, filename: str = "project_funcs.py") -> lis
                 errors.append("禁止 from ... import *")
         elif isinstance(node, ast.Name) and node.id in BANNED_NAMES:
             errors.append(f"禁止使用 {node.id}（动态执行/文件/反射类能力不在白名单）")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                and _FORMAT_DUNDER.search(node.value):
+            # "{0.__class__}".format(x) 绕过 AST 属性检查，能读到魔术属性/globals
+            errors.append("禁止在 format 字符串里访问魔术属性（如 {0.__class__}），"
+                          "自定义函数只做纯计算")
         elif isinstance(node, ast.Attribute):
             if node.attr.startswith("_"):
                 errors.append(f"禁止访问私有/魔术属性 .{node.attr}")
@@ -205,8 +232,9 @@ def validate_function_code(code: str, filename: str = "project_funcs.py") -> lis
             if node.decorator_list:
                 errors.append(f"函数 {node.name} 禁止装饰器")
             for default in list(node.args.defaults) + [d for d in node.args.kw_defaults if d]:
-                if any(isinstance(n, ast.Call) for n in ast.walk(default)):
-                    errors.append(f"函数 {node.name} 默认参数禁止函数调用")
+                if not _is_literal(default):
+                    errors.append(f"函数 {node.name} 默认参数只允许字面量"
+                                  "（加载期在平台进程求值，禁止表达式/函数调用）")
             if node.name == "pick_account":
                 errors.append("pick_account 是保留名（正式账号租约），项目函数不能覆盖")
     return sorted(set(errors))
@@ -308,31 +336,66 @@ def list_functions(repo=None) -> list[dict]:
 
 
 def _project_worker(repo: str, filename: str, name: str, args: dict, queue):
+    # fork 继承了 uvicorn 的 SIGTERM Python 处理器，死循环里它只置标志不退出，
+    # terminate 后还要等 kill；重置为默认处理，SIGTERM 立即生效
+    import signal
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    try:
+        import resource
+        cpu = int(FUNCTION_TIMEOUT_SECONDS) + 2
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
+        # 地址空间上限：内存炸弹在子进程里 MemoryError，不触发整机 OOM 误杀平台
+        mem = FUNCTION_MEMORY_MB * 1024 * 1024
+        resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
+    except Exception:
+        pass
     try:
         module = _load_module(Path(repo) / filename)
         queue.put(("ok", getattr(module, name)(**args)))
+    except MemoryError:
+        queue.put(("error", f"内存超限（上限 {FUNCTION_MEMORY_MB}MB），已拦截"))
     except Exception as e:
         queue.put(("error", f"{type(e).__name__}: {e}"))
 
 
 def _call_project(repo, info: dict, name: str, args: dict):
-    """独立子进程执行 + 5 秒超时强杀（线程杀不掉死循环，必须用进程）。"""
+    """独立子进程执行 + 5 秒超时强杀（线程杀不掉死循环，必须用进程）。
+
+    边等边读 queue：返回值较大时子进程 feeder 线程会堵在管道上，
+    先 join 再 get 会把「结果太大」误报成死循环超时。"""
+    import queue as queue_mod
     ctx = multiprocessing.get_context("fork")
     queue = ctx.Queue()
     proc = ctx.Process(target=_project_worker,
                        args=(str(repo), info["file"], name, args, queue), daemon=True)
     proc.start()
-    proc.join(FUNCTION_TIMEOUT_SECONDS)
-    if proc.is_alive():
-        proc.terminate()
-        proc.join(2)
+    deadline = time.time() + FUNCTION_TIMEOUT_SECONDS
+    try:
+        while True:
+            try:
+                status, value = queue.get(timeout=max(0.05, deadline - time.time()))
+                break
+            except queue_mod.Empty:
+                if not proc.is_alive():
+                    raise ValueError(f"自定义函数 {name} 子进程异常退出"
+                                     f"（exitcode={proc.exitcode}）")
+                if time.time() >= deadline:
+                    proc.terminate()
+                    proc.join(2)
+                    if proc.is_alive():
+                        proc.kill()
+                        proc.join(2)
+                    raise ValueError(
+                        f"自定义函数 {name} 执行超时（>{FUNCTION_TIMEOUT_SECONDS:g} 秒），"
+                        "疑似死循环，已拦截")
+    finally:
         if proc.is_alive():
-            proc.kill()
-        raise ValueError(f"自定义函数 {name} 执行超时（>{FUNCTION_TIMEOUT_SECONDS:g} 秒），"
-                         "疑似死循环，已拦截")
-    if queue.empty():
-        raise ValueError(f"自定义函数 {name} 子进程异常退出（exitcode={proc.exitcode}）")
-    status, value = queue.get()
+            proc.terminate()
+            proc.join(2)
+            if proc.is_alive():
+                proc.kill()
+        queue.close()
     if status == "error":
         raise ValueError(value)
     return value
@@ -343,13 +406,18 @@ def call_function(name: str, args: dict | None, ctx: dict):
     if name == "pick_account":
         return pick_account(ctx, **args)
     repo = ctx.get("repo")
-    project = load_project_functions(repo)["functions"] if repo else {}
+    loaded = load_project_functions(repo) if repo else {"functions": {}, "errors": []}
+    project = loaded["functions"]
     if name in project:  # 项目优先
         return _call_project(repo, project[name], name, args)
     entry = _REGISTRY.get(name)
     if not entry or entry[0] is None:
         known = ", ".join(sorted(set(_REGISTRY) | set(project)))
-        raise ValueError(f"函数 {name} 不存在（可用: {known}）")
+        hint = ""
+        if loaded["errors"]:  # 多半是函数文件没过 AST 白名单，把原因带出来
+            hint = "；项目函数文件校验未通过（函数未注册）: " + "；".join(
+                f"{e['file']} {e['message']}" for e in loaded["errors"][:3])
+        raise ValueError(f"函数 {name} 不存在（可用: {known}）{hint}")
     return entry[0](**args)
 
 

@@ -56,16 +56,29 @@ def _run_execution(db: Session, project, env, case: dict, execution: models.Exec
 
 
 
-def select_batch_cases(repo: Path, body: schemas.ExecutionBatchCreate) -> list[dict]:
+def select_batch_cases(repo: Path, body: schemas.ExecutionBatchCreate,
+                       excluded_out: list | None = None) -> list[dict]:
     """按 ac_ids / fc_ids（覆盖该功能用例验证点的接口用例）/ tags（接口或功能用例标签）
-    筛选，取并集去重；都不填则全部 active 接口用例。deprecated 不执行。"""
-    acs = [a for a in cases.scan_api_cases(repo) if a.get("status") != "deprecated"]
+    筛选，取并集去重；都不填则全部 active 接口用例。
+
+    deprecated 不执行：ac_ids 显式点名的直接报错（不静默丢弃，让调用方知道没跑）；
+    tags/fc/全量筛选时排除，并把被排除的 id 写入 excluded_out 供批次记录可见。"""
+    all_acs = cases.scan_api_cases(repo)
+    acs = [a for a in all_acs if a.get("status") != "deprecated"]
+    deprecated_ids = {a["id"] for a in all_acs if a.get("status") == "deprecated"}
     if not (body.ac_ids or body.fc_ids or body.tags):
+        if excluded_out is not None:
+            excluded_out.extend(sorted(deprecated_ids))
         return acs
-    known = {a["id"] for a in cases.scan_api_cases(repo)}
+    known = {a["id"] for a in all_acs}
     unknown = [x for x in body.ac_ids if x not in known]
     if unknown:
         raise HTTPException(400, f"接口用例不存在: {', '.join(unknown)}")
+    named_deprecated = [x for x in body.ac_ids if x in deprecated_ids]
+    if named_deprecated:
+        raise HTTPException(
+            400, f"接口用例已 deprecated，不能执行: {', '.join(named_deprecated)}"
+                 "（如需执行先把 status 改回 active，或从 ac_ids 中移除）")
     fcs = cases.scan_functional_cases(repo)
     known_fc = {f["id"] for f in fcs}
     unknown_fc = [x for x in body.fc_ids if x not in known_fc]
@@ -80,6 +93,15 @@ def select_batch_cases(repo: Path, body: schemas.ExecutionBatchCreate) -> list[d
         if ac["id"] in body.ac_ids or covers_fc & wanted_fc \
                 or set(ac.get("tags") or []) & set(body.tags):
             selected.append(ac)
+    if excluded_out is not None and deprecated_ids:
+        # 本会被 tags/fc 筛中、但因 deprecated 排除的，记录下来批次里可见
+        for ac in all_acs:
+            if ac["id"] not in deprecated_ids:
+                continue
+            covers_fc = {str(c.get("point", "")).rsplit("-V", 1)[0]
+                         for c in ac.get("covers") or []}
+            if covers_fc & wanted_fc or set(ac.get("tags") or []) & set(body.tags):
+                excluded_out.append(ac["id"])
     return selected
 
 
@@ -158,15 +180,20 @@ def start_batch(db: Session, project, env, body: schemas.ExecutionBatchCreate,
     pid = project.id
     if not 1 <= body.concurrency <= 20:
         raise HTTPException(422, "concurrency 必须在 1-20 之间")
-    selected = select_batch_cases(Path(project.asset_repo_path), body)
+    excluded_deprecated: list[str] = []
+    selected = select_batch_cases(Path(project.asset_repo_path), body,
+                                  excluded_out=excluded_deprecated)
     if not selected:
-        raise HTTPException(400, "筛选结果为空，没有可执行的接口用例")
+        hint = (f"（{', '.join(excluded_deprecated)} 已 deprecated 被排除）"
+                if excluded_deprecated else "")
+        raise HTTPException(400, f"筛选结果为空，没有可执行的接口用例{hint}")
     batch = models.ExecutionBatch(
         project_id=pid, environment_id=env.id, trigger_type=trigger_type,
         callback_url=body.callback_url, schedule_id=schedule_id,
         filter_json=json.dumps({"ac_ids": body.ac_ids, "fc_ids": body.fc_ids,
                                 "tags": body.tags, "concurrency": body.concurrency,
-                                "selected_ac_ids": [a["id"] for a in selected]},
+                                "selected_ac_ids": [a["id"] for a in selected],
+                                "excluded_deprecated_ac_ids": excluded_deprecated},
                                ensure_ascii=False),
         total_count=len(selected), status="running")
     db.add(batch)

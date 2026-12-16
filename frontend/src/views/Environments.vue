@@ -5,15 +5,18 @@
       <UButton color="primary" variant="solid" @click="openCreate">新建环境</UButton>
       <span class="muted">被测系统的一套地址与账号配置：服务地址、数据库（DB 断言用）、账号池。登录不配在这里，写成接口用例的 setup 前置步骤。</span>
     </div>
-    <div class="page-card overflow-x-auto"><UTable empty="暂无数据" :columns="envColumns" :data="rows" /></div>
+    <UEmpty v-if="!rows.length" title="还没有环境"
+            description="新建一个环境填被测系统地址，接口用例才能执行。" />
+    <div v-else class="page-card overflow-x-auto"><UTable empty="暂无数据" :columns="envColumns" :data="rows" /></div>
 
     <h3 style="margin:26px 0 10px">定时回归（cron 或间隔秒，后台调度触发批次；失败发环境 Webhook）</h3>
-    <div class="toolbar">
-      <UButton color="primary" variant="solid" @click="openSchedule">新建定时任务</UButton>
-      <span class="muted">CI 触发：POST /api/projects/{pid}/execution-batches
-        带 trigger_type=ci 与 callback_url，完成后回调结果摘要</span>
-    </div>
-    <div class="page-card overflow-x-auto"><UTable empty="暂无数据" :columns="schedColumns" :data="schedules" /></div>
+      <div class="toolbar">
+        <UButton color="primary" variant="solid" @click="openSchedule">新建定时任务</UButton>
+        <span class="muted">CI 触发：POST /api/projects/{pid}/execution-batches
+          带 trigger_type=ci 与 callback_url，完成后回调结果摘要</span>
+      </div>
+    <div v-if="schedules.length" class="page-card overflow-x-auto">
+      <UTable empty="暂无数据" :columns="schedColumns" :data="schedules" /></div>
 
     <UModal v-model:open="showSchedule" title="新建定时回归" :ui="{ content: 'max-w-lg' }">
       <template #body>
@@ -59,8 +62,10 @@
           <div class="sec-title">服务地址</div>
           <p class="muted sec-hint">每个服务在该环境下的访问地址，接口用例按服务名找地址。</p>
           <div v-for="(r, i) in form.baseRows" :key="i" class="row-line">
-            <UInputMenu v-model="r.service" :items="serviceOptions" create-item class="w-44"
-                        placeholder="服务名，如 vonci" />
+            <!-- 用普通输入+datalist：InputMenu 打字未点「创建」时保存会静默丢弃输入、存成默认值 -->
+            <UInput v-model="r.service" list="env-services" class="w-44"
+                    placeholder="服务名，如 vonci" />
+            <datalist id="env-services"><option v-for="n in serviceOptions" :key="n" :value="n" /></datalist>
             <UInput v-model="r.url" class="flex-1" placeholder="http://10.0.0.5:8080 或 https://test.example.com" />
             <UButton color="error" variant="ghost" size="sm" icon="i-lucide-trash-2"
                      :disabled="form.baseRows.length <= 1" @click="form.baseRows.splice(i, 1)" />
@@ -231,8 +236,15 @@ async function load() {
 async function loadServices() {
   if (!props.pid) return
   try {
-    const r = await api.apifoxServices(props.pid)
-    serviceOptions.value = Object.keys(r.services || {})
+    const [cfg, contracts] = await Promise.all([
+      api.apifoxServices(props.pid),
+      api.contracts(props.pid, { page: 1, page_size: 1 }),
+    ])
+    // 接口库里已有的服务（含手动添加的）也要能选，不然环境地址和接口服务名对不上
+    serviceOptions.value = [...new Set([
+      ...Object.keys(cfg.services || {}),
+      ...(contracts.modules || []).map(m => m.name),
+    ])]
   } catch { serviceOptions.value = [] }
 }
 function openSchedule() {
@@ -267,7 +279,7 @@ async function removeSchedule(row) {
 }
 function openCreate() {
   form.value = blankForm()
-  form.value.baseRows = [{ service: serviceOptions.value[0] || 'vonci', url: '' }]
+  form.value.baseRows = [{ service: serviceOptions.value[0] || '', url: '' }]
   dbTestResult.value = null
   loadServices()
   show.value = true

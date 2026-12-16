@@ -176,9 +176,13 @@ async function saveEdit() {
 }
 async function adopt() {
   try {
-    if (draft.value.gate_result.warnings?.length) {
-      await confirm('草案有 Warning（' +
-        draft.value.gate_result.warnings.map(w => w.message).join('；') + '），确认采纳？', 'Warning 确认')
+    const warnings = draft.value.gate_result.warnings || []
+    if (warnings.length) {
+      const shown = warnings.slice(0, 2).map(w =>
+        w.message.length > 80 ? w.message.slice(0, 80) + '…' : w.message).join('；')
+      await confirm(`草案有 ${warnings.length} 项 Warning：${shown}` +
+        (warnings.length > 2 ? `；其余 ${warnings.length - 2} 项见草案「门禁」页签` : '') +
+        '。确认采纳？', 'Warning 确认')
     }
     const r = await api.adoptDraft(draft.value.id, true)
     message.success(`已采纳 ${r.file_path}，commit ${r.commit_hash.slice(0, 8)}`)

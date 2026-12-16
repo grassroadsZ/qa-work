@@ -27,7 +27,7 @@
       <template #header>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <strong>最近同步变更清单</strong>
-          <span class="text-[13px] text-[#6e6e73]">同步后系统自动生成，无需填写 · 共 {{ lastChanges.length }} 项，按模块分组</span>
+          <span class="text-[13px] text-[#6e6e73]">变更后系统自动生成，无需填写 · 共 {{ lastChanges.length }} 项，按模块分组</span>
           <span class="flex-1" />
           <UButton color="neutral" variant="link" size="sm" @click="showChanges = !showChanges">
             {{ showChanges ? '收起' : '展开' }}</UButton>
@@ -53,7 +53,7 @@
       <template #header>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <strong>变更影响清单</strong>
-          <span class="text-[13px] text-[#6e6e73]">同步后系统自动生成，无需填写；逐条选 AI 同步、确认无需修改或忽略</span>
+          <span class="text-[13px] text-[#6e6e73]">变更后系统自动生成，无需填写；逐条选 AI 同步、确认无需修改或忽略</span>
           <span class="flex-1" />
           <span class="text-[13px] text-[#6e6e73]">筛选</span>
           <div class="inline-flex rounded-[10px] bg-[#f5f5f7] p-1" role="tablist" aria-label="影响清单筛选">
@@ -83,8 +83,8 @@
       <DraftCard v-if="syncDraftId" :draft-id="syncDraftId" :refresh-key="draftKey" @changed="onDraftChanged" />
     </UCard>
 
-    <div class="toolbar">
-      <UInput v-model="keyword" placeholder="搜索接口：路径 / 说明 / 模块" class="w-72" icon="i-lucide-search"
+    <div v-if="allTotal" class="toolbar">
+      <UInput v-model="keyword" placeholder="搜索接口：路径 / 说明 / 模块" class="w-72 max-w-[80vw]" icon="i-lucide-search"
               @update:model-value="onKeyword" />
       <USelect v-model="method" :items="methodOptions" style="width:130px" aria-label="方法筛选"
                @update:model-value="reloadContracts" />
@@ -95,7 +95,7 @@
     <UEmpty v-if="!allTotal" title="接口库还是空的"
             description="配置 Apifox 分享链接后同步拉取；不在 Apifox 里的自定义接口，点上方「手动添加接口」。" />
     <div v-else class="flex flex-col gap-6 lg:flex-row lg:items-start">
-      <aside class="page-card w-full shrink-0 p-3 lg:sticky lg:top-6 lg:w-64" aria-label="模块树">
+      <aside class="page-card max-h-56 w-full shrink-0 overflow-y-auto p-3 lg:sticky lg:top-6 lg:max-h-none lg:w-64" aria-label="模块树">
         <button type="button" class="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-sm"
                 :class="!selectedService ? 'bg-[#f5f5f7] font-semibold text-[#0e6b5c]' : 'hover:bg-[#f5f5f7]'"
                 @click="selectModule('', '')">
@@ -155,8 +155,10 @@
             </template>
           </UAlert>
           <template v-for="sec in sections" :key="sec.key">
-            <h4>{{ sec.label }}</h4>
-            <UTable empty="暂无数据" :columns="fieldColumns" :data="detail[sec.key]" />
+            <template v-if="detail[sec.key]?.length">
+              <h4>{{ sec.label }}</h4>
+              <UTable empty="暂无数据" :columns="fieldColumns" :data="detail[sec.key]" />
+            </template>
           </template>
         </template>
       </template>
@@ -244,10 +246,10 @@
       </template>
       <template #footer>
         <div class="flex w-full items-center gap-2">
-          <span class="text-xs text-[#6e6e73]">保存后提交到资产仓库 Git，AI 选接口与门禁都会包含它</span>
+          <span class="hidden text-xs text-[#6e6e73] sm:inline">保存后提交到资产仓库 Git，AI 选接口与门禁都会包含它</span>
           <span class="flex-1" />
           <UButton color="neutral" variant="outline" @click="showManual = false">取消</UButton>
-          <UButton color="primary" variant="solid" :loading="savingManual" @click="saveManual">保存接口</UButton>
+          <UButton color="primary" variant="solid" class="whitespace-nowrap" :loading="savingManual" @click="saveManual">保存接口</UButton>
         </div>
       </template>
     </UModal>
@@ -522,23 +524,23 @@ const impactColumns = [
           space([
             btn('AI 同步', { color: 'primary', variant: 'solid', loading: acting.value === row.original.id,
               disabled: isApiRemoved(row.original), onClick: () => aiSync(row.original) }),
-            btn('确认无需修改', { loading: acting.value === row.original.id, onClick: () => ack(row.original) }),
+            btn('确认无需修改', { loading: acting.value === row.original.id,
+              disabled: isApiRemoved(row.original), onClick: () => ack(row.original) }),
             btn('忽略', { loading: acting.value === row.original.id, onClick: () => ignore(row.original) }),
           ]),
-          isApiRemoved(row.original) ? h('div', { class: 'err-text' }, '接口已删除，等人工处理') : null,
+          isApiRemoved(row.original) ? h('div', { class: 'err-text' },
+            '接口已删除：先改用例不再引用该接口（或标 deprecated），再点忽略') : null,
         ]) },
 ]
 async function load() {
   if (!props.pid) return
-  await loadContracts()
-  const cfg = await api.apifoxServices(props.pid)
+  const [, cfg, syncs] = await Promise.all([
+    loadContracts(), api.apifoxServices(props.pid), api.contractSyncs(props.pid), loadImpacts()])
   serviceNames.value = Object.keys(cfg.services)
   serviceMeta.value = cfg.services
   warning.value = cfg.warning || ''
-  const syncs = await api.contractSyncs(props.pid)
   lastChanges.value = zipChanges(syncs[0]?.diff?.changes, syncs[0]?.diff?.change_texts)
   changePage.value = 1
-  await loadImpacts()
 }
 async function loadImpacts() {
   const r = await api.impacts(props.pid, {

@@ -356,9 +356,11 @@ async def import_excel(pid: int, file: UploadFile = File(...),
     project = _project(db, pid)
     raw = await file.read()
     try:
-        payloads, mapping, skipped = importer.parse_excel(raw)
+        payloads, mapping, skipped, warnings = importer.parse_excel(raw)
     except Exception as e:
-        raise HTTPException(400, f"Excel 解析失败: {type(e).__name__} {e}")
+        raise HTTPException(
+            400, "Excel 解析失败：文件不是有效的 .xlsx（可能选错文件、是 .xls 旧格式"
+                 f"或文件损坏），请用 Excel 另存为 .xlsx 后重试（{type(e).__name__}: {e}）")
     created = []
     for payload in payloads:
         source = payload.pop("_source", "")
@@ -369,4 +371,4 @@ async def import_excel(pid: int, file: UploadFile = File(...),
               detail={"created": len(created), "skipped": len(skipped)})
     db.commit()
     return {"total": len(payloads), "created": created, "skipped": skipped,
-            "column_mapping": mapping}
+            "column_mapping": mapping, "warnings": warnings}

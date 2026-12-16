@@ -3,7 +3,8 @@ from __future__ import annotations
 
 列映射：标题/用例标题/用例名称、 前置条件/前置、 步骤/操作步骤/测试步骤、
 预期/预期结果/期望结果/验证点、 标签。表头在前 5 行内找；找不到表头按
-标题/前置/步骤/预期顺序兜底。单元格内多条用换行或 1. 2、 编号拆分。
+标题/前置/步骤/预期顺序兜底并在 warnings 里明示（列数不对时可能错位，
+不静默）。单元格内多条用换行或 1. 2、 编号拆分。
 """
 import io
 import re
@@ -33,11 +34,11 @@ def _split_items(value) -> list[str]:
     return items or [text]
 
 
-def parse_excel(raw: bytes) -> tuple[list[dict], dict, list[dict]]:
-    """返回 (payloads, column_mapping, skipped)。payloads 为功能用例草案 payload。"""
+def parse_excel(raw: bytes) -> tuple[list[dict], dict, list[dict], list[str]]:
+    """返回 (payloads, column_mapping, skipped, warnings)。payloads 为功能用例草案 payload。"""
     from openpyxl import load_workbook
     wb = load_workbook(io.BytesIO(raw), data_only=True, read_only=True)
-    payloads, skipped, mapping = [], [], {}
+    payloads, skipped, mapping, warnings = [], [], {}, []
     for ws in wb.worksheets:
         rows = [[("" if c is None else str(c).strip()) for c in row]
                 for row in ws.iter_rows(values_only=True)]
@@ -47,13 +48,24 @@ def parse_excel(raw: bytes) -> tuple[list[dict], dict, list[dict]]:
             for j, cell in enumerate(row):
                 low = cell.lower()
                 for field, aliases in COLUMN_ALIASES.items():
-                    if field not in found and any(a == low or a in low for a in aliases):
+                    # 表头单元格通常很短；长句里含「标题/步骤」多半是数据行，
+                    # 误判成表头会静默丢掉这一行并错位后续列
+                    if field not in found and any(
+                            a == low or (a in low and len(low) <= 10) for a in aliases):
                         found[field] = j
             if "title" in found and len(found) >= 2:
                 header_idx, col_map = i, found
                 break
         if header_idx is None:  # 无表头兜底：标题/前置/步骤/预期 顺序
             header_idx, col_map = -1, {"title": 0, "preconditions": 1, "steps": 2, "expected": 3}
+            data_rows = [r for r in rows if any(r)]
+            width = max((len([c for c in r if c]) for r in data_rows), default=0)
+            if data_rows:
+                warnings.append(
+                    f"工作表「{ws.title}」未识别到表头，已按第1列=标题、第2列=前置条件、"
+                    "第3列=步骤、第4列=预期结果的顺序导入，请核对草案是否错位"
+                    + (f"；该表有 {width} 列数据，多于 4 列，若首列是编号/模块等，"
+                       "标题等字段会整体错位，建议补表头行后重新导入" if width > 4 else ""))
         mapping[ws.title] = {f: rows[header_idx][j] if header_idx >= 0 and j < len(rows[header_idx])
                              else f"第{j + 1}列" for f, j in col_map.items()}
 
@@ -80,4 +92,7 @@ def parse_excel(raw: bytes) -> tuple[list[dict], dict, list[dict]]:
                 "steps": steps,
                 "verification_points": [{"expect": e} for e in expected],
                 "_source": f"excel:{ws.title}!{n}"})
-    return payloads, mapping, skipped
+    if not payloads:
+        warnings.append("没有解析到任何用例：检查文件是否有数据行、标题列是否为空，"
+                        "或表头是否在前 5 行内（标题/前置条件/步骤/预期结果）")
+    return payloads, mapping, skipped, warnings

@@ -3,7 +3,7 @@
   <div v-else class="chat-layout">
     <div class="conv-list">
       <UButton color="primary" variant="solid" block style="margin-bottom:10px" @click="newConv">新建对话</UButton>
-      <UAlert v-if="aiMode === 'mock'" color="warning" class="mb-2" variant="subtle"
+      <UAlert v-if="aiMode === 'mock'" color="warning" class="mock-alert mb-2" variant="subtle"
               title="mock 模型模式" description="未配置 Magpie 网关，本地规则生成器替身；通用任务（巡检/补覆盖/重跑失败）需配置模型后可用" />
       <div v-for="c in conversations" :key="c.id" class="conv-item"
            :class="{ active: c.id === cid }" @click="open(c.id)">
@@ -77,7 +77,9 @@
             </div>
           </template>
           <template v-if="conv.pending_plan.review?.questions?.length">
-            <p class="review-title">疑问清单（逐条回答；高严重未答阻断生成）</p>
+            <p class="review-title">疑问清单（逐条回答；高严重未答阻断生成）
+              <UButton v-if="pendingDefaultCount > 1" color="success" variant="outline" size="sm" class="ml-2"
+                       @click="acceptAllDefaults">全部采纳建议默认（{{ pendingDefaultCount }} 条）</UButton></p>
             <div v-for="q in conv.pending_plan.review.questions" :key="q.id" class="question-box"
                  :class="{ blocking: q.severity === 'high' && qStatus(q) === 'pending' }">
               <p style="margin:4px 0">
@@ -90,13 +92,15 @@
               <p v-if="q.why" class="muted" style="margin:4px 0">为什么重要：{{ q.why }}</p>
               <p v-if="q.suggested_default" class="muted" style="margin:4px 0">建议默认口径：{{ q.suggested_default }}</p>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <div style="flex:1;min-width:200px">
+                <div style="flex:1;min-width:min(200px,100%)">
                   <UInput v-model="answers[q.id]" placeholder="填写回答（确认生成时写回需求文档）" class="w-full"
                           @update:model-value="answerStatus[q.id] = 'answered'" />
                 </div>
-                <UButton v-if="q.suggested_default" color="success" variant="outline" size="sm"
-                         @click="acceptDefault(q)">采纳建议默认</UButton>
-                <UButton color="neutral" variant="outline" size="sm" @click="deferQuestion(q)">暂不处理</UButton>
+                <template v-if="qStatus(q) === 'pending'">
+                  <UButton v-if="q.suggested_default" color="success" variant="outline" size="sm"
+                           @click="acceptDefault(q)">采纳建议默认</UButton>
+                  <UButton color="neutral" variant="outline" size="sm" @click="deferQuestion(q)">暂不处理</UButton>
+                </template>
               </div>
             </div>
             <UAlert v-if="blockingCount" color="error" variant="subtle" class="mt-2"
@@ -139,7 +143,9 @@
             </div>
           </div>
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-            <UButton color="primary" variant="solid" :loading="busy" @click="confirmPlan(false)">确认生成草案</UButton>
+            <UButton color="primary" variant="solid" :loading="busy" :disabled="!!blockingCount"
+                     :title="blockingCount ? '先回答高严重疑问，或点「带疑问继续」' : ''"
+                     @click="confirmPlan(false)">确认生成草案{{ blockingCount ? `（${blockingCount} 条高严重未答）` : '' }}</UButton>
             <UButton v-if="blockingCount" color="warning" variant="outline" :loading="busy"
                      @click="confirmPlan(true)">带疑问继续（留痕）</UButton>
             <UButton color="neutral" variant="outline" @click="cancel">取消计划</UButton>
@@ -283,6 +289,19 @@ async function acceptDefault(q) {
   answerStatus.value[q.id] = 'default_accepted'
   try { await api.savePlanAnswers(cid.value, collectAnswers(), planPoints.value) } catch (e) { message.error(errText(e)) }
 }
+const pendingDefaultCount = computed(() =>
+  (conv.value?.pending_plan?.review?.questions || [])
+    .filter(q => q.suggested_default && qStatus(q) === 'pending').length)
+async function acceptAllDefaults() {
+  for (const q of conv.value.pending_plan.review.questions) {
+    if (q.suggested_default && qStatus(q) === 'pending') {
+      answers.value[q.id] = q.suggested_default
+      answerStatus.value[q.id] = 'default_accepted'
+    }
+  }
+  try { await api.savePlanAnswers(cid.value, collectAnswers(), planPoints.value) }
+  catch (e) { message.error(errText(e)) }
+}
 async function deferQuestion(q) {
   answerStatus.value[q.id] = 'deferred'
   try { await api.savePlanAnswers(cid.value, collectAnswers(), planPoints.value) } catch (e) { message.error(errText(e)) }
@@ -376,8 +395,14 @@ onMounted(async () => {
 .suggestion:hover { background: #f5f5f7; }
 .composer { display: flex; gap: 8px; margin-top: 24px; padding: 16px; background: #fff; border: 1px solid #e8e8ed; border-radius: 16px; align-items: flex-end; }
 @media (max-width: 820px) {
-  .chat-layout { flex-direction: column; height: auto; }
+  .chat-layout { flex-direction: column; height: auto; gap: 12px; }
   .conv-list { width: auto; max-height: 180px; }
-  .messages { min-height: 300px; }
+  .conv-item { padding: 10px 12px; }
+  .mock-alert { display: none; }  /* 页眉已有「本地规则模型」，移动端不重复占版面 */
+  .messages { min-height: 240px; }
+  .bubble { max-width: 100%; padding: 14px 16px; }
+  .question-box { padding: 12px 14px; }
+  .composer { position: sticky; bottom: 8px; z-index: 30; margin-top: 12px; padding: 10px; }
+  .composer :deep(textarea) { height: 44px; }
 }
 </style>

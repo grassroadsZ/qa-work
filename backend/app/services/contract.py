@@ -246,7 +246,8 @@ def scan_contracts(asset_repo: Path) -> list[dict]:
     if not base.exists():
         return []
     files, index_files = [], []
-    for svc_dir in sorted(p for p in base.iterdir() if p.is_dir()):
+    for svc_dir in sorted(p for p in base.iterdir()
+                          if p.is_dir() and not p.name.startswith(".")):  # 跳过同步临时目录
         for sub in ("openapi", "manual"):
             for f in sorted((svc_dir / sub).glob("*.yaml")) + sorted((svc_dir / sub).glob("*.yml")):
                 files.append((f, svc_dir.name))

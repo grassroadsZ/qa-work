@@ -109,7 +109,12 @@ main tbody tr:nth-child(n+7) { animation-delay: 240ms; }
 }
 
 /* 同心圆角定版：卡片 16 / 按钮输入 10 / 标签胶囊（覆盖组件库默认放大圆角） */
-button { border-radius: 10px !important; }
+button:not([role="checkbox"]):not([role="radio"]):not([role="switch"]) { border-radius: 10px !important; }
+/* --ui-radius 放大后 rounded-sm 在 16px 勾选框上成正圆，勾选框固定小圆角 */
+[role="checkbox"] { border-radius: 4px !important; }
+/* 带前置图标的输入框：本文件无层样式会压过 Tailwind 的 ps-8，图标会压住文字，单独补左内边距 */
+[data-slot="root"]:has(> [data-slot="leading"]) > input { padding-left: 34px !important; }
+[data-slot="root"]:has(> [data-slot="trailing"]) > input { padding-right: 34px !important; }
 input, select, textarea, [role="combobox"] { border-radius: 10px !important; }
 main [data-slot="root"], aside .rounded-2xl { border-radius: 16px !important; }
 [role="alert"] { border-radius: 16px !important; background: #fffdf5 !important; box-shadow: none !important; }
@@ -198,6 +203,9 @@ main .mono { background: #f5f5f7; border-radius: 10px; padding: 16px; }
 /* 弹窗层级高于移动抽屉（z-60），确认框永远可点 */
 [data-slot="overlay"] { z-index: 70; }
 [role="dialog"][data-slot="content"] { z-index: 80; }
+/* 下拉/菜单等 popper 挂在 body 下且无 z-index，不抬高会被弹窗遮罩（70）盖住点不了；
+   抬到弹窗之上、toast（100）之下 */
+[data-reka-popper-content-wrapper] { z-index: 90 !important; }
 [data-slot="viewport"] { z-index: 100 !important; }
 /* Nuxt UI 圆角随 --ui-radius 放大（rounded-2xl 实测 40px），压回同心圆角定版 */
 main .rounded-2xl, [role="dialog"] .rounded-2xl { border-radius: 16px !important; }

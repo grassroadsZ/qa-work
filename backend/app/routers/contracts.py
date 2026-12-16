@@ -335,6 +335,12 @@ async def impact_ack(pid: int, iid: int, db: Session = Depends(get_db)):
     imp = _impact(db, pid, iid)
     if imp.status != "pending":
         raise HTTPException(409, f"impact 已{imp.status}")
+    detail = json.loads(imp.change_detail_json or "{}")
+    if any(c.get("change_type") == "api_removed" for c in detail.get("changes") or []):
+        # 接口已删除时 ack 会把仍引用该接口的用例静默关闭影响，必须人工处理
+        raise HTTPException(
+            409, "接口已被删除（破坏性变更），不能「确认无需修改」："
+                 f"先改 {imp.affected_asset_id} 不再引用该接口（或标 deprecated），再点忽略")
     try:
         return await impact_svc.ack_impact(db, project, Path(project.asset_repo_path), imp)
     except ValueError as e:
