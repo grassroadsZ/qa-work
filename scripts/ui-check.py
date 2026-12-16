@@ -80,6 +80,17 @@ def backend_checks(base):
         except Exception as e:
             check("同名项目 409", "409" in str(e), str(e))
 
+        # 概览聚合 + 需求原文防路径穿越
+        ov = api(base, "GET", f"/api/projects/{p1['id']}/overview")
+        check("概览聚合返回计数", ov["counts"]["requirement_points"] == 0
+              and ov["project"]["id"] == p1["id"], str(ov)[:200])
+        try:
+            api(base, "GET", f"/api/projects/{p1['id']}/requirements/detail"
+                             "?file=requirements/../../etc/passwd")
+            check("需求原文路径穿越 404", False)
+        except Exception as e:
+            check("需求原文路径穿越 404", "404" in str(e), str(e))
+
         # 2) 故意留未提交文件 -> 配置模拟 Apifox 分享 -> 同步成功且自动提交
         md = ("# 登录\n\n```yaml\nopenapi: 3.0.0\ninfo:\n  title: t\n  version: '1'\n"
               "paths:\n  /api/login:\n    post:\n      summary: 登录\n"
@@ -134,15 +145,18 @@ def run(base, shot):
     proj = api(base, "POST", "/api/projects",
                {"name": "ui-check-临时", "asset_repo_path": tmp + "/asset"})
     pid = proj["id"]
-    routes = ["/chat", "/requirement-points", "/functional-cases", "/api-cases",
-              "/contracts", "/environments", "/knowledge", "/settings"]
+    routes = ["/overview", "/chat", "/requirement-points", "/functional-cases",
+              "/api-cases", "/contracts", "/environments", "/knowledge", "/settings"]
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             for vp_name, vp in [("桌面1440", {"width": 1440, "height": 900}),
                                 ("移动390", {"width": 390, "height": 844})]:
                 page = browser.new_page(viewport=vp)
-                page.add_init_script(f"localStorage.setItem('pid', '{pid}')")
+                # pid_explicit=模拟用户手动选过项目；不设则默认进最近有活动的项目
+                page.add_init_script(
+                    f"localStorage.setItem('pid', '{pid}');"
+                    "localStorage.setItem('pid_explicit', '1')")
                 errors = []
                 page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
                 page.on("pageerror", lambda e: errors.append(str(e)))
@@ -152,6 +166,13 @@ def run(base, shot):
                     overflow = page.evaluate(
                         "document.documentElement.scrollWidth > document.documentElement.clientWidth")
                     check(f"{vp_name} {route} 200/无溢出", resp.status == 200 and not overflow)
+
+                # 首页默认落项目概览，数字卡可见
+                page.goto(base + "/", wait_until="networkidle")
+                check(f"{vp_name} 首页落项目概览",
+                      page.url.endswith("/overview")
+                      and "需求点" in page.inner_text("main")
+                      and "当前项目" in page.inner_text("main"), page.url)
 
                 def sidebar_click(name):
                     if vp["width"] < 1024:

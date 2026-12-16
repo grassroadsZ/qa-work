@@ -11,6 +11,8 @@ export const api = {
   createProject: (body) => http.post('/projects', body).then(r => r.data),
   updateProject: (pid, body) => http.put(`/projects/${pid}`, body).then(r => r.data),
   deleteProject: (pid) => http.delete(`/projects/${pid}`).then(r => r.data),
+  overview: (pid) => http.get(`/projects/${pid}/overview`).then(r => r.data),
+  requirementDetail: (pid, file) => http.get(`/projects/${pid}/requirements/detail`, { params: { file } }).then(r => r.data),
   functionalCases: (pid, params) => http.get(`/projects/${pid}/functional-cases`, { params }).then(r => r.data),
   functionalCase: (pid, id) => http.get(`/projects/${pid}/functional-cases/${id}`).then(r => r.data),
   apiCases: (pid, params) => http.get(`/projects/${pid}/api-cases`, { params }).then(r => r.data),

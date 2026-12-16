@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..config import settings
 from ..db import get_db
-from ..services import apifox, audit, cases, contract, dependencies, git_repo, paging
+from ..services import (apifox, audit, cases, contract, dependencies, git_repo,
+                        overview as overview_svc, paging)
 from ..services import requirement_points as rp_svc
 from .. import models as _m
 
@@ -26,10 +27,15 @@ def _project(db: Session, pid: int) -> models.Project:
     return p
 
 
-def _project_out(p: models.Project) -> dict:
-    return {"id": p.id, "name": p.name, "asset_repo_path": p.asset_repo_path,
-            "apifox_services": list(json.loads(p.apifox_services_json or "{}").keys()),
-            "created_at": p.created_at.isoformat() if p.created_at else None}
+def _project_out(p: models.Project, db: Session | None = None) -> dict:
+    out = {"id": p.id, "name": p.name, "asset_repo_path": p.asset_repo_path,
+           "apifox_services": list(json.loads(p.apifox_services_json or "{}").keys()),
+           "created_at": p.created_at.isoformat() if p.created_at else None,
+           "last_activity_at": None}
+    if db is not None:  # 前端默认进最近有活动的项目，不再默认第一个
+        out["last_activity_at"] = overview_svc._iso(
+            overview_svc.last_activity_ts(db, p))
+    return out
 
 
 def _resolve_asset_path(db: Session, raw: str, name: str) -> Path:
@@ -84,7 +90,23 @@ def _check_path_free(db: Session, path: Path, exclude_id: int | None = None):
 
 @router.get("/projects")
 def list_projects(db: Session = Depends(get_db)):
-    return [_project_out(p) for p in db.query(models.Project).order_by(models.Project.id)]
+    return [_project_out(p, db) for p in db.query(models.Project).order_by(models.Project.id)]
+
+
+@router.get("/projects/{pid}/overview")
+def project_overview(pid: int, db: Session = Depends(get_db)):
+    """项目概览聚合：需求/评审疑问/需求点/功能用例/验证点/接口用例/接口库一次返回。"""
+    return overview_svc.build_overview(db, _project(db, pid))
+
+
+@router.get("/projects/{pid}/requirements/detail")
+def requirement_detail(pid: int, file: str, db: Session = Depends(get_db)):
+    """需求原文正文（含澄清记录段）；file=requirements/xxx.md，防路径穿越。"""
+    repo = Path(_project(db, pid).asset_repo_path)
+    detail = overview_svc.requirement_detail(repo, file)
+    if detail is None:
+        raise HTTPException(404, "需求文件不存在")
+    return detail
 
 
 @router.post("/projects")

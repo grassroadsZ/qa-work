@@ -1,7 +1,7 @@
 <template>
   <div class="flex h-full flex-col border-r border-[#e8e8ed] bg-white text-[#111111]">
     <!-- 标识：纯黑底白图标 -->
-    <RouterLink to="/chat" class="flex items-center gap-3 px-6 pb-4 pt-6" @click="$emit('navigate')">
+    <RouterLink to="/overview" class="flex items-center gap-3 px-6 pb-4 pt-6" @click="$emit('navigate')">
       <span class="grid size-9 shrink-0 place-items-center rounded-[10px] bg-[#111111]">
         <UIcon name="i-lucide-shield-check" class="size-5 text-white" />
       </span>

@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
+import Overview from './views/Overview.vue'
 import Chat from './views/Chat.vue'
 import FunctionalCases from './views/FunctionalCases.vue'
 import RequirementPoints from './views/RequirementPoints.vue'
@@ -16,7 +17,8 @@ import './style.css'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/chat' },
+    { path: '/', redirect: '/overview' },
+    { path: '/overview', component: Overview },
     { path: '/chat', component: Chat },
     { path: '/requirement-points', component: RequirementPoints },
     { path: '/functional-cases', component: FunctionalCases },

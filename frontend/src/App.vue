@@ -36,7 +36,8 @@
         <main class="mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 sm:px-8">
           <RouterView v-slot="{ Component }">
             <Transition name="page" mode="out-in">
-              <component :is="Component" :key="`${pid}-${$route.path}`" :pid="pid" />
+              <component :is="Component" :key="`${pid}-${$route.path}`" :pid="pid"
+                         @update:pid="onProject" />
             </Transition>
           </RouterView>
         </main>
@@ -110,6 +111,7 @@ const form = ref({ name: '', asset_repo_path: '' })
 const editForm = ref({ name: '', asset_repo_path: '' })
 
 const NAV = [
+  { label: '项目概览', icon: 'i-lucide-layout-dashboard', to: '/overview' },
   { label: '对话', icon: 'i-lucide-messages-square', to: '/chat' },
   { label: '需求点', icon: 'i-lucide-git-branch', to: '/requirement-points' },
   { label: '功能用例', icon: 'i-lucide-list-checks', to: '/functional-cases' },
@@ -129,8 +131,14 @@ const currentProject = computed(() => projects.value.find(p => p.id === pid.valu
 
 async function load() {
   projects.value = await api.projects()
+  // 默认进最近有活动的项目（按会话/资产更新时间），不再默认第一个项目；
+  // 只有用户手动切过项目（pid_explicit）才记住上次选择——旧版自动存的 pid 不算。
   const saved = Number(localStorage.getItem('pid'))
-  pid.value = projects.value.some(p => p.id === saved) ? saved : (projects.value[0]?.id || null)
+  const explicit = localStorage.getItem('pid_explicit') === '1'
+  const recent = [...projects.value].sort((a, b) =>
+    String(b.last_activity_at || '').localeCompare(String(a.last_activity_at || '')))[0]
+  pid.value = (explicit && projects.value.some(p => p.id === saved))
+    ? saved : (recent?.id || null)
   if (pid.value) localStorage.setItem('pid', pid.value)
   aiMode.value = (await api.health()).ai_mode
 }
@@ -143,13 +151,18 @@ async function removeProject() {
   } catch { return }
   const r = await api.deleteProject(pid.value)
   message.success(`项目已删除，资产仓库保留：${r.asset_repo_retained}`)
-  localStorage.removeItem('pid'); pid.value = null; await load()
+  localStorage.removeItem('pid'); localStorage.removeItem('pid_explicit')
+  pid.value = null; await load()
 }
-function onProject(v) { pid.value = v; localStorage.setItem('pid', v) }
+function onProject(v) {
+  pid.value = v
+  localStorage.setItem('pid', v); localStorage.setItem('pid_explicit', '1')
+}
 async function create() {
   try {
     const p = await api.createProject(form.value)
-    showCreate.value = false; pid.value = p.id; localStorage.setItem('pid', p.id)
+    showCreate.value = false; pid.value = p.id
+    localStorage.setItem('pid', p.id); localStorage.setItem('pid_explicit', '1')
     form.value = { name: '', asset_repo_path: '' }
     message.success(`项目已创建，资产仓库：${p.asset_repo_path}`); load()
   } catch (e) { message.error(errText(e)) }

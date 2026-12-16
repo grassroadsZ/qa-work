@@ -5,11 +5,28 @@
       <UButton color="primary" variant="solid" block style="margin-bottom:10px" @click="newConv">新建对话</UButton>
       <UAlert v-if="aiMode === 'mock'" color="warning" class="mock-alert mb-2" variant="subtle"
               title="mock 模型模式" description="未配置 Magpie 网关，本地规则生成器替身；通用任务（巡检/补覆盖/重跑失败）需配置模型后可用" />
-      <div v-for="c in conversations" :key="c.id" class="conv-item"
+      <div v-for="c in mainConversations" :key="c.id" class="conv-item"
            :class="{ active: c.id === cid }" @click="open(c.id)">
         <div class="conv-title">{{ c.title }}</div>
-        <UBadge size="sm">{{ stageLabel(c.stage) }}</UBadge>
+        <span class="flex flex-wrap gap-1.5">
+          <UBadge v-if="c.is_main" size="sm" color="primary">主对话</UBadge>
+          <UBadge size="sm" color="neutral" variant="subtle">{{ c.message_count ?? 0 }} 条消息</UBadge>
+          <UBadge v-if="c.stage !== 'idle'" size="sm">{{ stageLabel(c.stage) }}</UBadge>
+        </span>
       </div>
+      <template v-if="rpConversations.length">
+        <button type="button" class="conv-group-toggle" @click="showRpConvs = !showRpConvs">
+          <UIcon :name="showRpConvs ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4" />
+          逐需求点补齐的会话（{{ rpConversations.length }}）
+        </button>
+        <template v-if="showRpConvs">
+          <div v-for="c in rpConversations" :key="c.id" class="conv-item conv-item-sub"
+               :class="{ active: c.id === cid }" @click="open(c.id)">
+            <div class="conv-title">{{ c.title }}</div>
+            <UBadge size="sm" color="neutral" variant="subtle">{{ c.message_count ?? 0 }} 条消息</UBadge>
+          </div>
+        </template>
+      </template>
     </div>
 
     <div class="chat-main">
@@ -193,7 +210,10 @@ const input = ref(route.query.prefill || ''), busy = ref(false), aiMode = ref(''
 const autoConfirm = ref(false), refreshKey = ref(0), scrollBox = ref(null)
 const referencedFiles = ref([]), suggestions = ref([]), rulings = ref({}), fileInput = ref(null)
 const answers = ref({}), answerStatus = ref({}), planPoints = ref([])
-const pendingDrafts = ref(0), adoptingAll = ref(false)
+const pendingDrafts = ref(0), adoptingAll = ref(false), showRpConvs = ref(false)
+// 主对话（后端置顶标记）与普通会话在前；逐需求点补齐的会话折叠分组，不淹没主对话
+const mainConversations = computed(() => conversations.value.filter(c => c.kind !== 'rp'))
+const rpConversations = computed(() => conversations.value.filter(c => c.kind === 'rp'))
 async function loadPending() {
   if (!cid.value) { pendingDrafts.value = 0; return }
   const all = await api.drafts(props.pid, '', 'pending')
@@ -217,6 +237,7 @@ async function loadList() {
 }
 async function open(id) {
   cid.value = id
+  if (conversations.value.find(c => c.id === id)?.kind === 'rp') showRpConvs.value = true
   localStorage.setItem(`qa-conv-${props.pid}`, String(id))
   conv.value = await api.conversation(id)
   messages.value = conv.value.messages
@@ -364,7 +385,10 @@ onMounted(async () => {
   if (!props.pid) return
   await loadList()
   const saved = Number(localStorage.getItem(`qa-conv-${props.pid}`))
-  const target = conversations.value.find(c => c.id === saved) || conversations.value[0]
+  // 默认打开主对话（评审到生成的链路对话），不是最新建的补齐会话
+  const target = conversations.value.find(c => c.id === saved)
+    || conversations.value.find(c => c.is_main) || conversations.value[0]
+  if (target?.kind === 'rp') showRpConvs.value = true
   if (target) await open(target.id)
   if (route.query.prefill && route.query.autosend) await send()  // 报告页 AI 分析跳对话自动发送
 })
@@ -378,6 +402,14 @@ onMounted(async () => {
 .conv-item:hover { border-color: #d2d2d7; }
 .conv-item.active { background: #f5f5f7; border-color: #0e6b5c; }
 .conv-title { margin-bottom: 6px; word-break: break-all; }
+.conv-item-sub { padding: 12px 16px; }
+.conv-group-toggle {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 10px 4px; margin-bottom: 8px; cursor: pointer;
+  background: none; border: 0; font-size: 13.5px; font-weight: 600; color: #3a3a3c;
+  text-align: left;
+}
+.conv-group-toggle:hover { color: #0e6b5c; }
 .chat-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .messages { flex: 1; overflow: auto; padding-right: 6px; }
 .msg { display: flex; margin: 12px 0; }

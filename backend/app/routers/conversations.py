@@ -248,9 +248,28 @@ def create_conversation(body: schemas.ConversationCreate, db: Session = Depends(
 
 @router.get("/projects/{pid}/conversations")
 def list_conversations(pid: int, db: Session = Depends(get_db)):
+    """会话列表带消息数与主对话标记：主对话=消息最多的链路对话（并列取最早）；
+    逐需求点补齐建的会话（标题「需求点 RP-xxxx …」）标 kind=rp，前端折叠分组，
+    不再把主对话淹没在列表底部。排序：主对话置顶，其余按 id 倒序。"""
     _project(db, pid)
-    return [_conv_out(c) for c in db.query(models.Conversation)
-            .filter_by(project_id=pid).order_by(models.Conversation.id.desc())]
+    from sqlalchemy import func as _func
+    rows = (db.query(models.Conversation, _func.count(models.Message.id))
+            .outerjoin(models.Message,
+                       models.Message.conversation_id == models.Conversation.id)
+            .filter(models.Conversation.project_id == pid)
+            .group_by(models.Conversation.id)
+            .order_by(models.Conversation.id.desc()).all())
+    main_id = max(rows, key=lambda r: (r[1], -r[0].id))[0].id if rows else None
+    out = []
+    for c, count in rows:
+        item = _conv_out(c)
+        item["message_count"] = count
+        item["is_main"] = c.id == main_id
+        item["kind"] = "rp" if re.match(r"^需求点\s+RP-\d+", c.title or "") else "chat"
+        item["updated_at"] = c.updated_at.isoformat() if c.updated_at else None
+        out.append(item)
+    out.sort(key=lambda x: (not x["is_main"], -x["id"]))
+    return out
 
 
 @router.get("/conversations/{cid}")

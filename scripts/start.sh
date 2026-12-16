@@ -25,7 +25,8 @@ _sanitize_no_proxy() {
 }
 export no_proxy="$(_sanitize_no_proxy "${no_proxy:-}"),127.0.0.1,localhost"
 export NO_PROXY="$(_sanitize_no_proxy "${NO_PROXY:-}"),127.0.0.1,localhost"
-nohup .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../data/backend.log 2>&1 &
+PORT="${PORT:-8000}"
+nohup .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port "$PORT" > ../data/backend.log 2>&1 &
 echo $! > ../data/backend.pid
-for i in $(seq 1 15); do curl -s -o /dev/null --max-time 2 http://127.0.0.1:8000/api/health && break; sleep 1; done
-echo "已启动 http://127.0.0.1:8000 (PID $(cat ../data/backend.pid)，日志 data/backend.log)"
+for i in $(seq 1 15); do curl -s -o /dev/null --max-time 2 http://127.0.0.1:$PORT/api/health && break; sleep 1; done
+echo "已启动 http://127.0.0.1:$PORT (PID $(cat ../data/backend.pid)，日志 data/backend.log)"
