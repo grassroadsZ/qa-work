@@ -56,6 +56,23 @@ def _resolve_asset_path(db: Session, raw: str, name: str) -> Path:
     return path.resolve()
 
 
+_SYSTEM_DIRS = ("/etc", "/usr", "/var", "/bin", "/sbin", "/boot", "/sys", "/proc",
+                "/dev", "/root", "/opt", "/lib", "/lib64")
+
+
+def _check_asset_path_safe(path: Path):
+    """资产路径防误填：禁系统目录；已存在非空且不是资产仓库的目录拒绝
+    （否则会在里面 git init 并把既有文件全量提交）。"""
+    sp = str(path)
+    if sp == "/" or any(sp == d or sp.startswith(d + "/") for d in _SYSTEM_DIRS):
+        raise HTTPException(422, f"资产仓库路径不能放在系统目录: {path}")
+    if path.exists() and any(path.iterdir()):
+        markers = (".git", "api-cases", "functional-cases", "contracts")
+        if not any((path / m).exists() for m in markers):
+            raise HTTPException(422, f"目录已存在且非空、又不是 qa-work 资产仓库，"
+                                     f"拒绝在里面初始化（会把既有文件全量 git 提交）: {path}")
+
+
 def _check_path_free(db: Session, path: Path, exclude_id: int | None = None):
     q = db.query(models.Project).filter_by(asset_repo_path=str(path))
     if exclude_id:
@@ -78,6 +95,7 @@ async def create_project(body: schemas.ProjectCreate, db: Session = Depends(get_
     if db.query(models.Project).filter_by(name=name).first():
         raise HTTPException(409, "项目名已存在")
     path = _resolve_asset_path(db, body.asset_repo_path, name)
+    _check_asset_path_safe(path)
     _check_path_free(db, path)
     async with git_repo.repo_lock(str(path)):
         repo = git_repo.init_asset_repo(str(path))
@@ -108,6 +126,7 @@ async def update_project(pid: int, body: schemas.ProjectUpdate, db: Session = De
     if body.asset_repo_path is not None and body.asset_repo_path.strip():
         path = _resolve_asset_path(db, body.asset_repo_path, p.name)
         if str(path) != p.asset_repo_path:
+            _check_asset_path_safe(path)
             _check_path_free(db, path, exclude_id=pid)
             async with git_repo.repo_lock(str(path)):
                 repo = git_repo.init_asset_repo(str(path))
@@ -156,6 +175,8 @@ def delete_project(pid: int, db: Session = Depends(get_db)):
     name, repo = p.name, p.asset_repo_path
     db.delete(p)
     db.commit()
+    import shutil as _sh
+    _sh.rmtree(settings.data_dir / "reports" / str(pid), ignore_errors=True)
     return {"deleted_project": name, "asset_repo_retained": repo, "deleted_rows": deleted}
 
 

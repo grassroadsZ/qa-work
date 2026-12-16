@@ -95,7 +95,7 @@
     <UEmpty v-if="!allTotal" title="接口库还是空的"
             description="配置 Apifox 分享链接后同步拉取；不在 Apifox 里的自定义接口，点上方「手动添加接口」。" />
     <div v-else class="flex flex-col gap-6 lg:flex-row lg:items-start">
-      <aside class="page-card max-h-56 w-full shrink-0 overflow-y-auto p-3 lg:sticky lg:top-6 lg:max-h-none lg:w-64" aria-label="模块树">
+      <aside class="page-card max-h-56 w-full shrink-0 overflow-y-auto p-3 lg:sticky lg:top-6 lg:max-h-[calc(100vh-48px)] lg:w-64" aria-label="模块树">
         <button type="button" class="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-sm"
                 :class="!selectedService ? 'bg-[#f5f5f7] font-semibold text-[#0e6b5c]' : 'hover:bg-[#f5f5f7]'"
                 @click="selectModule('', '')">

@@ -8,7 +8,7 @@ from __future__ import annotations
 - 项目函数在独立子进程执行，5 秒超时强杀，死循环不拖垮平台进程。
 - pick_account 正式租约：account_leases 表（environment+pool+account 唯一约束），
   TTL 600 秒过期释放，执行结束 finally 释放（executor Runner.close 调 release_leases），
-  池空等待 30 秒后报环境资源不足；BEGIN IMMEDIATE 事务保证并发不重复分配。
+  池空等待 600 秒（排队）后报环境资源不足；BEGIN IMMEDIATE 事务保证并发不重复分配。
 """
 import ast
 import hashlib
@@ -25,7 +25,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 LEASE_TTL_SECONDS = int(os.environ.get("QA_WORK_ACCOUNT_LEASE_TTL_SECONDS", "600"))
-LEASE_WAIT_SECONDS = float(os.environ.get("QA_WORK_ACCOUNT_LEASE_WAIT_SECONDS", "30"))
+LEASE_WAIT_SECONDS = float(os.environ.get("QA_WORK_ACCOUNT_LEASE_WAIT_SECONDS", "600"))
 FUNCTION_TIMEOUT_SECONDS = float(os.environ.get("QA_WORK_FUNCTION_TIMEOUT_SECONDS", "5"))
 FUNCTION_MEMORY_MB = int(os.environ.get("QA_WORK_FUNCTION_MEMORY_MB", "2048"))
 
@@ -480,7 +480,7 @@ def _try_acquire(env_id: int, pool: str, accounts: list, exec_id: int):
 def pick_account(ctx: dict, pool: str = "funded", field: str = ""):
     """从环境账号池取账号：同执行同池同一账号；跨执行 DB 租约防串号。
 
-    池中账号全被占用时等待 LEASE_WAIT_SECONDS（默认 30 秒），仍无空闲报环境资源不足。
+    池中账号全被占用时等待 LEASE_WAIT_SECONDS（默认 600 秒排队），仍无空闲报环境资源不足。
     """
     pools = ctx.get("account_pool") or {}
     accounts = pools.get(pool)

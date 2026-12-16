@@ -509,7 +509,7 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
         db.commit()
         msgs.append(_add_msg(db, conv, "system", "已切换到新任务，之前的草案/计划保留在对话记录中。"))
     if conv.stage == "awaiting_plan_confirm":
-        if re.search(r"取消|不要了|算了", text):
+        if re.search(r"^\s*(取消|不要了|算了|取消计划|不生成了)\s*[。！!]?\s*$", text):
             conv.stage, conv.pending_plan_json = "idle", None
             db.commit()
             msgs.append(_add_msg(db, conv, "assistant", "计划已取消。"))
@@ -520,7 +520,7 @@ async def _handle_message(db, conv, text, referenced_files=None, context_budget=
             db.commit()
             msgs.append(_add_msg(db, conv, "system", "用户显式带疑问继续，跳过高严重疑问阻断（留痕）。"))
             msgs += await _generate(db, conv, project)
-        elif re.search(r"确认|可以|好的|生成|开始|没问题", text):
+        elif re.search(r"^\s*(确认|可以|好的|生成|开始|没问题|确认生成|就这样|行)\s*[。！!]?\s*$", text):
             plan = json.loads(conv.pending_plan_json)
             blocking = ai.blocking_questions(plan)
             if blocking:

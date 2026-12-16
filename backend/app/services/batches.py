@@ -15,8 +15,19 @@ from ..db import SessionLocal
 from . import audit, cases, executor, notify, report as report_svc
 
 
+_cancel_events: dict[int, threading.Event] = {}
+
+
+def cancel_batch(batch_id: int) -> bool:
+    ev = _cancel_events.get(batch_id)
+    if ev is None:
+        return False
+    ev.set()
+    return True
+
+
 def _run_execution(db: Session, project, env, case: dict, execution: models.Execution,
-                   notify_single: bool = True, login_cache=None) -> dict:
+                   notify_single: bool = True, login_cache=None, cancel_event=None) -> dict:
     """跑一条用例并落报告/executions/audit（单条与批量共用，db 会话由调用方持有）。"""
     repo = Path(project.asset_repo_path)
     execution.status = "running"
@@ -25,7 +36,7 @@ def _run_execution(db: Session, project, env, case: dict, execution: models.Exec
     env_cfg = executor.env_config(env)
     try:
         report = executor.run_case(repo, env_cfg, copy.deepcopy(case), execution.id,
-                                   login_cache=login_cache)
+                                   login_cache=login_cache, cancel_event=cancel_event)
     except Exception as e:  # 引擎异常也要落报告，不留 running 僵尸记录
         report = {"execution_id": execution.id, "api_case_id": execution.api_case_id,
                   "title": case.get("title", ""), "environment_id": env.id,
@@ -109,6 +120,8 @@ def select_batch_cases(repo: Path, body: schemas.ExecutionBatchCreate,
 def _run_batch(batch_id: int, case_ids: list[str], concurrency: int):
     """后台线程池并发执行；每条用例独立 DB 会话，账号租约保证不串号。"""
     login_cache = executor.LoginCache()  # 整批共享：同账号登录前置只登一次
+    cancel_event = threading.Event()
+    _cancel_events[batch_id] = cancel_event
     def worker(execution_id: int, ac_id: str):
         db = SessionLocal()
         try:
@@ -118,8 +131,15 @@ def _run_batch(batch_id: int, case_ids: list[str], concurrency: int):
             repo = Path(project.asset_repo_path)
             case = next(c for c in cases.scan_api_cases(repo) if c["id"] == ac_id)
             case.pop("raw_yaml", None)
+            if cancel_event.is_set():
+                execution.status = "cancelled"
+                execution.finished_at = datetime.now(timezone.utc)
+                execution.summary_json = json.dumps({"message": "批次已取消，未执行"},
+                                                    ensure_ascii=False)
+                db.commit()
+                return
             _run_execution(db, project, env, case, execution, notify_single=False,
-                           login_cache=login_cache)
+                           login_cache=login_cache, cancel_event=cancel_event)
         except Exception as e:
             try:
                 execution = db.get(models.Execution, execution_id)
@@ -149,8 +169,8 @@ def _run_batch(batch_id: int, case_ids: list[str], concurrency: int):
         executions = db.query(models.Execution).filter_by(batch_id=batch_id).all()
         batch.passed_count = sum(e.status == "passed" for e in executions)
         batch.failed_count = sum(e.status in ("failed", "error") for e in executions)
-        batch.skipped_count = sum(e.status == "skipped" for e in executions)
-        batch.status = "completed"
+        batch.skipped_count = sum(e.status in ("skipped", "cancelled") for e in executions)
+        batch.status = "cancelled" if cancel_event.is_set() else "completed"
         batch.finished_at = datetime.now(timezone.utc)
         audit.add(db, batch.project_id, "execution_batch_complete", "execution_batch",
                   batch.id, detail={"total": batch.total_count,
@@ -172,6 +192,7 @@ def _run_batch(batch_id: int, case_ids: list[str], concurrency: int):
         notify.notify_batch(db, batch, env)
     finally:
         db.close()
+        _cancel_events.pop(batch_id, None)
 
 
 def start_batch(db: Session, project, env, body: schemas.ExecutionBatchCreate,

@@ -274,7 +274,15 @@ def scan_contracts(asset_repo: Path) -> list[dict]:
                 module_by_file[str((idx.parent / e["openapi_file"]).resolve())] = e["module"]
     ops = []
     for f, service in files:
-        parsed = parse_openapi_file(f, service)
+        try:
+            parsed = parse_openapi_file(f, service)
+        except Exception as e:  # 单个坏契约文件不拖垮接口库，占位标注
+            ops.append({"api_key": f"{service} BROKEN {f.name}", "service": service,
+                        "method": "BROKEN", "path": f.name, "module": "（文件解析失败）",
+                        "summary": f"{f.name}: {type(e).__name__} {e}",
+                        "parse_error": f"{f.name}: {type(e).__name__} {e}",
+                        "path_params": [], "query": [], "headers": [], "body": []})
+            continue
         override = module_by_file.get(str(f.resolve()))
         if override:
             for op in parsed:

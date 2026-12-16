@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..db import SessionLocal, get_db
-from ..services import (ai, audit, backup, cases, executor, functions, mask,
+from ..services import (ai, audit, backup, batches, cases, executor, functions, mask,
                         notify, report as report_svc, scheduler)
 from ..services.batches import _run_batch, _run_execution, select_batch_cases, start_batch  # noqa: F401 兼容旧引用
 
@@ -91,6 +91,8 @@ def create_execution(pid: int, body: schemas.ExecutionCreate, db: Session = Depe
     case = next((c for c in cases.scan_api_cases(repo) if c["id"] == body.api_case_id), None)
     if not case:
         raise HTTPException(404, f"接口用例 {body.api_case_id} 不存在")
+    if case.get("parse_error"):
+        raise HTTPException(400, f"接口用例文件解析失败，先修文件: {case['parse_error']}")
     if case.get("status") == "deprecated":
         raise HTTPException(
             400, f"接口用例 {body.api_case_id} 已 deprecated，不能执行"
@@ -185,6 +187,19 @@ def get_batch(pid: int, bid: int, db: Session = Depends(get_db)):
     if not batch or batch.project_id != pid:
         raise HTTPException(404, "批次不存在")
     return batch_out(db, batch)
+
+
+@router.post("/execution-batches/{bid}/cancel")
+def cancel_batch(bid: int, db: Session = Depends(get_db)):
+    """取消批次：未开始的用例标 cancelled，运行中的在步骤检查点停（teardown 照跑）。"""
+    batch = db.get(models.ExecutionBatch, bid)
+    if not batch:
+        raise HTTPException(404, "批次不存在")
+    if batch.status != "running":
+        raise HTTPException(409, f"批次状态 {batch.status}，不可取消")
+    if not batches.cancel_batch(bid):
+        raise HTTPException(409, "批次不在本进程运行中（可能已结束或后端重启过）")
+    return {"batch_id": bid, "cancelling": True}
 
 
 @router.get("/execution-batches/{bid}")

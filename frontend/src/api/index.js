@@ -66,6 +66,7 @@ export const api = {
   createBatch: (pid, body) => http.post(`/projects/${pid}/execution-batches`, body).then(r => r.data),
   batches: (pid) => http.get(`/projects/${pid}/execution-batches`).then(r => r.data),
   batch: (pid, bid) => http.get(`/projects/${pid}/execution-batches/${bid}`).then(r => r.data),
+  cancelBatch: (bid) => http.post(`/execution-batches/${bid}/cancel`).then(r => r.data),
   exportFunctionalCases: (pid, format) => `/api/projects/${pid}/functional-cases/export?format=${format}`,
   auditLogs: (pid) => http.get(`/projects/${pid}/audit-logs`).then(r => r.data),
   dependencies: (pid) => http.get(`/projects/${pid}/dependencies`).then(r => r.data),

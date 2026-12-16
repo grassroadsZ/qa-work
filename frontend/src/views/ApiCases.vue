@@ -25,10 +25,12 @@
       <template #header>
         <strong>批次 #{{ batch.id }}</strong>
         <UBadge size="sm" style="margin-left:8px" :color="batch.status === 'completed' ? (batch.failed_count ? 'error' : 'success') : 'warning'">
-          {{ batch.status === 'completed' ? '已完成' : '执行中' }}</UBadge>
+          {{ batch.status === 'completed' ? '已完成' : batch.status === 'cancelled' ? '已取消' : '执行中' }}</UBadge>
         <span style="margin-left:12px">进度 {{ batch.finished_count }}/{{ batch.total_count }}
           · 通过 {{ batch.counts.passed }} · 失败 {{ batch.counts.failed + batch.counts.error }}
           · 跳过 {{ batch.counts.skipped }} · 并发 {{ batch.filter.concurrency }}</span>
+        <UButton v-if="batch.status === 'running'" color="error" variant="outline"
+                 size="sm" style="margin-left:12px" @click="cancelBatch">取消批次</UButton>
         <UButton v-if="batch.status === 'completed' && batch.failed_count" color="primary" variant="outline"
                  size="sm" style="margin-left:12px" :loading="batchRunning" @click="rerunFailed">
           重跑失败（{{ batch.failed_count }} 条）</UButton>
@@ -184,6 +186,10 @@ async function execute(row) {
 }
 function toChat(row) {
   router.push({ path: '/chat', query: { prefill: `调整接口用例 ${row.id}《${row.title}》：` } })
+}
+async function cancelBatch() {
+  try { await api.cancelBatch(batch.value.id); message.success('已请求取消，未开始的用例将跳过') }
+  catch (e) { message.error(errText(e)) }
 }
 async function rerunFailed() {
   const ids = [...new Set((batch.value?.executions || [])

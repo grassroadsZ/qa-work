@@ -72,7 +72,10 @@ def expand_env(value):
 
 
 # ---------- JSONPath 子集：data.token / data.items[0].id / $.data[*].id ----------
-def jsonpath_get(data, path: str):
+MISSING = object()  # 区分「字段缺失」与「字段值为 null」
+
+
+def jsonpath_get(data, path: str, missing=None):
     p = str(path or "").strip()
     if p.startswith("$."):
         p = p[2:]
@@ -102,7 +105,7 @@ def jsonpath_get(data, path: str):
                 nxt.append(node[tok])
         cur = nxt
         if not cur:
-            return None
+            return missing
     return cur[0] if len(cur) == 1 else cur
 
 
@@ -114,7 +117,23 @@ def _decimal(value):
         return None
 
 
-def compare(op: str, actual, expected) -> bool:
+KNOWN_OPS = ("eq", "ne", "gt", "ge", "lt", "le", "contains", "empty", "not_empty",
+             "exists", "not_exists", "length_eq", "length_gt", "length_ge",
+             "length_lt", "length_le", "approx", "eq_delta")
+
+
+def compare(op: str, actual, expected, tolerance=None) -> bool:
+    if op.startswith("length_"):
+        if not isinstance(actual, (list, tuple, dict, str)):
+            return False
+        return compare(op[len("length_"):], len(actual), expected)
+    if op == "approx":
+        da, de = _decimal(actual), _decimal(expected)
+        tol = _decimal(tolerance) if tolerance is not None else Decimal("0.01")
+        return da is not None and de is not None and abs(da - de) <= tol
+    if op in ("eq", "ne") and (isinstance(actual, bool) or isinstance(expected, bool)):
+        eq = isinstance(actual, bool) and isinstance(expected, bool) and actual == expected
+        return eq if op == "eq" else not eq
     if op == "not_empty":
         return actual not in (None, "", [], {})
     if op == "empty":
@@ -292,8 +311,23 @@ def eval_assertions(ctx: Context, step: dict, resp_status, resp_body, duration_m
                 item["actual"] = duration_ms
                 item["passed"] = compare(op, duration_ms, a.get("value"))
             elif atype == "jsonpath":
-                item["actual"] = jsonpath_get(resp_body, a.get("path") or "")
-                item["passed"] = compare(op, item["actual"], a.get("value"))
+                _actual = jsonpath_get(resp_body, a.get("path") or "", missing=MISSING)
+                if op not in KNOWN_OPS:
+                    item.update(actual=None if _actual is MISSING else _actual, passed=False,
+                                message=f"断言 op={op} 不支持（可用: {', '.join(KNOWN_OPS)}）")
+                elif _actual is MISSING:
+                    item.update(actual=None, passed=(op == "not_exists"),
+                                message="" if op == "not_exists" else
+                                f"路径 {a.get('path')} 不存在（字段缺失，与值为 null 不同）")
+                elif op == "exists":
+                    item.update(actual=_actual, passed=True)
+                elif op == "not_exists":
+                    item.update(actual=_actual, passed=False,
+                                message=f"路径 {a.get('path')} 存在，实际 {_actual!r}")
+                else:
+                    item["actual"] = _actual
+                    item["passed"] = compare(op, _actual, a.get("value"),
+                                             tolerance=a.get("tolerance"))
             elif atype == "db":
                 _eval_db_assert(ctx, a, item)
             else:
@@ -410,15 +444,29 @@ def _extract_vars(step: dict, raw_body, raw_headers: dict):
             value = (raw_headers or {}).get(str(spec["header"]).lower())
         else:
             path = spec.get("path") or spec.get("jsonpath") if isinstance(spec, dict) else spec
-            value = jsonpath_get(raw_body, path or "")
-        if value is None:
+            value = jsonpath_get(raw_body, path or "", missing=MISSING)
+        if value is MISSING or value is None and isinstance(spec, dict) and spec.get("header"):
             return None
         out[var] = value
     return out
 
+def _mask_extract(step: dict, extracted: dict) -> dict:
+    """提取变量脱敏：变量名或来源路径任一敏感即打码（tok 提取自 data.token 也打码）。"""
+    out = {}
+    for var, value in (extracted or {}).items():
+        spec = (step.get("extract") or {}).get(var)
+        src = spec.get("header") or spec.get("path") or "" if isinstance(spec, dict) else str(spec or "")
+        if mask.is_sensitive_key(var) or mask.is_sensitive_key(str(src).rsplit(".", 1)[-1]):
+            out[var] = mask.MASK if value not in (None, "") else value
+        else:
+            out[var] = mask.mask_value(value, var)
+    return out
+
+
 class Runner:
     def __init__(self, repo: Path, env: dict, execution_id: int, transport=None,
-                 login_cache: LoginCache | None = None):
+                 login_cache: LoginCache | None = None, cancel_event=None):
+        self.cancel_event = cancel_event
         self.ctx = Context(repo, env, execution_id)
         self.env = env
         self.client = httpx.Client(timeout=30, transport=transport, follow_redirects=True, trust_env=False)
@@ -547,24 +595,43 @@ class Runner:
                    "body_type": body_type,
                    "body": mask.mask_value(form if form is not None else body),
                    "files": file_report}
+        try:
+            timeout = float(step.get("timeout") or 30)
+        except (TypeError, ValueError):
+            raise StepError(f"步骤 timeout={step.get('timeout')!r} 不是数字（秒）", request=request)
+        follow = step.get("follow_redirects")
         started = time.time()
         try:
             resp = self.client.request(method, url, headers=headers, params=query or None,
                                        json=body if form is None and body is not None else None,
                                        data=form if not files and content is None else None,
                                        files=files or None, content=content,
-                                       timeout=float(step.get("timeout") or 30))
+                                       follow_redirects=True if follow is None else bool(follow),
+                                       timeout=timeout)
         except httpx.HTTPError as e:
-            raise StepError(f"请求失败 {method} {url}: {type(e).__name__} {e}",
-                            request=request) from e
+            raise StepError(f"请求失败 {method} {mask.mask_url(url)}（超时阈值 {timeout:g}s）: "
+                            f"{type(e).__name__} {e}", request=request) from e
         duration = int((time.time() - started) * 1000)
         try:
             resp_body = resp.json()
         except ValueError:
-            resp_body = resp.text[:10000]
+            resp_body = resp.text
+        # 报告体截断：原始体供断言/提取，报告只存前 200KB 并标注，防大包撑爆报告/内存
+        report_body, truncated = resp_body, False
+        if isinstance(resp_body, str) and len(resp_body) > 200_000:
+            report_body = resp_body[:200_000] + f"\n…（响应文本共 {len(resp_body)} 字符，报告截断）"
+            truncated = True
+        elif not isinstance(resp_body, str):
+            _dump = json.dumps(resp_body, ensure_ascii=False, default=str)
+            if len(_dump) > 200_000:
+                report_body = _dump[:200_000] + f"\n…（响应 JSON 共 {len(_dump)} 字符，报告截断，断言/提取仍用完整响应）"
+                truncated = True
         response = {"status_code": resp.status_code,
                     "headers": mask.mask_value(dict(resp.headers)),
-                    "body": mask.mask_value(resp_body)}
+                    "body": mask.mask_value(report_body), "truncated": truncated,
+                    "redirects": [{"status_code": h.status_code,
+                                   "location": mask.mask_url(h.headers.get("location", ""))}
+                                  for h in resp.history]}
         return request, response, resp_body, duration, dict(resp.headers)
 
     def _request_step(self, step: dict, phase: str, skip_auth=False, prebuilt=None) -> dict:
@@ -669,7 +736,7 @@ class Runner:
                 else:
                     extracted[var] = one[var]
             self.ctx.vars[step.get("name", "")] = extracted
-            record["extract"] = mask.mask_value(extracted)
+            record["extract"] = _mask_extract(step, extracted)
             record["duration_ms"] = int((time.time() - started) * 1000) or record["duration_ms"]
             record.update(depth=depth, include_path=include_path,
                           case_id=include_path[-1] if include_path else None)
@@ -703,7 +770,7 @@ class Runner:
                 return {"phase": phase, "name": step.get("name", ""), "api": step.get("api", ""),
                         "status": "passed", "duration_ms": 0, "attempts": 0,
                         "request": {}, "response": {}, "assertions": [],
-                        "extract": mask.mask_value(cached["vars"]), "error": None,
+                        "extract": _mask_extract(step, cached["vars"]), "error": None,
                         "login": True, "login_reused": True,
                         "message": "登录态复用批次缓存，未重复登录",
                         "depth": depth, "include_path": include_path,
@@ -722,7 +789,7 @@ class Runner:
                 record["error"] = (record.get("error") or "") + "登录提取变量失败：响应无对应字段；"
                 extracted = {}
             self.ctx.vars[step.get("name", "")] = extracted
-            record["extract"] = mask.mask_value(extracted)
+            record["extract"] = _mask_extract(step, extracted)
             record["login"] = True
             record["login_reused"] = False
             if record["status"] == "passed":
@@ -742,8 +809,12 @@ class Runner:
         records, failed_phase = [], None
         for phase in phases:
             for step in case.get(phase) or []:
+                if (self.cancel_event is not None and self.cancel_event.is_set()
+                        and phase != "teardown" and not failed_phase):
+                    failed_phase = "cancelled"
                 if failed_phase and phase != "teardown":
-                    rec = _skipped(step, phase, f"{failed_phase} 阶段已失败，未执行")
+                    rec = _skipped(step, phase, "已取消，未执行" if failed_phase == "cancelled"
+                                   else f"{failed_phase} 阶段已失败，未执行")
                     rec.update(depth=depth, include_path=include_path,
                                case_id=include_path[-1] if include_path else None)
                     records.append(rec)
@@ -970,7 +1041,7 @@ def _skipped(step: dict, phase: str, reason: str) -> dict:
 
 
 def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=None,
-             login_cache: LoginCache | None = None) -> dict:
+             login_cache: LoginCache | None = None, cancel_event=None) -> dict:
     """执行一条接口用例，返回脱敏报告 dict（不落盘，调用方写文件+落库）。"""
     started = time.time()
     started_at = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="milliseconds")
@@ -988,7 +1059,8 @@ def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=Non
                            for phase, steps in sections for s in steps]
         return _finish(report, started)
 
-    runner = Runner(repo, env, execution_id, transport=transport, login_cache=login_cache)
+    runner = Runner(repo, env, execution_id, transport=transport, login_cache=login_cache,
+                    cancel_event=cancel_event)
     try:
         records, failed_phase = runner._run_sections(
             case, ("setup", "steps", "teardown"), 0, [case.get("id")])
@@ -997,7 +1069,10 @@ def run_case(repo: Path, env: dict, case: dict, execution_id: int, transport=Non
         report["steps"] += deferred_records
         if deferred_failed and not failed_phase:
             failed_phase = "teardown"
-        if failed_phase:
+        if failed_phase == "cancelled":
+            report.update(status="cancelled", failure_phase="cancelled",
+                          message="已取消：后续步骤未执行")
+        elif failed_phase:
             bad = _first_bad(report["steps"])
             report["status"] = "error" if bad["status"] == "error" else "failed"
             report["failure_phase"] = failed_phase

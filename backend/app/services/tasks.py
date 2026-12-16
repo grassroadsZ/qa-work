@@ -75,6 +75,10 @@ def _resolve_env(db, project, args):
     if env_id:
         env = db.get(models.Environment, int(env_id))
         if env and env.project_id == project.id:
+            # 环境删后新建会复用 id：确认时存了名字快照则必须一致，防静默换环境
+            snap = args.get("environment_name")
+            if snap and env.name != snap:
+                return None
             return env
         return None
     envs = _envs(db, project.id)
@@ -341,6 +345,7 @@ def confirm_task(db, task, body: schemas.TaskConfirm):
                                  if scope.get("environment_count") else
                                  "项目还没有环境，先在环境页创建")
             args["environment_id"] = env.id
+            args["environment_name"] = env.name
             if scope.get("is_production") and not body.confirm_production:
                 raise ValueError(f"目标环境「{env.name}」是生产环境，需二次确认勾选")
         if step.tool == "inspect_apis" and scope.get("write_methods") \
@@ -745,9 +750,14 @@ async def _execute_step(db, task, step, project) -> dict:
             # 没指定时退到最近一个已完成的巡检步骤）
             prev_steps = [s for s in _steps(db, task) if s.id != step.id
                           and s.tool == "inspect_apis" and s.status == "done"]
-            src = next((s for s in prev_steps
-                        if s.step_key == args.get("failed_from_step")), None) \
-                or (prev_steps[-1] if prev_steps else None)
+            if args.get("failed_from_step"):
+                src = next((s for s in prev_steps
+                            if s.step_key == args["failed_from_step"]), None)
+                if src is None:
+                    raise ValueError(f"依赖的巡检步骤 {args['failed_from_step']} 未完成"
+                                     "（失败/跳过/不存在），不能用其他巡检的失败清单替代")
+            else:
+                src = prev_steps[-1] if prev_steps else None
             if src and src.result_json:
                 keys = [f["api_key"] for f in
                         (json.loads(src.result_json).get("failures") or [])]

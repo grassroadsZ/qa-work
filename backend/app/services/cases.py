@@ -29,6 +29,8 @@ def parse_functional_case(path: Path) -> dict:
         raise ValueError(f"{path.name}: 缺少 frontmatter")
     _, fm, _body = text.split("---", 2)
     data = yaml_load(fm) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path.name}: frontmatter 不是对象")
     data["file"] = path.name
     for vp in data.get("verification_points") or []:
         vp["point_hash"] = point_hash(vp.get("expect", ""))
@@ -40,13 +42,13 @@ def render_functional_case(data: dict) -> str:
     for vp in fm.get("verification_points") or []:
         vp.pop("point_hash", None)
     lines = ["---", yaml.safe_dump(fm, allow_unicode=True, sort_keys=False).strip(), "---", "",
-             f"# {data['id']} {data['title']}", "", "## 前置条件"]
+             f"# {data.get('id', '')} {data.get('title', '')}", "", "## 前置条件"]
     lines += [f"{i}. {p}" for i, p in enumerate(data.get("preconditions") or [], 1)]
     lines += ["", "## 操作步骤"]
     lines += [f"{i}. {s}" for i, s in enumerate(data.get("steps") or [], 1)]
     lines += ["", "## 验证点"]
-    lines += [f"- **{vp['id']}**" + (f"（{vp['requirement_point']}）" if vp.get("requirement_point") else "")
-              + f"：{vp['expect']}" for vp in data.get("verification_points") or []]
+    lines += [f"- **{vp.get('id', '')}**" + (f"（{vp['requirement_point']}）" if vp.get("requirement_point") else "")
+              + f"：{vp.get('expect', '')}" for vp in data.get("verification_points") or []]
     if data.get("requirement_points"):
         lines += ["", "## 所属需求点", "、".join(data["requirement_points"])]
     return "\n".join(lines) + "\n"
@@ -55,6 +57,8 @@ def render_functional_case(data: dict) -> str:
 def parse_api_case(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
     data = yaml_load(text) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path.name}: 用例 YAML 顶层不是对象")
     data["file"] = path.name
     data["raw_yaml"] = text
     return data
@@ -103,7 +107,13 @@ def scan_cached(directory: Path, pattern: str, parse) -> list[dict]:
         if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
             out.append(hit[2])
         else:
-            parsed = parse(path)  # 解析失败不入缓存，异常照原样抛
+            try:
+                parsed = parse(path)
+            except Exception as e:  # 单个坏文件不拖垮全项目：占位条目带文件名+原因
+                parsed = {"id": path.stem, "title": f"（文件解析失败）{path.name}",
+                          "file": path.name, "status": "broken",
+                          "parse_error": f"{path.name}: {type(e).__name__} {e}",
+                          "verification_points": [], "steps": [], "covers": []}
             fresh[path.name] = (st.st_mtime_ns, st.st_size, parsed)
             out.append(parsed)
     with _scan_lock:

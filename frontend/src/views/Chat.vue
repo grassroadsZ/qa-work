@@ -34,7 +34,7 @@
             <UBadge size="sm" :color="{ user: 'primary', assistant: 'success', system: 'neutral' }[m.role]">
               {{ { user: '我', assistant: 'AI', system: '系统' }[m.role] }}{{ m.model_name ? ' · ' + m.model_name : '' }}
             </UBadge>
-            <div style="white-space:pre-wrap;margin:6px 0">{{ m.content }}</div>
+            <div class="msg-content">{{ m.content }}</div>
             <div v-if="m.referenced_files?.length" style="margin:4px 0">
               <UBadge color="warning" v-for="f in m.referenced_files" :key="f" size="sm" style="margin-right:4px">@{{ f }}</UBadge>
             </div>
@@ -217,6 +217,7 @@ async function loadList() {
 }
 async function open(id) {
   cid.value = id
+  localStorage.setItem(`qa-conv-${props.pid}`, String(id))
   conv.value = await api.conversation(id)
   messages.value = conv.value.messages
   autoConfirm.value = conv.value.auto_confirm_plan
@@ -256,7 +257,7 @@ function showTaskCard(m) {
 }
 async function sendText(text) { input.value = text; await send() }
 async function send() {
-  if (!input.value.trim()) return
+  if (busy.value || !input.value.trim()) return  // 生成中 Enter 连发守卫
   if (!cid.value) await newConv()
   busy.value = true
   try {
@@ -362,7 +363,9 @@ function scroll() { nextTick(() => { if (scrollBox.value) scrollBox.value.scroll
 onMounted(async () => {
   if (!props.pid) return
   await loadList()
-  if (conversations.value.length) await open(conversations.value[0].id)
+  const saved = Number(localStorage.getItem(`qa-conv-${props.pid}`))
+  const target = conversations.value.find(c => c.id === saved) || conversations.value[0]
+  if (target) await open(target.id)
   if (route.query.prefill && route.query.autosend) await send()  // 报告页 AI 分析跳对话自动发送
 })
 </script>
@@ -379,7 +382,8 @@ onMounted(async () => {
 .messages { flex: 1; overflow: auto; padding-right: 6px; }
 .msg { display: flex; margin: 12px 0; }
 .msg.user { justify-content: flex-end; }
-.bubble { max-width: min(860px, 92%); background: #fff; border: 1px solid #e8e8ed;
+.msg-content { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+.bubble { min-width: 0; max-width: min(860px, 92%); background: #fff; border: 1px solid #e8e8ed;
   border-radius: 16px; padding: 20px 24px; }
 .msg.user .bubble { background: #f5f5f7; border-color: #e8e8ed; border-bottom-right-radius: 4px; }
 .msg.assistant .bubble { border-bottom-left-radius: 4px; }

@@ -39,6 +39,8 @@ def parse_kb(path: Path, repo: Path | None = None) -> dict:
         parts = text.split("---", 2)
         if len(parts) == 3:
             data = yaml.safe_load(parts[1]) or {}
+            if not isinstance(data, dict):
+                data = {}
             body = parts[2].strip()
     rel = str(path.relative_to(repo)) if repo else f"knowledge/{path.name}"
     data.setdefault("id", path.stem)

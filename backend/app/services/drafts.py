@@ -45,6 +45,9 @@ def _normalize(db, repo, kind, payload, parent=None, project_id=None):
         p["id"] = parent.target_asset_id
     elif not p.get("id"):
         p["id"] = next_asset_id(db, repo, kind, project_id)
+    _prefix = _KIND_DIR.get(kind, ("", ""))[0]
+    if _prefix and not re.fullmatch(rf"{_prefix}-\d+", str(p["id"])):
+        raise ValueError(f"草案 id 格式不合法: {p['id']!r}（应为 {_prefix}-数字，防路径穿越写仓外）")
     if kind == "knowledge":
         from datetime import date as _date
         p["content"] = str(p.get("content") or p.get("body") or "")
@@ -92,7 +95,7 @@ _AC_TOP_KEYS = ("id", "title", "status", "version", "tags", "requires_trading_ho
 _POINT_RE = re.compile(r"FC-\d+-V\d+$")
 _AC_STEP_KEYS = ("name", "api", "include", "params", "body", "query", "path_params",
                  "headers", "extract", "assert", "poll", "on_failure", "body_type", "login",
-                 "teardown_policy", "timeout", "form", "files")
+                 "teardown_policy", "timeout", "form", "files", "follow_redirects")
 
 
 def _wrap_param_specs(node: dict) -> dict:
@@ -257,8 +260,19 @@ async def create_draft(db: Session, project, kind: str, payload: dict, conversat
     """AI 产出唯一入口：门禁 Error 时（AI 路径）自动自愈最多 2 次，再跑 reviewer 审稿。"""
     if kind not in DRAFT_KINDS:
         raise ValueError(f"未知草案类型 {kind}（可选: {', '.join(DRAFT_KINDS)}）")
-    if not payload:
-        raise ValueError(f"{kind} 草案 payload 不能为空")
+    if not payload or not isinstance(payload, dict):
+        raise ValueError(f"{kind} 草案 payload 必须是非空对象")
+    for _field in ("steps", "setup", "teardown", "covers", "verification_points",
+                   "preconditions", "requirement_points"):
+        if _field in payload and payload[_field] is not None \
+                and not isinstance(payload[_field], list):
+            raise ValueError(f"{kind} 草案 {_field} 必须是列表，收到 {type(payload[_field]).__name__}")
+    for _field in ("steps", "setup", "teardown") if kind == "api_case" else ():
+        for _i, _st in enumerate(payload.get(_field) or []):
+            if not isinstance(_st, dict):
+                raise ValueError(f"{kind} 草案 {_field}[{_i}] 必须是对象")
+            if isinstance(_st.get("assert"), str):
+                raise ValueError(f"{kind} 草案 {_field}[{_i}].assert 必须是断言列表，不是字符串")
     repo = Path(project.asset_repo_path)
     payload = _normalize(db, repo, kind, payload, parent, project.id)
     heal_history, result = [], gates.run_gates(repo, kind, payload)
@@ -316,11 +330,19 @@ async def _run_review(db, repo, draft):
                 db.commit()
 
 
+def _render_safe(draft) -> str:
+    try:
+        return _render_text(draft.kind, json.loads(draft.payload_json))
+    except Exception as e:  # 坏草案不毒化列表：回退 YAML 原文并标注
+        return f"# 渲染失败: {type(e).__name__} {e}\n" + yaml.safe_dump(
+            json.loads(draft.payload_json), allow_unicode=True, sort_keys=False)
+
+
 def draft_out(db: Session, draft: models.Draft, with_versions=True) -> dict:
     out = {"id": draft.id, "project_id": draft.project_id, "conversation_id": draft.conversation_id,
            "kind": draft.kind, "target_asset_id": draft.target_asset_id,
            "payload": json.loads(draft.payload_json),
-           "payload_text": _render_text(draft.kind, json.loads(draft.payload_json)),
+           "payload_text": _render_safe(draft),
            "gate_result": json.loads(draft.gate_result_json or "{}"),
            "diff": json.loads(draft.diff_json) if draft.diff_json else None,
            "review_status": draft.review_status, "status": draft.status,
@@ -357,6 +379,9 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
     old_ac = None
     commit_paths_list = []
     async with git_repo.repo_lock(str(repo)):
+        db.refresh(draft)
+        if draft.status != "pending":
+            return {"ok": False, "code": 409, "message": f"草案状态 {draft.status} 不可采纳"}
         if draft.kind == "functional_case":
             rel = f"functional-cases/{payload['id']}.md"
             existing = next((f for f in cases.scan_functional_cases(repo) if f["id"] == payload["id"]), None)
@@ -405,6 +430,9 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
         label = {"functional_case": "功能用例", "custom_function": "自定义函数",
                  "knowledge": "知识条目"}.get(
             draft.kind, "接口用例")
+        _target = (repo / rel).resolve()
+        if repo.resolve() not in _target.parents:
+            raise ValueError(f"采纳目标越界: {rel}")
         commit = git_repo.commit_paths(repo, f"feat: 采纳{label} {payload['id']} {payload.get('title', '')}", commit_paths_list or [rel])
     draft.status = "adopted"
     draft.payload_json = json.dumps(payload, ensure_ascii=False)
@@ -464,6 +492,10 @@ async def maybe_distill_requirement(db, project, req_file, conversation_id=None)
 
 
 def discard_draft(db: Session, project, draft: models.Draft) -> dict:
+    db.refresh(draft)
+    if draft.status != "pending":
+        return {"ok": False, "code": 409, "message": f"草案状态 {draft.status} 不可弃用",
+                "draft": draft_out(db, draft)}
     draft.status = "discarded"
     db.add(models.AuditLog(project_id=project.id, action="discard_draft", target_type=draft.kind,
                            target_id=draft.target_asset_id,

@@ -12,7 +12,8 @@ for _k in ("no_proxy", "NO_PROXY"):
             _parts.append(_must)
     os.environ[_k] = ",".join(_parts)
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -22,6 +23,12 @@ from .routers import contracts, conversations, environments, executions, knowled
 from .services import ai, backup, scheduler, tasks as task_svc
 
 app = FastAPI(title="qa-work")
+
+
+@app.exception_handler(ValueError)
+async def _value_error(_request: Request, exc: ValueError):
+    # 服务层校验错误统一 422 带原因，不裸 500
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
 app.include_router(projects.router)
 app.include_router(contracts.router)
 app.include_router(conversations.router)
