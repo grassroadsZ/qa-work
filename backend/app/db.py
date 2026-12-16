@@ -84,6 +84,8 @@ def _migrate():
                               ("callback_error", "TEXT"),
                               ("schedule_id", "INTEGER")],
         "messages": [("task_id", "INTEGER")],
+        "environments": [("version", "INTEGER DEFAULT 1")],
+        "drafts": [("base_asset_hash", "VARCHAR(64)")],
     }
     with engine.begin() as conn:
         for table, cols in additions.items():

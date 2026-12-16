@@ -2,6 +2,7 @@ from __future__ import annotations
 """草案服务：create_draft（门禁+自愈+审稿）、版本链、结构化 diff、采纳落盘/弃用。"""
 import copy
 import difflib
+import hashlib
 import json
 import logging
 import re
@@ -258,6 +259,19 @@ def _diff_json(kind, parent_payload, payload):
                       ensure_ascii=False)
 
 
+def _asset_rel(kind: str, payload: dict) -> str:
+    if kind == "custom_function":
+        return f"functions/{payload.get('filename') or 'project_funcs.py'}"
+    dirname = _KIND_DIR.get(kind, ("AC", "api-cases"))[1]
+    ext = "yaml" if kind == "api_case" else "md"
+    return f"{dirname}/{payload.get('id')}.{ext}"
+
+
+def _asset_hash(repo: Path, kind: str, payload: dict) -> str:
+    f = repo / _asset_rel(kind, payload)
+    return hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else ""
+
+
 async def create_draft(db: Session, project, kind: str, payload: dict, conversation_id=None,
                        parent: models.Draft | None = None, heal: bool = False) -> models.Draft:
     """AI 产出唯一入口：门禁 Error 时（AI 路径）自动自愈最多 2 次，再跑 reviewer 审稿。"""
@@ -302,7 +316,8 @@ async def create_draft(db: Session, project, kind: str, payload: dict, conversat
         version=(parent.version + 1) if parent else 1,
         parent_draft_id=parent.id if parent else None,
         model_name=settings_model(), prompt_version=ai.PROMPT_VERSION,
-        references_json=json.dumps(payload.get("references") or [], ensure_ascii=False))
+        references_json=json.dumps(payload.get("references") or [], ensure_ascii=False),
+        base_asset_hash=_asset_hash(repo, kind, payload))
     db.add(draft)
     db.commit()
     db.refresh(draft)
@@ -398,6 +413,17 @@ async def adopt_draft(db: Session, project, draft: models.Draft, confirm_warning
         db.refresh(draft)
         if draft.status != "pending":
             return {"ok": False, "code": 409, "message": f"草案状态 {draft.status} 不可采纳"}
+        # 双草案先后采纳：本草案基于的资产版本已被其他采纳/编辑改过时拒绝，
+        # 不静默覆盖先采纳的修改（append 型函数草案是追加，不覆盖，豁免；
+        # 存量草案 base_asset_hash 为 NULL 未知，不校验）
+        if draft.base_asset_hash is not None and not (
+                draft.kind == "custom_function" and payload.get("append")):
+            if _asset_hash(repo, draft.kind, payload) != draft.base_asset_hash:
+                return {"ok": False, "code": 409,
+                        "message": f"资产 {payload.get('id') or payload.get('filename')} "
+                                   "在草案生成后已被其他采纳或编辑更新，本草案基于旧版本，"
+                                   "采纳会覆盖先前的修改，已拒绝。请查看当前版本后"
+                                   "手动编辑本草案合并，或弃用后基于最新版重新生成"}
         if draft.kind == "functional_case":
             rel = f"functional-cases/{payload['id']}.md"
             existing = next((f for f in cases.scan_functional_cases(repo) if f["id"] == payload["id"]), None)

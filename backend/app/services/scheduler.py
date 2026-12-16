@@ -91,7 +91,13 @@ def _tick():
             project = db.get(models.Project, sch.project_id)
             env = db.get(models.Environment, sch.environment_id)
             if not project or not env:
+                # 环境/项目已删：停用并留审计，不静默消失、不换环境执行
                 sch.enabled = False
+                sch.next_run_at = None
+                from . import audit
+                audit.add(db, sch.project_id, "schedule_disabled_missing_env",
+                          "schedule", sch.id,
+                          detail={"name": sch.name, "environment_id": sch.environment_id})
                 db.commit()
                 continue
             f = json.loads(sch.filter_json or "{}")

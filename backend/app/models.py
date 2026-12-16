@@ -38,6 +38,7 @@ class Environment(Base):
     db_config_json: Mapped[str] = mapped_column(Text, nullable=True)  # 只读连接，密码走环境变量引用
     account_pool_json: Mapped[str] = mapped_column(Text, default="{}")
     webhook_url: Mapped[str] = mapped_column(String(500), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)  # 乐观锁：并发编辑后写不静默覆盖先写
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
 
@@ -114,6 +115,9 @@ class Draft(Base):
     prompt_version: Mapped[str] = mapped_column(String(100), nullable=True)
     references_json: Mapped[str] = mapped_column(Text, default="[]")
     adopted_commit_hash: Mapped[str] = mapped_column(String(100), nullable=True)
+    # 草案创建时目标资产文件哈希（""=当时不存在，NULL=存量草案未知不校验）：
+    # 采纳时资产已被其他草案/编辑改过则 409，不静默覆盖
+    base_asset_hash: Mapped[str] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
 

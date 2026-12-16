@@ -36,6 +36,7 @@ def env_out(e: models.Environment) -> dict:
             json.loads(e.db_config_json))) if e.db_config_json else None,
         "account_pool": mask.mask_value(json.loads(e.account_pool_json or "{}")),
         "webhook_url": mask.mask_url(e.webhook_url),
+        "version": e.version or 1,
         "created_at": e.created_at.isoformat() if e.created_at else None,
     }
 
@@ -116,6 +117,9 @@ def update_environment(pid: int, eid: int, body: schemas.EnvironmentUpdate,
     e = db.get(models.Environment, eid)
     if not e or e.project_id != pid:
         raise HTTPException(404, "环境不存在")
+    if body.version is not None and body.version != (e.version or 1):
+        raise HTTPException(409, f"环境「{e.name}」已被他人修改（当前版本 v{e.version or 1}），"
+                                 "请刷新后重新编辑，避免覆盖他人的修改")
     old = {"headers": json.loads(e.headers_json or "{}"),
            "db_config": json.loads(e.db_config_json) if e.db_config_json else None,
            "account_pool": json.loads(e.account_pool_json or "{}")}
@@ -135,6 +139,7 @@ def update_environment(pid: int, eid: int, body: schemas.EnvironmentUpdate,
         e.webhook_url = body.webhook_url or None
     _validate(json.loads(e.base_urls_json or "{}"),
               json.loads(e.db_config_json) if e.db_config_json else None)
+    e.version = (e.version or 1) + 1
     audit.add(db, pid, "update_environment", "environment", e.id, detail={"name": e.name})
     db.commit()
     db.refresh(e)
@@ -166,10 +171,18 @@ def delete_environment(pid: int, eid: int, db: Session = Depends(get_db)):
     e = db.get(models.Environment, eid)
     if not e or e.project_id != pid:
         raise HTTPException(404, "环境不存在")
-    audit.add(db, pid, "delete_environment", "environment", eid, detail={"name": e.name})
+    # 引用该环境的定时任务一并停用并明示，不留到调度 tick 静默停用/run-now 500
+    referencing = db.query(models.Schedule).filter_by(
+        project_id=pid, environment_id=eid).all()
+    disabled = [{"id": s.id, "name": s.name} for s in referencing if s.enabled]
+    for s in referencing:
+        s.enabled = False
+        s.next_run_at = None
+    audit.add(db, pid, "delete_environment", "environment", eid,
+              detail={"name": e.name, "disabled_schedules": disabled})
     db.delete(e)
     db.commit()
-    return {"ok": True, "id": eid}
+    return {"ok": True, "id": eid, "disabled_schedules": disabled}
 
 
 @router.get("/projects/{pid}/environments/{eid}/account-leases")

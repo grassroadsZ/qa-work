@@ -31,6 +31,7 @@ class EnvironmentUpdate(BaseModel):
     db_config: dict | None = None
     account_pool: dict | None = None
     webhook_url: str | None = None
+    version: int | None = None  # 乐观锁：打开编辑时的环境版本，冲突回 409
 
 
 class ExecutionCreate(BaseModel):
@@ -146,6 +147,7 @@ class RequirementPointUpdate(BaseModel):
     source_excerpt: str | None = None
     clarifications: str | None = None
     knowledge: list[str] | None = None
+    base_hash: str | None = None  # 乐观锁：打开编辑时的需求点文件哈希，冲突回 409
 
 
 class RequirementPointSuggest(BaseModel):

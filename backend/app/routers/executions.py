@@ -341,6 +341,11 @@ def _schedule(db, pid, sid):
 def update_schedule(pid: int, sid: int, body: schemas.ScheduleUpdate,
                     db: Session = Depends(get_db)):
     sch = _schedule(db, pid, sid)
+    if body.enabled:
+        env = db.get(models.Environment, sch.environment_id)
+        if not env or env.project_id != pid:
+            raise HTTPException(409, "该定时任务引用的环境已被删除，不能启用；"
+                                     "请删除此定时任务或新建引用现存环境的定时任务")
     if body.name is not None:
         sch.name = body.name
     if body.cron_expr is not None or body.interval_seconds is not None:
@@ -374,6 +379,9 @@ def run_schedule_now(pid: int, sid: int, db: Session = Depends(get_db)):
     project = _project(db, pid)
     sch = _schedule(db, pid, sid)
     env = db.get(models.Environment, sch.environment_id)
+    if not env or env.project_id != pid:
+        raise HTTPException(409, "该定时任务引用的环境已被删除，不能触发；"
+                                 "请删除此定时任务或新建引用现存环境的定时任务")
     f = json.loads(sch.filter_json or "{}")
     body = schemas.ExecutionBatchCreate(
         environment_id=env.id, concurrency=f.get("concurrency", 2),

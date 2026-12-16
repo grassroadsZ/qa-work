@@ -271,8 +271,8 @@ function openCreate() {
   showForm.value = true
 }
 function openEdit(row) {
-  form.value = { id: row.id, title: row.title, rule: row.rule, boundary: row.boundary,
-                 requirement: row.requirement, status: row.status }
+  form.value = { id: row.id, base_hash: row.content_hash, title: row.title, rule: row.rule,
+                 boundary: row.boundary, requirement: row.requirement, status: row.status }
   showForm.value = true
 }
 async function save() {
@@ -342,7 +342,7 @@ async function setDeprecated(row, deprecated) {
   busy.value = true
   try {
     await api.updateRequirementPoint(props.pid, row.id,
-      { status: deprecated ? 'deprecated' : 'active' })
+      { status: deprecated ? 'deprecated' : 'active', base_hash: row.content_hash })
     message.success(deprecated ? `需求点 ${row.id} 已废弃` : `需求点 ${row.id} 已恢复`)
     await load()
   } catch (e) { message.error(errText(e)) }

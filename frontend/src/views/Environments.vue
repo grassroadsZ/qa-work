@@ -313,7 +313,7 @@ function parseDb(cfg) {
 }
 function openEdit(row) {
   const kv = (obj) => Object.entries(obj || {}).map(([k, v]) => ({ k, v: String(v) }))
-  form.value = { id: row.id, name: row.name,
+  form.value = { id: row.id, version: row.version, name: row.name,
     baseRows: Object.entries(row.base_urls || {}).map(([service, url]) => ({ service, url })),
     headerRows: kv(row.headers),
     db: parseDb(row.db_config),
@@ -374,7 +374,7 @@ async function save() {
     const account_pool = {}
     for (const r of f.poolRows) if (r.name?.trim())
       account_pool[r.name.trim()] = r.accounts.split(/[,，\s]+/).map(x => x.trim()).filter(Boolean)
-    const body = { name: f.name, base_urls, headers,
+    const body = { name: f.name, base_urls, headers, version: f.version,
                    db_config: buildDb(), account_pool, webhook_url: f.webhook_url || null }
     if (f.id) await api.updateEnvironment(props.pid, f.id, body)
     else await api.createEnvironment(props.pid, body)
@@ -384,7 +384,13 @@ async function save() {
 }
 async function remove(row) {
   try { await confirm(`删除环境「${row.name}」？`) } catch { return }
-  await api.deleteEnvironment(props.pid, row.id); await load()
+  try {
+    const r = await api.deleteEnvironment(props.pid, row.id)
+    if (r.disabled_schedules?.length)
+      message.warning(`环境已删除，引用它的定时任务已停用：${r.disabled_schedules.map(s => s.name).join('、')}`)
+    else message.success('环境已删除')
+  } catch (e) { message.error(errText(e)) }
+  await load()
 }
 onMounted(() => { load(); loadServices() })
 </script>

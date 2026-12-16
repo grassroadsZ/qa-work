@@ -150,14 +150,15 @@ ALLOWED_IMPORTS = {"math", "decimal", "datetime", "random", "hashlib", "hmac", "
 BANNED_NAMES = {"open", "eval", "exec", "compile", "__import__", "input", "globals",
                 "locals", "vars", "getattr", "setattr", "delattr", "hasattr",
                 "breakpoint", "exit", "quit", "help", "memoryview", "object",
-                "super", "type"}
+                "super", "type", "dir"}
 _FORMAT_DUNDER = _re.compile(r"\{[^{}]*__\w+__")
 BANNED_ATTRS = {"system", "popen", "run", "call", "check_output", "connect", "request",
                 "urlopen", "socket", "remove", "unlink", "rmdir", "mkdir", "rename",
                 "write", "writelines", "read", "readline", "readlines", "seek",
                 "truncate", "flush", "close", "send", "recv", "bind", "listen",
                 "accept", "fork", "kill", "execv", "execve", "spawnl", "spawnv",
-                "getenv", "environ", "putenv", "chdir", "listdir", "walk", "glob"}
+                "getenv", "environ", "putenv", "chdir", "listdir", "walk", "glob",
+                "Formatter", "getnode"}
 
 
 def _is_literal(node) -> bool:
@@ -173,6 +174,24 @@ def _is_literal(node) -> bool:
     if isinstance(node, ast.Dict):
         return all(k is not None and _is_literal(k) and _is_literal(v)
                    for k, v in zip(node.keys, node.values))
+    return False
+
+
+def _is_simple_annotation(node) -> bool:
+    """注解在加载期于平台进程求值，只允许类型名/字面量形态，
+    禁调用与运算（time.sleep(...)、"a"*10**9 这类注解会挂/吃爆平台进程）。"""
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (str, type(None)))
+    if isinstance(node, ast.Name):
+        return True
+    if isinstance(node, ast.Attribute):
+        return _is_simple_annotation(node.value)
+    if isinstance(node, ast.Subscript):
+        return _is_simple_annotation(node.value) and _is_simple_annotation(node.slice)
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return all(_is_simple_annotation(e) for e in node.elts)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return _is_simple_annotation(node.left) and _is_simple_annotation(node.right)
     return False
 
 
@@ -214,8 +233,16 @@ def validate_function_code(code: str, filename: str = "project_funcs.py") -> lis
                 errors.append(f"from {node.module or '.'} import 不在白名单，禁止文件/网络/OS 访问")
             if any(a.name == "*" for a in node.names):
                 errors.append("禁止 from ... import *")
+            for a in node.names:
+                if a.name.startswith("_") or a.name in BANNED_NAMES or a.name in BANNED_ATTRS:
+                    errors.append(f"禁止 from {node.module} import {a.name}（反射/文件/网络类能力不在白名单）")
         elif isinstance(node, ast.Name) and node.id in BANNED_NAMES:
             errors.append(f"禁止使用 {node.id}（动态执行/文件/反射类能力不在白名单）")
+        elif isinstance(node, ast.Name) and _re.fullmatch(r"__\w+__", node.id):
+            # 裸 __builtins__/__file__ 等模块魔术名：拿到 __builtins__ 即可动态 import os
+            errors.append(f"禁止使用魔术名 {node.id}（自定义函数只做纯计算）")
+        elif isinstance(node, ast.arg) and _re.fullmatch(r"__\w+__", node.arg):
+            errors.append(f"禁止魔术参数名 {node.arg}")
         elif isinstance(node, ast.Constant) and isinstance(node.value, str) \
                 and _FORMAT_DUNDER.search(node.value):
             # "{0.__class__}".format(x) 绕过 AST 属性检查，能读到魔术属性/globals
@@ -226,11 +253,29 @@ def validate_function_code(code: str, filename: str = "project_funcs.py") -> lis
                 errors.append(f"禁止访问私有/魔术属性 .{node.attr}")
             elif node.attr in BANNED_ATTRS:
                 errors.append(f"禁止调用 .{node.attr}（文件/网络/OS 类能力不在白名单）")
+            elif node.attr in ("format", "format_map") and not (
+                    isinstance(node.value, ast.Constant)
+                    and isinstance(node.value.value, str)):
+                # 动态拼 format 字符串（"+"__cl"+"ass__"、chr 拼）可绕过魔术属性检查读 globals
+                errors.append("format/format_map 只允许字面量字符串模板"
+                              "（动态拼模板可访问魔术属性，禁止）")
         elif isinstance(node, (ast.AsyncFunctionDef, ast.ClassDef, ast.Global, ast.Nonlocal)):
             errors.append(f"禁止 {type(node).__name__}（自定义函数只做纯计算）")
         elif isinstance(node, ast.FunctionDef):
             if node.decorator_list:
                 errors.append(f"函数 {node.name} 禁止装饰器")
+            annotations = [a.annotation for a in
+                           list(node.args.posonlyargs) + list(node.args.args)
+                           + list(node.args.kwonlyargs) if a.annotation]
+            if node.args.vararg and node.args.vararg.annotation:
+                annotations.append(node.args.vararg.annotation)
+            if node.args.kwarg and node.args.kwarg.annotation:
+                annotations.append(node.args.kwarg.annotation)
+            if node.returns:
+                annotations.append(node.returns)
+            if any(not _is_simple_annotation(a) for a in annotations):
+                errors.append(f"函数 {node.name} 注解只允许类型名/字面量"
+                              "（注解在加载期于平台进程求值，禁止调用/运算）")
             for default in list(node.args.defaults) + [d for d in node.args.kw_defaults if d]:
                 if not _is_literal(default):
                     errors.append(f"函数 {node.name} 默认参数只允许字面量"
@@ -256,11 +301,39 @@ def _signature(fn) -> dict:
 _cache: dict[tuple, dict] = {}
 
 
+_SAFE_BUILTIN_NAMES = (
+    "abs all any ascii bin bool bytearray bytes callable chr complex dict divmod "
+    "enumerate filter float format frozenset hash hex int isinstance issubclass iter "
+    "len list map max min next oct ord pow print range repr reversed round set slice "
+    "sorted str sum tuple zip "
+    "ArithmeticError AssertionError AttributeError Exception IndexError KeyError "
+    "LookupError NameError OverflowError RuntimeError StopIteration TypeError "
+    "UnicodeError ValueError ZeroDivisionError").split()
+
+
+def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):
+    """项目函数运行期 import 只放行纯计算白名单（AST 漏检时兜底，
+    动态拼名 import os 也在这里被拦）。"""
+    import builtins as _builtins
+    if level or name.split(".")[0] not in ALLOWED_IMPORTS:
+        raise ImportError(f"import {name} 不在白名单（只允许纯计算模块）")
+    return _builtins.__import__(name, globals, locals, fromlist, level)
+
+
+def _safe_builtins() -> dict:
+    import builtins as _builtins
+    out = {n: getattr(_builtins, n) for n in _SAFE_BUILTIN_NAMES}
+    out["__import__"] = _safe_import
+    return out
+
+
 def _load_module(path: Path):
     mod_name = "qa_work_project_funcs_" + hashlib.sha1(
         f"{path}:{path.stat().st_mtime_ns}:{path.stat().st_size}".encode()).hexdigest()[:12]
     spec = importlib.util.spec_from_file_location(mod_name, path)
     module = importlib.util.module_from_spec(spec)
+    # 受限 builtins：无 open/eval/getattr/type 等，即使 AST 漏检也拿不到动态执行能力
+    module.__dict__["__builtins__"] = _safe_builtins()
     spec.loader.exec_module(module)
     return module
 

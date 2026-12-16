@@ -1,5 +1,6 @@
 from __future__ import annotations
 """需求点路由：追溯视图、途中补充（手动/AI 补点）、改规则传导需复查、一键生成/修订草案。"""
+import hashlib
 import json
 from pathlib import Path
 
@@ -22,6 +23,12 @@ def _project(db, pid):
     return p
 
 
+def _content_hash(repo: Path, point: dict) -> str:
+    """需求点文件哈希作乐观锁版本：打开编辑时带回，保存时对不上即冲突。"""
+    f = repo / (point.get("file") or "")
+    return hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else ""
+
+
 def _pending_review_fcs(db, pid) -> set[str]:
     return {i.affected_asset_id for i in db.query(models.Impact).filter_by(
         project_id=pid, source_type="requirement_point",
@@ -41,6 +48,8 @@ def list_points(pid: int, keyword: str = "", page: int = 1, page_size: int = 50,
                 *[fc["id"] for fc in rp.get("functional_cases") or []],
                 *(rp.get("api_cases") or [])]
 
+    for pt in traced["points"]:
+        pt["content_hash"] = _content_hash(repo, pt)
     out = paging.paginate(traced["points"], keyword, search_values, page, page_size)
     out["points"] = out.pop("items")  # 保持原字段名 points
     out["summary"] = traced["summary"]
@@ -54,7 +63,7 @@ def get_point(pid: int, rp_id: str, db: Session = Depends(get_db)):
                   if r["id"] == rp_id), None)
     if not point:
         raise HTTPException(404, "需求点不存在")
-    return point
+    return {**point, "content_hash": _content_hash(repo, point)}
 
 
 @router.post("/projects/{pid}/requirement-points")
@@ -76,7 +85,8 @@ async def create_point(pid: int, body: schemas.RequirementPointCreate,
     audit.add(db, pid, "create_requirement_point", "requirement_point", data["id"],
               detail={"title": data["title"]}, commit_hash=commit)
     db.commit()
-    return {**data, "file": rel, "coverage_status": "uncovered", "commit_hash": commit}
+    return {**data, "file": rel, "coverage_status": "uncovered", "commit_hash": commit,
+            "content_hash": _content_hash(repo, {"file": rel})}
 
 
 @router.put("/projects/{pid}/requirement-points/{rp_id}")
@@ -87,9 +97,18 @@ async def update_point(pid: int, rp_id: str, body: schemas.RequirementPointUpdat
     repo = Path(project.asset_repo_path)
     if body.status is not None and body.status not in ("active", "deprecated"):
         raise HTTPException(422, f"status 只能是 active/deprecated，当前 {body.status}")
+    async with git_repo.repo_lock(str(repo)):
+        return await _update_point_locked(db, pid, project, repo, rp_id, body)
+
+
+async def _update_point_locked(db, pid, project, repo, rp_id, body):
+    # 读旧值/冲突校验/落盘全在 repo_lock 内，两个并发编辑不会都基于旧值后写覆盖先写
     old = rp_svc.get_requirement_point(repo, rp_id)
     if not old:
         raise HTTPException(404, "需求点不存在")
+    if body.base_hash is not None and body.base_hash != _content_hash(repo, old):
+        raise HTTPException(409, f"需求点 {rp_id} 已被他人修改，请刷新后重新编辑，"
+                                 "避免覆盖他人的修改")
     data = dict(old)
     for field in ("title", "rule", "boundary", "requirement", "status",
                   "source_excerpt", "clarifications"):
@@ -104,9 +123,8 @@ async def update_point(pid: int, rp_id: str, body: schemas.RequirementPointUpdat
         (data.get("boundary") or "") != (old.get("boundary") or "")
     if rule_changed:
         data["version"] = int(old.get("version") or 1) + 1
-    async with git_repo.repo_lock(str(repo)):
-        rel = rp_svc.write_point(repo, data)
-        commit = git_repo.commit_paths(repo, f"feat: 更新需求点 {rp_id} {data['title']}", [rel])
+    rel = rp_svc.write_point(repo, data)
+    commit = git_repo.commit_paths(repo, f"feat: 更新需求点 {rp_id} {data['title']}", [rel])
     created = []
     if rule_changed:
         created = [i.id for i in impact_svc.create_rp_impacts(db, project, repo, old, data)]
@@ -115,7 +133,8 @@ async def update_point(pid: int, rp_id: str, body: schemas.RequirementPointUpdat
     db.commit()
     point = next(r for r in rp_svc.trace(repo, _pending_review_fcs(db, pid))["points"]
                  if r["id"] == rp_id)
-    return {**point, "commit_hash": commit, "created_impacts": created}
+    return {**point, "commit_hash": commit, "created_impacts": created,
+            "content_hash": _content_hash(repo, point)}
 
 
 @router.post("/projects/{pid}/requirement-points/suggest")
