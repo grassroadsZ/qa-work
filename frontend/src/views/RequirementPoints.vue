@@ -15,8 +15,8 @@
     <p class="muted" style="margin:0 0 24px">
       链路：需求 → 需求评审 → 需求点 → 功能用例 → 接口用例。途中补充新点先落盘为未覆盖，
       改规则后关联功能用例标需复查，可一键生成/修订草案。</p>
-    <div v-if="allTotal" class="page-card overflow-x-auto">
-      <UTable v-model:expanded="expanded"
+    <div v-if="loading || allTotal" class="page-card overflow-x-auto">
+      <UTable :loading="loading" v-model:expanded="expanded"
               :empty="keyword ? '没有匹配的需求点，换个关键词试试' : '暂无数据'"
               :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)">
@@ -52,7 +52,7 @@
     <ListPager v-if="allTotal" :page="page" :page-size="pageSize" :total="total" :all-total="allTotal"
                @update:page="(p) => { page = p; load() }"
                @update:page-size="(s) => { pageSize = s; page = 1; load() }" />
-    <UAlert v-if="!allTotal" color="neutral" variant="subtle" class="mt-3"
+    <UAlert v-if="!loading && !allTotal" color="neutral" variant="subtle" class="mt-3"
             title="还没有需求点" description="在对话里粘贴需求，评审计划卡会拆出需求点；也可以在这里手动新增或 AI 补点。" />
 
     <USlideover v-model:open="show" :title="detail ? detail.id + ' ' + detail.title : ''"
@@ -88,7 +88,8 @@
               接口用例 {{ fc.api_cases.join('、') || '未覆盖' }}</div>
           </div>
           <div style="display:flex;gap:8px;margin-top:24px;flex-wrap:wrap">
-            <UButton color="primary" :loading="busy" @click="generateDraft(detail)">
+            <UButton color="primary" :loading="busy || generatingId === detail.id"
+                     :disabled="!!generatingId" @click="generateDraft(detail)">
               {{ detail.coverage_status === 'needs_review' ? '一键修订功能用例草案' : '一键生成功能用例草案' }}
             </UButton>
             <UButton color="neutral" variant="outline" @click="openEdit(detail)">编辑需求点</UButton>
@@ -103,7 +104,7 @@
 
     <!-- 需求原文抽屉 -->
     <USlideover v-model:open="reqOpen" side="right"
-                :ui="{ overlay: 'z-[60]', content: 'z-[60] w-[min(880px,94vw)] max-w-[94vw]' }">
+                :ui="{ overlay: 'z-[60]', content: 'z-[60] w-[min(880px,94vw)] !max-w-[min(880px,94vw)]' }">
       <template #content>
         <div class="flex h-full min-h-0 flex-col bg-white">
           <div class="flex items-start gap-3 border-b border-[#d9d9df] px-6 py-4">
@@ -185,20 +186,20 @@
   </template>
 </template>
 <script setup>
-import { ref, h, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, h, computed, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { badge, space, btn } from '../render'
 import { api } from '../api'
 import { message, errText, confirm } from '../ui'
 import { renderMarkdown } from '../markdown'
 import ListPager from '../components/ListPager.vue'
 const props = defineProps({ pid: Number })
-const router = useRouter()
-const rows = ref([]), summary = ref({}), detail = ref(null), show = ref(false)
-const keyword = ref(''), page = ref(1), pageSize = ref(50), total = ref(0), allTotal = ref(0)
+const route = useRoute(), router = useRouter()
+const rows = ref([]), summary = ref({}), detail = ref(null), show = ref(false), loading = ref(true)
+const keyword = ref(String(route.query.keyword || '')), page = ref(1), pageSize = ref(50), total = ref(0), allTotal = ref(0)
 let kwTimer = null
 function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(() => { page.value = 1; load() }, 300) }
-const showForm = ref(false), showSuggest = ref(false), busy = ref(false)
+const showForm = ref(false), showSuggest = ref(false), busy = ref(false), generatingId = ref(null)
 const expanded = ref({})
 const form = ref({}), suggestText = ref(''), suggestions = ref([]), suggestError = ref(null)
 const covLabel = { covered: '已覆盖', uncovered: '未覆盖', needs_review: '需复查', deprecated: '已废弃' }
@@ -219,12 +220,12 @@ const columns = [
           { onClick: () => row.toggleExpanded() }) },
   { accessorKey: 'id', header: '编号' },
   { accessorKey: 'title', header: '需求点',
-    cell: ({ row }) => h('span', { class: 'block max-w-[160px] truncate', title: row.original.title }, row.original.title) },
+    cell: ({ row }) => h('span', { class: 'block max-w-[136px] truncate', title: row.original.title }, row.original.title) },
   { id: 'rule', header: '业务规则 / 边界', cell: ({ row }) => {
       const text = [row.original.rule, row.original.boundary && ('边界：' + row.original.boundary)]
         .filter(Boolean).join(' ')
       return text
-        ? h('span', { class: 'line-clamp-2 w-[220px] max-w-[220px] break-all leading-[1.55] text-[#3a3a3c]', title: text }, text)
+        ? h('span', { class: 'line-clamp-2 w-[196px] max-w-[196px] whitespace-normal break-words leading-[1.55] text-[#3a3a3c]', title: text }, text)
         : h('span', { class: 'muted' }, '未填，点「展开规则」或编辑补充')
     } },
   { id: 'cov', header: '覆盖状态', cell: ({ row }) =>
@@ -235,16 +236,18 @@ const columns = [
   { id: 'ac', header: '接口用例', cell: ({ row }) => row.original.api_cases.length
       ? space(row.original.api_cases.map(id => badge('neutral', id))) : dash() },
   { id: 'req', header: '来源需求', cell: ({ row }) => row.original.requirement
-      ? h('a', { href: '#', class: 'req-link block max-w-[120px] truncate',
+      ? h('a', { href: '#', class: 'req-link block max-w-[96px] truncate',
                  title: row.original.requirement,  // 悬浮显示完整 Git 路径，点击直达原文
                  onClick: (e) => { e.preventDefault(); e.stopPropagation(); openRequirement(row.original) } },
           row.original.requirement_title || '查看原文')
       : h('span', { class: 'muted' }, '手动补充') },
-  { id: 'act', header: '操作', cell: ({ row }) => h('div',
-      { class: 'flex max-w-[190px] flex-wrap items-center gap-1.5' }, [
+  { id: 'act', header: '操作', meta: { class: { th: 'w-[152px]', td: 'w-[152px]' } }, cell: ({ row }) => h('div',
+      { class: 'flex w-[144px] flex-wrap items-center gap-1' }, [
       btn('详情', { onClick: () => open(row.original) }),
       btn(row.original.coverage_status === 'needs_review' ? '修订草案' : '生成草案',
-          { color: 'primary', onClick: () => generateDraft(row.original) }),
+          { color: 'primary', loading: generatingId.value === row.original.id,
+            disabled: !!generatingId.value || busy.value,
+            onClick: () => generateDraft(row.original) }),
       btn('编辑', { onClick: () => openEdit(row.original) }),
       row.original.status === 'deprecated'
         ? btn('恢复', { color: 'success', onClick: () => setDeprecated(row.original, false) })
@@ -253,11 +256,14 @@ const columns = [
 ]
 async function load() {
   if (!props.pid) return
-  const r = await api.requirementPoints(props.pid, {
-    keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
-  rows.value = r.points; summary.value = r.summary  // summary 全量口径
-  total.value = r.total; allTotal.value = r.all_total; page.value = r.page
-  if (detail.value) detail.value = rows.value.find(x => x.id === detail.value.id) || detail.value
+  loading.value = true
+  try {
+    const r = await api.requirementPoints(props.pid, {
+      keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
+    rows.value = r.points; summary.value = r.summary  // summary 全量口径
+    total.value = r.total; allTotal.value = r.all_total; page.value = r.page
+    if (detail.value) detail.value = rows.value.find(x => x.id === detail.value.id) || detail.value
+  } finally { loading.value = false }
 }
 function open(row) { detail.value = row; show.value = true }
 function openCreate() {
@@ -311,13 +317,20 @@ async function createFromSuggestion(r, i) {
   busy.value = false
 }
 async function generateDraft(row) {
-  busy.value = true
+  if (generatingId.value || busy.value) return
+  generatingId.value = row.id
   try {
     const r = await api.generateRequirementPointDraft(props.pid, row.id)
-    message.success(`已${r.action}草案 ${r.draft.target_asset_id}，跳到对话采纳`)
-    router.push('/chat')
+    if (r.draft) {
+      message.success(`已${r.action}草案 ${r.draft.target_asset_id}，跳到对话采纳`)
+    } else if (r.reused) {
+      message.info(`需求点 ${row.id} 已有生成任务进行中，正在跳转至对话查看进度`)
+    } else {
+      message.success(`已开始为 ${row.id} ${r.action}功能用例草案，正在跳转至对话查看进度`)
+    }
+    router.push({ path: '/chat', query: { cid: String(r.conversation_id) } })
   } catch (e) { message.error(errText(e)) }
-  busy.value = false
+  generatingId.value = null
 }
 async function setDeprecated(row, deprecated) {
   if (deprecated) {
@@ -335,6 +348,7 @@ async function setDeprecated(row, deprecated) {
   } catch (e) { message.error(errText(e)) }
   busy.value = false
 }
+onUnmounted(() => clearTimeout(kwTimer))
 onMounted(load)
 </script>
 <style scoped>

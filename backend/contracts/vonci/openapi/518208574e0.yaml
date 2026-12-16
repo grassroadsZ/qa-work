@@ -1,0 +1,154 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/settlement/package/copy:
+    post:
+      summary: 复制RAS结算套餐
+      deprecated: false
+      description: ''
+      operationId: CopyAppAdminRasSettlementPackage
+      tags:
+        - AppAdmin/RAS/RAS结算套餐
+        - RAS结算套餐
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyRasSettlementPackageReq'
+      responses:
+        '200':
+          description: 成功响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RasSettlementPackageInfoResp'
+          headers: {}
+          x-apifox-name: RasSettlementPackageInfoResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS结算套餐
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518208574-run
+components:
+  schemas:
+    CopyRasSettlementPackageReq:
+      type: object
+      description: 复制 RAS 结算套餐请求。
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 被复制套餐 ID。
+        packageName:
+          type: string
+          description: 新套餐名称。
+        remark:
+          type: string
+          description: 备注。
+      x-apifox-orders:
+        - id
+        - packageName
+        - remark
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasSettlementPackageInfoResp:
+      type: object
+      description: RAS 结算套餐详情响应。
+      properties:
+        data:
+          $ref: '#/components/schemas/RasSettlementPackageItem'
+      x-apifox-orders:
+        - data
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasSettlementPackageItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 结算套餐 ID。
+        packageCode:
+          type: string
+          description: 结算套餐编码。
+        packageName:
+          type: string
+          description: 结算套餐名称。
+        settlementType:
+          type: integer
+          format: int32
+          description: 结算类型。
+        rewardCurrency:
+          type: string
+          description: 奖励币种。
+        configJson:
+          type: string
+          description: 套餐配置 JSON。
+        version:
+          type: integer
+          format: int32
+          description: 套餐版本。
+        status:
+          type: integer
+          format: int32
+          description: 套餐状态。
+        remark:
+          type: string
+          description: 备注。
+      x-apifox-orders:
+        - id
+        - packageCode
+        - packageName
+        - settlementType
+        - rewardCurrency
+        - configJson
+        - version
+        - status
+        - remark
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

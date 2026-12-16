@@ -1,0 +1,438 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/app/app_user_quota/find:
+    get:
+      summary: 用户指标列表
+      deprecated: false
+      description: ''
+      tags:
+        - Admin/用户管理/用户指标
+        - Admin/用户管理/用户指标
+      parameters:
+        - name: current
+          in: query
+          description: 页码，从 1 开始
+          required: false
+          example: 1
+          schema:
+            type: integer
+            title: 页码，从 1 开始
+        - name: pageSize
+          in: query
+          description: 每页条数
+          required: false
+          example: 10
+          schema:
+            type: integer
+            title: 每页条数
+        - name: order
+          in: query
+          description: 排序，如 id desc
+          required: false
+          schema:
+            type: string
+            title: 排序，如 id desc
+        - name: id
+          in: query
+          description: 主键 id
+          required: false
+          schema:
+            type: integer
+            title: 主键 id
+        - name: beginTime
+          in: query
+          description: 创建时间起 unix
+          required: false
+          schema:
+            type: integer
+            title: 创建时间起 unix
+        - name: endTime
+          in: query
+          description: 创建时间止 unix
+          required: false
+          schema:
+            type: integer
+            title: 创建时间止 unix
+        - name: isExport
+          in: query
+          description: 是否导出
+          required: false
+          schema:
+            type: boolean
+            title: 是否导出
+        - name: fields
+          in: query
+          description: 导出字段，逗号分隔
+          required: false
+          schema:
+            type: string
+            title: 导出字段，逗号分隔
+        - name: userId
+          in: query
+          description: 用户 id
+          required: false
+          schema:
+            type: integer
+            title: 用户 id
+        - name: uid
+          in: query
+          description: UID
+          required: false
+          schema:
+            type: string
+            title: UID
+        - name: username
+          in: query
+          description: 用户名，精确
+          required: false
+          schema:
+            type: string
+            title: 用户名，精确
+        - name: email
+          in: query
+          description: 邮箱，精确
+          required: false
+          schema:
+            type: string
+            title: 邮箱，精确
+        - name: code
+          in: query
+          description: 邀请码
+          required: false
+          schema:
+            type: string
+            title: 邀请码
+        - name: parentId
+          in: query
+          description: 上级用户 id
+          required: false
+          schema:
+            type: integer
+            title: 上级用户 id
+        - name: level
+          in: query
+          description: 等级含 0
+          required: false
+          schema:
+            type: integer
+            title: 等级含 0
+        - name: lockLevel
+          in: query
+          description: 锁定等级，0=未锁定
+          required: false
+          schema:
+            type: integer
+            title: 锁定等级，0=未锁定
+        - name: Authorization
+          in: header
+          description: ''
+          required: false
+          example: '{{Authorization}}'
+          schema:
+            type: string
+            default: '{{Authorization}}'
+        - name: Language
+          in: header
+          description: ''
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+      responses:
+        '200':
+          x-apifox-ordering: 0
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                  msg:
+                    type: string
+                    title: 响应消息
+                  data:
+                    type: object
+                    properties:
+                      url:
+                        type: string
+                        title: 导出文件地址，空=未导出
+                      cols:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              title: 字段名
+                            comment:
+                              type: string
+                              title: 列注释
+                          x-apifox-orders:
+                            - field
+                            - comment
+                      list:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            createdAt:
+                              type: integer
+                              title: 创建时间
+                            updatedAt:
+                              type: integer
+                              title: 更新时间
+                            userId:
+                              type: integer
+                              title: id
+                            uid:
+                              type: string
+                              title: '交易所ID:'
+                            code:
+                              type: string
+                              title: 邀请码
+                            parentId:
+                              type: integer
+                              title: 上级ID
+                            lockLevel:
+                              type: integer
+                              title: 锁定团队等级
+                            beforeLevel:
+                              type: integer
+                              title: 上一级等级
+                            level:
+                              type: integer
+                              title: 等级
+                            effective:
+                              type: integer
+                              title: 账户是否有效 1=有效 0=无效
+                            effectiveTime:
+                              type: integer
+                              title: 账户生效时间
+                            totalPoint:
+                              type: integer
+                              title: 总积分
+                            inviteCount:
+                              type: integer
+                              title: 邀请人数(注册即计)
+                            aCount:
+                              type: integer
+                              title: 直推有效人数
+                            bCount:
+                              type: integer
+                              title: 二级推有效人数
+                            cCount:
+                              type: integer
+                              title: 三级推有效人数
+                            teamCount:
+                              type: integer
+                              title: 团队有效人数
+                            todayAcount:
+                              type: integer
+                              title: 今日直推有效人数
+                            todayBcount:
+                              type: integer
+                              title: 今日二级直推有效人数
+                            todayCcount:
+                              type: integer
+                              title: 今日三级直推有效人数
+                            personChargeAmount:
+                              type: string
+                              title: 个人充值金额
+                            personWithdrawAmount:
+                              type: string
+                              title: 个人提现金额
+                            personWithdrawPendingAmount:
+                              type: string
+                              title: 个人提现中金额
+                            personTodayTradeAmount:
+                              type: string
+                              title: 个人今日交易金额
+                            personTodayTradeCount:
+                              type: integer
+                              title: 个人今日交易次数
+                            personCumSignCount:
+                              type: integer
+                              title: 个人累计签到次数
+                            personContinuousDays:
+                              type: integer
+                              title: 个人当前连续签到天数
+                            personCumReserveCount:
+                              type: integer
+                              title: 个人累计预约次数
+                            personCumTradeCount:
+                              type: integer
+                              title: 个人累计交易次数
+                            personCumTradeAmount:
+                              type: string
+                              title: 个人累计交易总额
+                            aTeamTraderAmount:
+                              type: string
+                              title: 直推团队交易业绩
+                            bTeamTraderAmount:
+                              type: string
+                              title: 二级推团队交易业绩
+                            cTeamTraderAmount:
+                              type: string
+                              title: 三级推团队交易业绩
+                            teamTodayTradeAmount:
+                              type: string
+                              title: 当日团队交易金额
+                            teamTodayTradeCount:
+                              type: integer
+                              title: 当日团队交易次数
+                            teamTodayAddUser:
+                              type: integer
+                              title: 当日新增有效用户数
+                            teamCumTradeCount:
+                              type: integer
+                              title: 团队累计交易次数
+                            teamCumTradeAmount:
+                              type: string
+                              title: 团队累计交易总额
+                            isAInviteRewardActivity:
+                              type: boolean
+                              title: 活动2是否给上级直推奖励
+                            inviteActivityACount:
+                              type: integer
+                              title: 活动2 A有效人数
+                            inviteActivityBCount:
+                              type: integer
+                              title: 活动2 B有效人数
+                            inviteActivityRealTradeCount:
+                              type: integer
+                              title: 活动2真实交易次数
+                            inviteActivityPersonChargeAmount:
+                              type: string
+                              title: 活动2个人充值
+                            inviteActivityEffectiveTime:
+                              type: integer
+                              title: 活动2有效用户生效时间
+                            inviteActivityEffective:
+                              type: boolean
+                              title: 活动2是否有效用户
+                            inviteAbTurns:
+                              type: integer
+                              title: 活动2 AB循环已完成轮数
+                            username:
+                              type: string
+                              title: 用户名
+                            email:
+                              type: string
+                              title: 邮箱
+                          x-apifox-orders:
+                            - createdAt
+                            - updatedAt
+                            - userId
+                            - uid
+                            - code
+                            - parentId
+                            - lockLevel
+                            - beforeLevel
+                            - level
+                            - effective
+                            - effectiveTime
+                            - totalPoint
+                            - inviteCount
+                            - aCount
+                            - bCount
+                            - cCount
+                            - teamCount
+                            - todayAcount
+                            - todayBcount
+                            - todayCcount
+                            - personChargeAmount
+                            - personWithdrawAmount
+                            - personWithdrawPendingAmount
+                            - personTodayTradeAmount
+                            - personTodayTradeCount
+                            - personCumSignCount
+                            - personContinuousDays
+                            - personCumReserveCount
+                            - personCumTradeCount
+                            - personCumTradeAmount
+                            - aTeamTraderAmount
+                            - bTeamTraderAmount
+                            - cTeamTraderAmount
+                            - teamTodayTradeAmount
+                            - teamTodayTradeCount
+                            - teamTodayAddUser
+                            - teamCumTradeCount
+                            - teamCumTradeAmount
+                            - isAInviteRewardActivity
+                            - inviteActivityACount
+                            - inviteActivityBCount
+                            - inviteActivityRealTradeCount
+                            - inviteActivityPersonChargeAmount
+                            - inviteActivityEffectiveTime
+                            - inviteActivityEffective
+                            - inviteAbTurns
+                            - username
+                            - email
+                      paging:
+                        type: object
+                        properties:
+                          current:
+                            type: integer
+                            title: 当前页
+                          pageSize:
+                            type: integer
+                            title: 每页条数
+                          total:
+                            type: integer
+                            title: 总条数
+                          count:
+                            type: integer
+                            title: 总页数
+                          startNums:
+                            type: integer
+                            title: 起始条数
+                        x-apifox-orders:
+                          - current
+                          - pageSize
+                          - total
+                          - count
+                          - startNums
+                    x-apifox-orders:
+                      - url
+                      - cols
+                      - list
+                      - paging
+                  time:
+                    type: integer
+                    title: 服务器时间
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data: null
+                time: 0
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/用户管理/用户指标
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-540227833-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

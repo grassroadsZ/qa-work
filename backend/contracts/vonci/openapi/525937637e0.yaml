@@ -1,0 +1,331 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appadmin/market/news/articles/detail:
+    post:
+      summary: 市场资讯详情
+      deprecated: false
+      description: 原文全量 + 全部机器译文。id 与 recordId 二选一。
+      tags:
+        - AppAdmin/内容/资讯
+        - AppAdmin/内容/资讯
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录 token，引用全局变量 appAdminToken
+          required: false
+          example: '{{appAdminToken}}'
+          schema:
+            type: string
+            default: '{{appAdminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  title: market_news_article.id，与 recordId 二选一
+                recordId:
+                  type: string
+                  title: APP 公开 record_id
+              x-apifox-orders:
+                - id
+                - recordId
+            example:
+              id: 1001
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    properties:
+                      article:
+                        type: object
+                        title: 资讯原文
+                        properties:
+                          id:
+                            type: integer
+                            title: 表主键
+                          recordId:
+                            type: string
+                            title: APP 公开记录 ID
+                          provider:
+                            type: string
+                            title: 数据源
+                          providerNewsId:
+                            type: string
+                            title: 供应商文章 ID
+                          contentLanguage:
+                            type: string
+                            title: 内容语言
+                          assetClass:
+                            type: string
+                            title: 产品类型
+                          title:
+                            type: string
+                            title: 标题
+                          summary:
+                            type: string
+                            title: 摘要
+                          content:
+                            type: string
+                            title: 正文
+                          providerName:
+                            type: string
+                            title: 来源名称
+                          sourceUrl:
+                            type: string
+                            title: 供应商原文链接
+                          tagsJson:
+                            type: string
+                            title: 标签 JSON 字符串
+                          marketTypesJson:
+                            type: string
+                            title: 市场类型 JSON 字符串
+                          publishedAt:
+                            type: integer
+                            title: 供应商发布时间 Unix 秒
+                          firstSeenAt:
+                            type: integer
+                            title: 首次采集 Unix 秒
+                          lastSeenAt:
+                            type: integer
+                            title: 最近发现 Unix 秒
+                          detailFetchedAt:
+                            type: integer
+                            title: 详情采集成功 Unix 秒
+                          contentHash:
+                            type: string
+                            title: 正文哈希
+                          contentStatus:
+                            type: string
+                            title: 正文采集状态
+                          detailAttempts:
+                            type: integer
+                            title: 详情连续失败次数
+                          nextDetailRetryAt:
+                            type: integer
+                            title: 下次允许详情重试 Unix 秒
+                          lastErrorCode:
+                            type: string
+                            title: 最近采集错误分类
+                          lastErrorMessage:
+                            type: string
+                            title: 最近采集失败说明
+                          createdAt:
+                            type: integer
+                            title: 创建时间 Unix 毫秒
+                          updatedAt:
+                            type: integer
+                            title: 更新时间 Unix 毫秒
+                        x-apifox-orders:
+                          - id
+                          - recordId
+                          - provider
+                          - providerNewsId
+                          - contentLanguage
+                          - assetClass
+                          - title
+                          - summary
+                          - content
+                          - providerName
+                          - sourceUrl
+                          - tagsJson
+                          - marketTypesJson
+                          - publishedAt
+                          - firstSeenAt
+                          - lastSeenAt
+                          - detailFetchedAt
+                          - contentHash
+                          - contentStatus
+                          - detailAttempts
+                          - nextDetailRetryAt
+                          - lastErrorCode
+                          - lastErrorMessage
+                          - createdAt
+                          - updatedAt
+                      translations:
+                        type: array
+                        title: 译文
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                              title: 译文主键
+                            recordId:
+                              type: string
+                              title: APP 公开译文 ID
+                            sourceArticleId:
+                              type: integer
+                              title: 原文 market_news_article.id
+                            targetLanguage:
+                              type: string
+                              title: 目标语言
+                            sourceContentHash:
+                              type: string
+                              title: 生成时英文原文哈希
+                            title:
+                              type: string
+                              title: 机翻标题
+                            summary:
+                              type: string
+                              title: 机翻摘要
+                            content:
+                              type: string
+                              title: 机翻正文
+                            status:
+                              type: string
+                              title: >-
+                                pending 待译 / ready 成功 / retry 等待重试 / ignored
+                                停止重试
+                              enum:
+                                - pending
+                                - ready
+                                - retry
+                                - ignored
+                            attempts:
+                              type: integer
+                              title: 连续失败次数
+                            nextRetryAt:
+                              type: integer
+                              title: 下次允许翻译 Unix 秒
+                            translatedAt:
+                              type: integer
+                              title: 最近成功翻译 Unix 秒
+                            lastErrorCode:
+                              type: string
+                              title: 最近翻译错误分类
+                            lastErrorMessage:
+                              type: string
+                              title: 最近翻译失败说明
+                            createdAt:
+                              type: integer
+                              title: 创建时间 Unix 毫秒
+                            updatedAt:
+                              type: integer
+                              title: 更新时间 Unix 毫秒
+                          required:
+                            - id
+                            - recordId
+                            - sourceArticleId
+                            - targetLanguage
+                            - sourceContentHash
+                            - title
+                            - summary
+                            - content
+                            - status
+                            - attempts
+                            - nextRetryAt
+                            - translatedAt
+                            - lastErrorCode
+                            - lastErrorMessage
+                            - createdAt
+                            - updatedAt
+                          x-apifox-orders:
+                            - id
+                            - recordId
+                            - sourceArticleId
+                            - targetLanguage
+                            - sourceContentHash
+                            - title
+                            - summary
+                            - content
+                            - status
+                            - attempts
+                            - nextRetryAt
+                            - translatedAt
+                            - lastErrorCode
+                            - lastErrorMessage
+                            - createdAt
+                            - updatedAt
+                    x-apifox-orders:
+                      - article
+                      - translations
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  article:
+                    id: 1001
+                    recordId: nr_abc123
+                    title: Sample headline
+                    content: ...
+                    contentStatus: ready
+                    publishedAt: 1710000000
+                    createdAt: 1710000000000
+                  translations:
+                    - id: 2001
+                      sourceArticleId: 1001
+                      targetLanguage: zh-CN
+                      status: ready
+                      title: 示例标题
+                      translatedAt: 1710001000
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/内容/资讯
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-525937637-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

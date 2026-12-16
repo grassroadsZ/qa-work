@@ -1,0 +1,340 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/push/native/devices/unregister:
+    post:
+      summary: 新增：注销当前用户原生 Push 设备
+      deprecated: false
+      description: APP 登出、用户关闭本设备通知或设备令牌失效时调用。重复注销按成功处理。
+      tags:
+        - PushServer消息中心/手机系统原生 Push
+        - APP/推送/手机系统原生 Push
+      parameters:
+        - name: Authorization
+          in: header
+          description: >-
+            当前登录用户的访问 Token，格式为 Bearer <登录 token>。服务端从 Token 取得用户身份，请求体不得传
+            userNo。
+          required: true
+          example: Bearer {{appToken}}
+          schema:
+            type: string
+            default: Bearer {{appToken}}
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 注销原生 Push 设备请求
+              description: 仅停用当前登录用户绑定的同一设备令牌；重复调用仍成功，且不会泄露令牌是否属于其他用户。
+              properties:
+                platform:
+                  type: string
+                  enum:
+                    - ios
+                    - android
+                  description: 设备平台；ios 或 android。
+                  title: 设备平台：ios 表示 iOS，android 表示 Android
+                deviceToken:
+                  type: string
+                  maxLength: 4096
+                  description: 本次要停用的设备令牌原文，不会被回显。
+                  title: 设备推送令牌：仅用于本次设备登记或注销，服务端不会在响应或日志中回显
+                applicationId:
+                  type: string
+                  maxLength: 255
+                  description: APP 包标识，必须与服务端配置一致。
+                  title: 应用包标识：必须与服务端对应平台的原生 Push 配置一致
+                environment:
+                  type: string
+                  enum:
+                    - sandbox
+                    - production
+                  default: production
+                  description: 推送环境；省略时为 production。
+                  title: 原生 Push 环境：省略时为 production，iOS 测试环境使用 sandbox
+              required:
+                - platform
+                - deviceToken
+                - applicationId
+              x-apifox-orders:
+                - platform
+                - deviceToken
+                - applicationId
+                - environment
+            example:
+              platform: ios
+              deviceToken: <iOS-device-token>
+              applicationId: io.example.app
+              environment: production
+      responses:
+        '200':
+          description: 调用成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 注销设备成功统一响应
+                description: 成功时 code 固定为 200。
+                properties:
+                  code:
+                    type: integer
+                    description: 业务响应码；200 表示成功。
+                    title: 响应码：200 表示成功
+                  msg:
+                    type: string
+                    description: 成功固定为“成功”。
+                    title: 响应消息：成功固定为「成功」
+                  data:
+                    type: object
+                    title: 注销设备业务数据
+                    properties:
+                      unregistered:
+                        type: boolean
+                        description: 固定为 true，表示注销请求已按当前用户范围处理。
+                        title: 注销处理结果：固定为 true，表示已按当前用户范围处理
+                    required:
+                      - unregistered
+                    x-apifox-orders:
+                      - unregistered
+                  time:
+                    type: integer
+                    description: 服务器响应时间，秒级 Unix 时间戳。
+                    title: 服务器响应时间（秒级 Unix 时间戳）
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  unregistered: true
+                time: 1726380000
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 请求参数无效或当前原生 Push 未启用。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败统一响应
+                description: 失败时 data 固定为 null，错误详情经过脱敏。
+                properties:
+                  code:
+                    type: integer
+                    description: 业务响应码，通常与 HTTP 状态码一致。
+                    title: 响应码：400 表示本次请求处理失败
+                  msg:
+                    type: string
+                    description: 面向 APP 的错误文案，不包含内部连接、数据库或供应商详情。
+                    title: 响应消息：面向 APP 的错误文案，已脱敏
+                  data:
+                    type: object
+                    description: 失败时固定为 null。
+                    title: 响应业务数据：失败时固定为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    description: 服务器响应时间，秒级 Unix 时间戳。
+                    title: 服务器响应时间（秒级 Unix 时间戳）
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 400
+                msg: 请求参数无效或当前原生 Push 未启用。
+                data: null
+                time: 1726380000
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 登录状态无效或已过期。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败统一响应
+                description: 失败时 data 固定为 null，错误详情经过脱敏。
+                properties:
+                  code:
+                    type: integer
+                    description: 业务响应码，通常与 HTTP 状态码一致。
+                    title: 响应码：401 表示本次请求处理失败
+                  msg:
+                    type: string
+                    description: 面向 APP 的错误文案，不包含内部连接、数据库或供应商详情。
+                    title: 响应消息：面向 APP 的错误文案，已脱敏
+                  data:
+                    type: object
+                    description: 失败时固定为 null。
+                    title: 响应业务数据：失败时固定为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    description: 服务器响应时间，秒级 Unix 时间戳。
+                    title: 服务器响应时间（秒级 Unix 时间戳）
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 401
+                msg: 登录状态无效或已过期。
+                data: null
+                time: 1726380000
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 当前身份无权访问该接口。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败统一响应
+                description: 失败时 data 固定为 null，错误详情经过脱敏。
+                properties:
+                  code:
+                    type: integer
+                    description: 业务响应码，通常与 HTTP 状态码一致。
+                    title: 响应码：403 表示本次请求处理失败
+                  msg:
+                    type: string
+                    description: 面向 APP 的错误文案，不包含内部连接、数据库或供应商详情。
+                    title: 响应消息：面向 APP 的错误文案，已脱敏
+                  data:
+                    type: object
+                    description: 失败时固定为 null。
+                    title: 响应业务数据：失败时固定为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    description: 服务器响应时间，秒级 Unix 时间戳。
+                    title: 服务器响应时间（秒级 Unix 时间戳）
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 403
+                msg: 当前身份无权访问该接口。
+                data: null
+                time: 1726380000
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败统一响应
+                description: 失败时 data 固定为 null，错误详情经过脱敏。
+                properties:
+                  code:
+                    type: integer
+                    description: 业务响应码，通常与 HTTP 状态码一致。
+                    title: 响应码：503 表示本次请求处理失败
+                  msg:
+                    type: string
+                    description: 面向 APP 的错误文案，不包含内部连接、数据库或供应商详情。
+                    title: 响应消息：面向 APP 的错误文案，已脱敏
+                  data:
+                    type: object
+                    description: 失败时固定为 null。
+                    title: 响应业务数据：失败时固定为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    description: 服务器响应时间，秒级 Unix 时间戳。
+                    title: 服务器响应时间（秒级 Unix 时间戳）
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 503
+                msg: 服务暂时不可用，请稍后重试。
+                data: null
+                time: 1726380000
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: PushServer消息中心/手机系统原生 Push
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-519113087-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

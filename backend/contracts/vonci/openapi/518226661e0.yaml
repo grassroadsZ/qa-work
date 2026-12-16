@@ -1,0 +1,208 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appadmin/permissions/mine:
+    post:
+      summary: 查看当前用户菜单
+      deprecated: false
+      description: >-
+        个人中心（原「当前管理员权限树」）。仅需有效管理员 token，不校验角色 apis 权限位。 请求体同 permissions/tree；响应
+        data.list 为树形权限节点，仅本角色已授权且 status=1 的节点（侧栏/按钮渲染用）。isMenu=1 仅菜单。
+      tags:
+        - AppAdmin/个人中心
+        - AppAdmin/个人中心
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录 token，引用全局变量 appAdminToken
+          required: false
+          example: '{{appAdminToken}}'
+          schema:
+            type: string
+            default: '{{appAdminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                isMenu:
+                  type: integer
+                  title: 0 全部；1 仅菜单，侧栏常用 1
+              required:
+                - isMenu
+              x-apifox-orders:
+                - isMenu
+            example:
+              isMenu: 1
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    properties:
+                      list:
+                        type: array
+                        title: 顶级节点列表
+                        items:
+                          type: object
+                          title: 权限节点
+                          properties:
+                            id:
+                              type: integer
+                              title: 节点 id
+                            parentId:
+                              type: integer
+                              title: 父节点 id，0 为顶级
+                            name:
+                              type: string
+                              title: 显示名
+                            key:
+                              type: string
+                              title: 权限键
+                            icon:
+                              type: string
+                              title: 菜单图标
+                            method:
+                              type: string
+                              title: HTTP 方法，接口节点必填
+                            path:
+                              type: string
+                              title: 前端路由或接口 path
+                            isMenu:
+                              type: integer
+                              title: 1 菜单；2 按钮或接口
+                            sort:
+                              type: integer
+                              title: 排序
+                            multiple:
+                              type: integer
+                              title: 固定 2
+                            status:
+                              type: integer
+                              title: 1 启用 2 停用；见枚举 admin.permissionStatus
+                              enum:
+                                - 1
+                                - 2
+                            createTime:
+                              type: integer
+                              title: 创建时间（毫秒）
+                            updateTime:
+                              type: integer
+                              title: 更新时间（毫秒）
+                            scene:
+                              type: string
+                              title: 兼容老 CMS，恒为 cms；无多后台场景，前端勿用于路由或鉴权
+                            children:
+                              type: array
+                              title: 子节点
+                              items:
+                                type: object
+                                title: 子节点，结构同上
+                                x-apifox-orders: []
+                          x-apifox-orders:
+                            - id
+                            - parentId
+                            - name
+                            - key
+                            - icon
+                            - method
+                            - path
+                            - isMenu
+                            - sort
+                            - multiple
+                            - status
+                            - createTime
+                            - updateTime
+                            - scene
+                            - children
+                    required:
+                      - list
+                    x-apifox-orders:
+                      - list
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  list:
+                    - id: 1
+                      parentId: 0
+                      name: 系统管理
+                      key: system
+                      icon: ''
+                      method: ''
+                      path: /system
+                      isMenu: 1
+                      sort: 1
+                      multiple: 2
+                      status: 1
+                      createTime: 1700000000000
+                      updateTime: 1700000000000
+                      scene: cms
+                      children: []
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/个人中心
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518226661-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

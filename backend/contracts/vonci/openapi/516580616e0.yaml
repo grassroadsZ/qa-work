@@ -1,0 +1,344 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/assets/detail:
+    post:
+      summary: 查询资产明细
+      deprecated: false
+      description: "当前登录用户查询主交易账户指定币种的资产。接口不接收 accountNo，账户身份从登录上下文中获取。\n传参\n字段\t类型\t必填\t说明\ncurrency\tstring\t是\t具体币种 HKD/USD/USDT，或 all（大小写不敏感，查全部币种并汇总为 USD）\n返回\n字段\t类型\t含义\naccountNo\tstring\t账户号\ncurrency\tstring\t币种（all 时返回 USD）\navailable\tstring\t可用余额（账户服务口径；为空时 = balance+pendingSettlement−frozen−disable） \nfrozen\tstring\t冻结\nbalance\tstring\t总余额                                                     \ndisable\tstring\t禁用\nnotWithdrawal\tstring\t不可提\npendingSettlement\tstring\t待结算\ncashWithdrawable\tstring\t可提现 = balance + pendingSettlement − frozen − disable − notWithdrawal（<0 取 0）\nbuyingPower\tstring\t购买力 = 可用余额（当前无融资/保证金模型）               可用购买力展示\ncashTotal\tstring\t现金总额 = balance + pendingSettlement                               现金余额展示\nsecurityMarketValue\tstring\t证券市值（该账户该币种持仓市值合计）          持仓市值展示\ntotalAssets\tstring\t总资产 = cashTotal + securityMarketValue                       图表上面的百分比计算方式\nusdtAvailable\tstring\tUSDT 可用余额（all 汇总时含此项）\nupdatedAt\tint64\t更新时间，Unix 毫秒\nrealizedPnl\tstring\t累计已实现证券交易盈亏（含已清仓，允许负）\nunrealizedPnl\tstring\t当前持仓未实现盈亏 = 市值 − 成本（允许负）\ntotalPnl\tstring\t累计盈亏 = realizedPnl + unrealizedPnl\n\n"
+      operationId: getAppAsset
+      tags:
+        - AppCounter/资产
+        - App资产
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetAppAssetRequest'
+            example:
+              currency: USD
+      responses:
+        '200':
+          description: 查询成功。
+          content:
+            application/json:
+              schema:
+                title: 统一成功响应 {code,msg,data,time}
+                type: object
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    title: 业务状态码
+                    type: integer
+                    description: 业务状态码，成功为 0。
+                  msg:
+                    title: 响应消息
+                    type: string
+                    description: 响应提示消息。
+                  data:
+                    title: 资产明细数据
+                    type: object
+                    required:
+                      - asset
+                    properties:
+                      asset:
+                        title: 资产明细
+                        type: object
+                        description: 当前主交易账户的资产明细；传 currency=all 时为换算后的 USD 汇总资产。
+                        required:
+                          - accountNo
+                          - currency
+                          - available
+                          - frozen
+                          - updatedAt
+                          - balance
+                          - disable
+                          - notWithdrawal
+                          - pendingSettlement
+                          - cashWithdrawable
+                          - buyingPower
+                          - securityMarketValue
+                          - totalAssets
+                          - cashTotal
+                          - usdtAvailable
+                        properties:
+                          accountNo:
+                            title: 交易账户号
+                            type: string
+                            description: 当前登录用户主交易账户编号。
+                          currency:
+                            title: 资产币种
+                            type: string
+                            description: 资产币种；传 currency=all 时固定为 USD。
+                          available:
+                            title: 可用金额
+                            type: string
+                            description: 可用资产金额，使用 8 位小数的十进制字符串。
+                          frozen:
+                            title: 冻结金额
+                            type: string
+                            description: 被冻结的资产金额，使用 8 位小数的十进制字符串。
+                          updatedAt:
+                            title: 更新时间
+                            type: integer
+                            format: int64
+                            description: 资产更新时间，Unix 毫秒时间戳。
+                          balance:
+                            title: 余额
+                            type: string
+                            description: 账户余额，使用 8 位小数的十进制字符串。
+                          disable:
+                            title: 不可用金额
+                            type: string
+                            description: 当前不可用的资产金额，使用 8 位小数的十进制字符串。
+                          notWithdrawal:
+                            title: 不可提现金额
+                            type: string
+                            description: 当前不可提现的资产金额，使用 8 位小数的十进制字符串。
+                          pendingSettlement:
+                            title: 待结算金额
+                            type: string
+                            description: 待结算资产金额，使用 8 位小数的十进制字符串。
+                          cashWithdrawable:
+                            title: 可提现现金金额
+                            type: string
+                            description: 已结算余额扣除冻结、不可用和不可提现金额后的可提现现金金额，不含待结算金额。
+                          buyingPower:
+                            title: 购买力
+                            type: string
+                            description: 账户当前购买力，使用 8 位小数的十进制字符串。
+                          securityMarketValue:
+                            title: 证券市值
+                            type: string
+                            description: 证券持仓市值，使用 8 位小数的十进制字符串。
+                          totalAssets:
+                            title: 总资产
+                            type: string
+                            description: >-
+                              总资产金额；传 currency=all 时为 USD、换算后的 HKD 与 USDT
+                              可用余额之和。
+                          cashTotal:
+                            title: 现金总额
+                            type: string
+                            description: 现金资产总额，使用 8 位小数的十进制字符串。
+                          usdtAvailable:
+                            title: USDT 可用余额
+                            type: string
+                            description: >-
+                              USDT 可用余额；传 currency=all 时按 1:1 加入
+                              totalAssets，但不计入其他 USD 汇总字段。
+                        x-apifox-orders:
+                          - accountNo
+                          - currency
+                          - available
+                          - frozen
+                          - updatedAt
+                          - balance
+                          - disable
+                          - notWithdrawal
+                          - pendingSettlement
+                          - cashWithdrawable
+                          - buyingPower
+                          - securityMarketValue
+                          - totalAssets
+                          - cashTotal
+                          - usdtAvailable
+                        x-apifox-ignore-properties: []
+                    x-apifox-orders:
+                      - asset
+                    x-apifox-ignore-properties: []
+                  time:
+                    title: 响应时间
+                    type: integer
+                    format: int64
+                    description: 服务器响应时间，Unix 秒时间戳。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: 成功
+        '400':
+          description: 请求参数或业务校验失败，例如 currency 为空、资产不存在或资产定位不唯一。
+          content:
+            application/json:
+              schema:
+                title: 统一错误响应 {code,msg,data,time}
+                type: object
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    title: 错误业务码
+                    type: integer
+                    description: 错误业务状态码。
+                  msg:
+                    title: 错误消息
+                    type: string
+                    description: 中文错误说明。
+                  data:
+                    title: 错误数据
+                    description: 错误附加数据，通常为空。
+                    type: 'null'
+                  time:
+                    title: 响应时间
+                    type: integer
+                    format: int64
+                    description: 服务器响应时间，Unix 秒时间戳。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未认证，缺少或携带无效的用户登录令牌。
+          content:
+            application/json:
+              schema:
+                title: 统一未认证响应 {code,msg,data,time}
+                type: object
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    title: 错误业务码
+                    type: integer
+                    description: 未认证错误业务状态码。
+                  msg:
+                    title: 错误消息
+                    type: string
+                    description: 认证失败的中文说明。
+                  data:
+                    title: 错误数据
+                    description: 错误附加数据，通常为空。
+                    type: 'null'
+                  time:
+                    title: 响应时间
+                    type: integer
+                    format: int64
+                    description: 服务器响应时间，Unix 秒时间戳。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权访问，当前登录身份没有可用的交易账户。
+          content:
+            application/json:
+              schema:
+                title: 统一无权访问响应 {code,msg,data,time}
+                type: object
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    title: 错误业务码
+                    type: integer
+                    description: 无权访问错误业务状态码。
+                  msg:
+                    title: 错误消息
+                    type: string
+                    description: 权限校验失败的中文说明。
+                  data:
+                    title: 错误数据
+                    description: 错误附加数据，通常为空。
+                    type: 'null'
+                  time:
+                    title: 响应时间
+                    type: integer
+                    format: int64
+                    description: 服务器响应时间，Unix 秒时间戳。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppCounter/资产
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516580616-run
+components:
+  schemas:
+    GetAppAssetRequest:
+      title: 查询资产明细请求
+      type: object
+      required:
+        - currency
+      properties:
+        currency:
+          title: 查询币种
+          type: string
+          description: 币种编码，例如 USD、HKD、USDT；传 all（大小写不敏感）查询全部币种并汇总为 USD。
+      x-apifox-orders:
+        - currency
+      examples:
+        - currency: USD
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

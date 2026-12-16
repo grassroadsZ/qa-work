@@ -1,0 +1,290 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appadmin/help/questions/info:
+    post:
+      summary: 问题详情
+      deprecated: false
+      description: ''
+      tags:
+        - AppAdmin/帮助中心/问题
+        - AppAdmin/帮助中心/问题
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录 token，引用全局变量 appAdminToken
+          required: false
+          example: '{{appAdminToken}}'
+          schema:
+            type: string
+            default: '{{appAdminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  title: 问题 id
+              required:
+                - id
+              x-apifox-orders:
+                - id
+            example:
+              id: 1
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    title: 问题（CMS）
+                    properties:
+                      id:
+                        type: integer
+                        title: 问题 id
+                      typeId:
+                        type: integer
+                        title: 分类 id
+                      hitNum:
+                        type: integer
+                        title: 点击数
+                      sort:
+                        type: integer
+                        title: 排序
+                      status:
+                        type: integer
+                        title: 1启用 2禁用
+                      createTime:
+                        type: integer
+                        title: 创建时间（毫秒）
+                      updateTime:
+                        type: integer
+                        title: 更新时间（毫秒）
+                      title:
+                        type: object
+                        title: 多语言字段（CMS 用）
+                        properties:
+                          zh-CN:
+                            type: string
+                            title: 简体中文
+                          tc:
+                            type: string
+                            title: 繁体中文
+                          en:
+                            type: string
+                            title: 英文
+                        x-apifox-orders:
+                          - zh-CN
+                          - tc
+                          - en
+                      abstract:
+                        type: object
+                        title: 多语言字段（CMS 用）
+                        properties:
+                          zh-CN:
+                            type: string
+                            title: 简体中文
+                          tc:
+                            type: string
+                            title: 繁体中文
+                          en:
+                            type: string
+                            title: 英文
+                        x-apifox-orders:
+                          - zh-CN
+                          - tc
+                          - en
+                      content:
+                        type: object
+                        title: 多语言字段（CMS 用）
+                        properties:
+                          zh-CN:
+                            type: string
+                            title: 简体中文
+                          tc:
+                            type: string
+                            title: 繁体中文
+                          en:
+                            type: string
+                            title: 英文
+                        x-apifox-orders:
+                          - zh-CN
+                          - tc
+                          - en
+                      questionTypeInfo:
+                        type: object
+                        title: 问题分类（CMS）
+                        properties:
+                          id:
+                            type: integer
+                            title: 分类 id
+                          sort:
+                            type: integer
+                            title: 排序
+                          lightIcon:
+                            type: string
+                            title: 亮色主题图标 URL
+                          darkIcon:
+                            type: string
+                            title: 暗色主题图标 URL
+                          status:
+                            type: integer
+                            title: 1启用 2禁用
+                          createTime:
+                            type: integer
+                            title: 创建时间（毫秒）
+                          updateTime:
+                            type: integer
+                            title: 更新时间（毫秒）
+                          name:
+                            type: object
+                            title: 多语言字段（CMS 用）
+                            properties:
+                              zh-CN:
+                                type: string
+                                title: 简体中文
+                              tc:
+                                type: string
+                                title: 繁体中文
+                              en:
+                                type: string
+                                title: 英文
+                            x-apifox-orders:
+                              - zh-CN
+                              - tc
+                              - en
+                        x-apifox-orders:
+                          - id
+                          - sort
+                          - lightIcon
+                          - darkIcon
+                          - status
+                          - createTime
+                          - updateTime
+                          - name
+                      marketTags:
+                        type: array
+                        title: >-
+                          标签可多选：hk 港股；us 美股；invite 邀请活动；newbie 新客活动；etf
+                          ETF；hk_ipo 港股IPO；transfer 转仓；stock_lend 存股生息；vonci
+                          Vonci现金管理
+                        items:
+                          type: string
+                          title: 标签
+                    x-apifox-orders:
+                      - id
+                      - typeId
+                      - hitNum
+                      - sort
+                      - status
+                      - createTime
+                      - updateTime
+                      - title
+                      - abstract
+                      - content
+                      - questionTypeInfo
+                      - marketTags
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  id: 1
+                  typeId: 1
+                  hitNum: 0
+                  sort: 1
+                  status: 1
+                  createTime: 1710000000000
+                  updateTime: 1710000000000
+                  title:
+                    zh-CN: 如何开户
+                    tc: 如何開戶
+                    en: How to open account
+                  abstract:
+                    zh-CN: 摘要
+                    tc: 摘要
+                    en: abstract
+                  content:
+                    zh-CN: <p>正文</p>
+                    tc: <p>正文</p>
+                    en: <p>content</p>
+                  questionTypeInfo:
+                    id: 1
+                    sort: 1
+                    lightIcon: ''
+                    darkIcon: ''
+                    status: 1
+                    createTime: 1710000000000
+                    updateTime: 1710000000000
+                    name:
+                      zh-CN: 常见问题
+                      tc: 常見問題
+                      en: FAQ
+                  marketTags:
+                    - hk
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/帮助中心/问题
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516873050-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

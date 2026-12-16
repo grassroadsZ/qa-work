@@ -1,0 +1,457 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/stock/position-transfer/list:
+    post:
+      summary: 转仓列表
+      deprecated: false
+      description: ''
+      tags:
+        - AppCounter/转仓
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: Bearer $TOKEN
+          schema:
+            type: string
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                direction:
+                  type: string
+                stockMarket:
+                  type: string
+                status:
+                  type: string
+                page:
+                  type: integer
+                pageSize:
+                  type: integer
+              required:
+                - direction
+                - stockMarket
+                - status
+                - page
+                - pageSize
+            example:
+              direction: OUT
+              stockMarket: HK
+              status: pending
+              page: 1
+              pageSize: 20
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  list:
+                    - transferNo: PT-1-1790758522678976985-1
+                      requestId: PT-1-1790758522678096810
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 目标券商名称
+                      brokerCode: '01234'
+                      brokerCodeType: CCASS
+                      brokerAccountNo: TARGET-ACCOUNT-001
+                      accountName: 账户姓名
+                      email: user@example.com
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790758522678
+                      updatedAt: 1790758522707
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 目标券商名称(TARGET-ACCOUNT-001)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790758522678976985-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                    - transferNo: PT-1-1790758515185286078-1
+                      requestId: PT-1-1790758515184458617
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 目标券商名称
+                      brokerCode: '01234'
+                      brokerCodeType: CCASS
+                      brokerAccountNo: TARGET-ACCOUNT-001
+                      accountName: 账户姓名
+                      email: user@example.com
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790758515185
+                      updatedAt: 1790758515216
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 目标券商名称(TARGET-ACCOUNT-001)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790758515185286078-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                    - transferNo: PT-1-1790663295921497480-1
+                      requestId: PT-1-1790663295920688003
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 测试拒绝
+                      brokerCode: REJ001
+                      brokerCodeType: CCASS
+                      brokerAccountNo: REJ.1790663295
+                      accountName: 拒绝测试
+                      email: ''
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790663295921
+                      updatedAt: 1790663295952
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 测试拒绝(REJ.1790663295)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790663295921497480-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                    - transferNo: PT-1-1790663294939299518-1
+                      requestId: PT-1-1790663294938373731
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 完整测试券商
+                      brokerCode: FULL001
+                      brokerCodeType: CCASS
+                      brokerAccountNo: FULL.1790663294
+                      accountName: 完整测试
+                      email: ''
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790663294939
+                      updatedAt: 1790663294969
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 完整测试券商(FULL.1790663294)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790663294939299518-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                    - transferNo: PT-1-1790631622469727740-1
+                      requestId: PT-1-1790631622469037284
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 测试券商-.1790631621
+                      brokerCode: TEST.1790631621
+                      brokerCodeType: CCASS
+                      brokerAccountNo: ACC.1790631621
+                      accountName: 测试账户
+                      email: ''
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790631622469
+                      updatedAt: 1790631622491
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 测试券商-.1790631621(ACC.1790631621)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790631622469727740-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                    - transferNo: PT-1-1790597979371673376-1
+                      requestId: PT-1-1790597979371012543
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 测试券商-.1790597977
+                      brokerCode: TEST.1790597977
+                      brokerCodeType: CCASS
+                      brokerAccountNo: ACC.1790597977
+                      accountName: 测试账户
+                      email: ''
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790597979371
+                      updatedAt: 1790597979393
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 测试券商-.1790597977(ACC.1790597977)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790597979371673376-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                    - transferNo: PT-1-1790597630474119723-1
+                      requestId: PT-1-1790597630473398632
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 测试券商-.1790597628
+                      brokerCode: TEST.1790597628
+                      brokerCodeType: CCASS
+                      brokerAccountNo: ACC.1790597628
+                      accountName: 测试账户
+                      email: ''
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790597630474
+                      updatedAt: 1790597630504
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 测试券商-.1790597628(ACC.1790597628)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790597630474119723-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                    - transferNo: PT-1-1790597509416832069-1
+                      requestId: PT-1-1790597509416176234
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 测试券商-.1790597507
+                      brokerCode: TEST.1790597507
+                      brokerCodeType: CCASS
+                      brokerAccountNo: ACC.1790597507
+                      accountName: 测试账户
+                      email: ''
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790597509416
+                      updatedAt: 1790597509444
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 测试券商-.1790597507(ACC.1790597507)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790597509416832069-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                    - transferNo: PT-1-1790597104531139136-1
+                      requestId: PT-1-1790597104530209380
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 测试券商-.1790597102
+                      brokerCode: TEST.1790597102
+                      brokerCodeType: CCASS
+                      brokerAccountNo: ACC.1790597102
+                      accountName: 测试账户
+                      email: ''
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790597104531
+                      updatedAt: 1790597104568
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 测试券商-.1790597102(ACC.1790597102)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790597104531139136-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                    - transferNo: PT-1-1790595308127767107-1
+                      requestId: PT-1-1790595308126608093
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 测试券商-.1790595306
+                      brokerCode: TEST.1790595306
+                      brokerCodeType: CCASS
+                      brokerAccountNo: ACC.1790595306
+                      accountName: 测试账户
+                      email: ''
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790595308127
+                      updatedAt: 1790595308168
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 测试券商-.1790595306(ACC.1790595306)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790595308127767107-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                    - transferNo: PT-1-1790594433667084350-1
+                      requestId: PT-1-1790594433666202009
+                      accountNo: '01168654'
+                      direction: OUT
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 测试券商-.1790594432
+                      brokerCode: TEST.1790594432
+                      brokerCodeType: CCASS
+                      brokerAccountNo: ACC.1790594432
+                      accountName: 测试账户
+                      email: ''
+                      feeCurrency: HKD
+                      feeAmount: '500.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790594433667
+                      updatedAt: 1790594433697
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: 测试券商-.1790594432(ACC.1790594432)
+                      transferOutAccount: VONCI(01168654)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790594433667084350-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                  count: 11
+                  page: 1
+                  pageSize: 20
+                  pageCount: 1
+                time: 1790758582
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppCounter/转仓
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-521200093-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

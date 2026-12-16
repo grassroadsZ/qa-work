@@ -56,7 +56,8 @@
             <div v-if="m.referenced_files?.length" style="margin:4px 0">
               <UBadge color="warning" v-for="f in m.referenced_files" :key="f" size="sm" style="margin-right:4px">@{{ f }}</UBadge>
             </div>
-            <UButton v-if="m.role === 'assistant'" color="primary" variant="link" size="xs" @click="saveKnowledge(m)">存入知识库</UButton>
+            <UButton v-if="m.role === 'assistant'" color="primary" variant="link" size="xs"
+                     :loading="savingKbId === m.id" :disabled="!!savingKbId" @click="saveKnowledge(m)">存入知识库</UButton>
             <UAccordion v-if="m.tool_calls?.length" class="mt-1.5 text-left"
                         :items="[{ label: `工具调用 (${m.tool_calls.length})`, slot: 'tools' }]">
               <template #tools>
@@ -104,11 +105,17 @@
                 {{ step }}
               </li>
             </ol>
+            <p v-if="pending.detail" class="mt-2 text-sm text-[#0e6b5c]">{{ pending.detail }}</p>
             <p class="muted progress-note">进度按后端真实事件推进（需求落盘/计划卡/草案消息）；停止后已落盘内容保留。</p>
           </div>
         </div>
 
-        <UCard v-if="conv?.stage === 'awaiting_plan_confirm' && conv.pending_plan" class="plan-card">
+        <div v-if="!pending && conv?.stage === 'awaiting_plan_confirm' && conv.pending_plan && conv?.job?.retryable && conv.job.kind === 'confirm_plan' && !showPlanAfterFail"
+             class="my-2">
+          <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-chevron-down"
+                   @click="showPlanAfterFail = true">展开原计划卡（如需修改回答或需求点后再确认）</UButton>
+        </div>
+        <UCard v-if="conv?.stage === 'awaiting_plan_confirm' && conv.pending_plan && !(pending && pending.kind === 'confirm') && (!(conv?.job?.retryable && conv.job.kind === 'confirm_plan') || showPlanAfterFail)" class="plan-card">
           <template #header>
             <strong>{{ conv.pending_plan.review ? '需求评审 + 生成计划（待确认）' : '生成计划（待确认）' }}</strong>
             <UBadge v-if="conv.pending_plan.review" size="sm" color="warning" class="ml-2">
@@ -125,29 +132,29 @@
             </div>
           </template>
           <template v-if="conv.pending_plan.review?.questions?.length">
-            <p class="review-title">疑问清单（逐条回答；高严重未答阻断生成）
-              <UButton v-if="pendingDefaultCount > 1" color="success" variant="outline" size="sm" class="ml-2"
-                       @click="acceptAllDefaults">全部采纳建议默认（{{ pendingDefaultCount }} 条）</UButton></p>
+            <p class="review-title">疑问清单（高严重项须人工确认口径或显式标「待业务确认」；仅人工确认的回答沉淀进知识库）</p>
             <div v-for="q in conv.pending_plan.review.questions" :key="q.id" class="question-box"
                  :class="{ blocking: q.severity === 'high' && qStatus(q) === 'pending' }">
               <p style="margin:4px 0">
                 <UBadge size="sm" :color="sevColor(q.severity)">{{ q.id }} · {{ catLabel(q.category) }} · {{ sevLabel(q.severity) }}</UBadge>
-                <UBadge size="sm" :color="qStatus(q) === 'pending' ? 'neutral' : 'success'" class="ml-1">
-                  {{ { pending: '未回答', answered: '已回答', default_accepted: '已采纳默认', deferred: '暂不处理' }[qStatus(q)] }}
+                <UBadge size="sm" :color="qStatus(q) === 'answered' ? 'success' : qStatus(q) === 'deferred' ? 'warning' : 'neutral'" class="ml-1">
+                  {{ { pending: '待人工确认', answered: '已人工确认', default_accepted: '暂按参考（待确认）', deferred: '待业务确认（TBD）' }[qStatus(q)] }}
                 </UBadge>
               </p>
               <p style="margin:4px 0"><b>{{ q.question }}</b></p>
               <p v-if="q.why" class="muted" style="margin:4px 0">为什么重要：{{ q.why }}</p>
-              <p v-if="q.suggested_default" class="muted" style="margin:4px 0">建议默认口径：{{ q.suggested_default }}</p>
+              <p v-if="q.severity !== 'high' && q.suggested_default" class="muted" style="margin:4px 0">参考思路（仅供辅助，请核对修改）：{{ q.suggested_default }}</p>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <div style="flex:1;min-width:min(200px,100%)">
-                  <UInput v-model="answers[q.id]" placeholder="填写回答（确认生成时写回需求文档）" class="w-full"
+                  <UInput v-model="answers[q.id]"
+                          :placeholder="q.severity === 'high' ? '请输入业务/产品确认后的口径（高严重项须人工确认）' : '填写确认后的口径（确认生成时写回需求文档并沉淀知识）'"
+                          class="w-full"
                           @update:model-value="answerStatus[q.id] = 'answered'" />
                 </div>
                 <template v-if="qStatus(q) === 'pending'">
-                  <UButton v-if="q.suggested_default" color="success" variant="outline" size="sm"
-                           @click="acceptDefault(q)">采纳建议默认</UButton>
-                  <UButton color="neutral" variant="outline" size="sm" @click="deferQuestion(q)">暂不处理</UButton>
+                  <UButton v-if="q.severity !== 'high' && q.suggested_default" color="neutral" variant="outline" size="sm"
+                           @click="fillReference(q)">填入参考</UButton>
+                  <UButton color="warning" variant="outline" size="sm" @click="deferQuestion(q)">待业务确认</UButton>
                 </template>
               </div>
             </div>
@@ -187,7 +194,7 @@
             <p style="margin:4px 0">旧口径：{{ c.existing_claim }}（{{ c.existing_source }}）</p>
             <div style="display:flex;gap:8px">
               <UInput v-model="rulings[c.id]" placeholder="裁决结论" style="flex:1" />
-              <UButton color="warning" variant="solid" @click="ruleConflict(c)">裁决生成知识草案</UButton>
+              <UButton color="warning" variant="solid" :loading="rulingId === c.id" :disabled="!!rulingId" @click="ruleConflict(c)">裁决生成知识草案</UButton>
             </div>
           </div>
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -196,7 +203,7 @@
                      @click="confirmPlan(false)">确认生成草案{{ blockingCount ? `（${blockingCount} 条高严重未答）` : '' }}</UButton>
             <UButton v-if="blockingCount" color="warning" variant="outline" :loading="busy"
                      @click="confirmPlan(true)">带疑问继续（留痕）</UButton>
-            <UButton color="neutral" variant="outline" @click="cancel">取消计划</UButton>
+            <UButton color="neutral" variant="outline" :loading="cancellingPlan" :disabled="busy || cancellingPlan" @click="cancel">取消计划</UButton>
           </div>
         </UCard>
       </div>
@@ -211,8 +218,8 @@
       <div v-if="suggestOpen" class="suggestions">
         <p v-if="suggestLoading" class="suggestion muted">正在找可引用文件…</p>
         <p v-else-if="!suggestions.length" class="suggestion muted">没有可引用的文件（需求/需求点/功能用例/知识）</p>
-        <div v-for="sug in suggestions" :key="sug.file_path" class="suggestion"
-             @click="pickSuggestion(sug)">
+        <div v-for="(sug, idx) in suggestions" :key="sug.file_path" class="suggestion"
+             :class="{ active: idx === suggestIdx }" @mouseenter="suggestIdx = idx" @click="pickSuggestion(sug)">
           <UBadge size="sm">
             {{ { requirement: '需求', requirement_point: '需求点', functional_case: '功能用例', knowledge: '知识' }[sug.type] }}</UBadge>
           {{ sug.title }}
@@ -222,7 +229,7 @@
         <input ref="fileInput" type="file" accept=".docx,.md,.txt" class="hidden"
                @change="(e) => { upload(e.target.files[0]); e.target.value = '' }" />
         <UButton color="neutral" variant="outline" icon="i-lucide-upload" :disabled="busy" title="支持 .docx / .md / .txt" @click="fileInput.click()">上传需求</UButton>
-        <div style="flex:1;min-width:0"><UTextarea ref="composerInput" class="w-full" v-model="input" :rows="3" :disabled="busy" :placeholder="busy ? '生成中，输入区已锁定；点「停止生成」后可再编辑发送' : '粘贴需求 / 生成指令 / 一句话任务（如：对所有 GET 接口做巡检）/ 修改意见；输入 @ 引用文件（Enter 发送）'" @update:model-value="onInput" @keydown="onComposerKeydown" @keydown.enter.exact.prevent="send" /></div>
+        <div style="flex:1;min-width:0"><UTextarea ref="composerInput" class="w-full" v-model="input" :rows="3" :disabled="busy" :placeholder="busy ? '生成中，输入区已锁定；点「停止生成」后可再编辑发送' : '粘贴需求 / 生成指令 / 一句话任务（如：对所有 GET 接口做巡检）/ 修改意见；输入 @ 引用文件（Enter 发送）'" @update:model-value="onInput" @keydown="onComposerKeydown" /></div>
         <UButton v-if="busy" color="error" variant="solid" icon="i-lucide-square" :loading="pending?.stopping" @click="stopGeneration">停止生成</UButton>
         <UButton v-else color="primary" variant="solid" @click="send">发送</UButton>
       </div>
@@ -233,7 +240,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { message, errText } from '../ui'
+import { message, confirm, errText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
 import TaskCard from './TaskCard.vue'
@@ -243,9 +250,11 @@ const conversations = ref([]), conv = ref(null), messages = ref([]), cid = ref(n
 const input = ref(route.query.prefill || ''), busy = ref(false), aiMode = ref('')
 const autoConfirm = ref(false), refreshKey = ref(0), scrollBox = ref(null)
 const referencedFiles = ref([]), suggestions = ref([]), rulings = ref({}), fileInput = ref(null)
-const suggestOpen = ref(false), suggestLoading = ref(false), composerInput = ref(null)
+const suggestOpen = ref(false), suggestLoading = ref(false), suggestIdx = ref(0), composerInput = ref(null)
+const savingKbId = ref(null), rulingId = ref(null), cancellingPlan = ref(false)
 const answers = ref({}), answerStatus = ref({}), planPoints = ref([])
-const pendingDrafts = ref(0), adoptingAll = ref(false), showRpConvs = ref(false)
+const pendingDrafts = ref(0), adoptingAll = ref(false), showRpConvs = ref(false), showPlanAfterFail = ref(false), creatingConv = ref(false)
+let openSeq = 0
 // 生成中状态：乐观消息 + 阶段进度（轮询后端真实事件推进）+ 停止生成
 const pending = ref(null)
 let pendingTimers = []
@@ -258,6 +267,10 @@ async function loadPending() {
   pendingDrafts.value = all.filter(d => d.conversation_id === cid.value).length
 }
 async function adoptAll() {
+  if (adoptingAll.value) return
+  try {
+    await confirm(`确认全部采纳当前对话中 ${pendingDrafts.value} 条待采纳草案并落盘到 Git？（含 Warning 项将一并确认）`, '全部采纳')
+  } catch { return }
   adoptingAll.value = true
   try {
     const r = await api.adoptAllDrafts(cid.value)
@@ -273,11 +286,20 @@ async function loadList() {
   conversations.value = await api.conversations(props.pid)
   aiMode.value = (await api.health()).ai_mode
 }
+function stepsForJobKind(jobKind) {
+  if (jobKind === 'confirm_plan') return ['澄清记录写回需求文档', '需求点落盘', '生成用例草案', '门禁与审稿']
+  if (jobKind === 'rp_generate_draft') return ['加载需求点上下文', '生成功能用例草案', '门禁与审稿', '草案待采纳']
+  return ['发送消息', '需求落盘 / 上下文组装', '需求评审与计划生成', '计划卡待确认']
+}
 async function open(id) {
+  const seq = ++openSeq
   cid.value = id
+  showPlanAfterFail.value = false
   if (conversations.value.find(c => c.id === id)?.kind === 'rp') showRpConvs.value = true
   localStorage.setItem(`qa-conv-${props.pid}`, String(id))
-  conv.value = await api.conversation(id)
+  const data = await api.conversation(id)
+  if (seq !== openSeq) return  // 慢响应不覆盖用户刚切换/新建的对话
+  conv.value = data
   messages.value = conv.value.messages
   autoConfirm.value = conv.value.auto_confirm_plan
   answers.value = {}; answerStatus.value = {}
@@ -290,11 +312,16 @@ async function open(id) {
   loadPending()
   if (conv.value?.job?.status === 'running' && !busy.value) {
     busy.value = true
-    const kind = conv.value.job.kind === 'confirm_plan' ? 'confirm' : 'send'
-    startPending(kind, kind === 'confirm'
-      ? ['澄清记录写回需求文档', '需求点落盘', '生成用例草案', '门禁与审稿']
-      : ['发送消息', '需求落盘 / 上下文组装', '需求评审与计划生成', '计划卡待确认'])
-    if (pending.value) pending.value.elapsed = Math.floor((conv.value.job.elapsed_ms || 0) / 1000)
+    const jKind = conv.value.job.kind
+    const kind = jKind === 'confirm_plan' ? 'confirm' : jKind === 'rp_generate_draft' ? 'rp_draft' : 'send'
+    startPending(kind, stepsForJobKind(jKind))
+    if (pending.value) {
+      pending.value.elapsed = Math.floor((conv.value.job.elapsed_ms || 0) / 1000)
+      if (conv.value.job.progress) {
+        pending.value.stepIndex = Math.min(conv.value.job.progress.step_index ?? 0, pending.value.steps.length - 1)
+        pending.value.detail = conv.value.job.progress.detail || ''
+      }
+    }
     waitForJob({ job: conv.value.job })
       .then(() => reload())
       .catch(() => {})
@@ -307,8 +334,12 @@ async function reload() {
   if (cid.value) await open(cid.value)
 }
 async function newConv() {
-  const c = await api.createConversation({ project_id: props.pid, title: '对话 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) })
-  await loadList(); await open(c.id)
+  if (creatingConv.value || busy.value) return
+  creatingConv.value = true
+  try {
+    const c = await api.createConversation({ project_id: props.pid, title: '对话 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) })
+    await loadList(); await open(c.id)
+  } finally { creatingConv.value = false }
 }
 async function toggleAuto(v) {
   if (cid.value) conv.value = await api.patchConversation(cid.value, { auto_confirm_plan: v })
@@ -362,10 +393,16 @@ async function pollProgress() {
     const freshMsgs = fresh.messages.filter(m => m.id > pending.value.baseMsgId)
     const has = (re) => freshMsgs.some(m => re.test(m.content || ''))
     let idx = pending.value.stepIndex
+    if (fresh.job?.progress) {
+      if (typeof fresh.job.progress.step_index === 'number') idx = Math.max(idx, fresh.job.progress.step_index)
+      if (fresh.job.progress.detail) pending.value.detail = fresh.job.progress.detail
+    }
     if (pending.value.kind === 'confirm') {
       if (has(/澄清记录已写回/)) idx = Math.max(idx, 1)
       if (has(/需求点已落盘/)) idx = Math.max(idx, 2)
       if (freshMsgs.some(m => m.draft_id)) idx = Math.max(idx, 3)
+    } else if (pending.value.kind === 'rp_draft') {
+      if (freshMsgs.some(m => m.draft_id)) idx = pending.value.steps.length - 1
     } else {
       if (has(/需求已落盘/)) idx = Math.max(idx, 2)
       if (fresh.stage === 'awaiting_plan_confirm' || fresh.stage === 'reviewing_draft'
@@ -408,10 +445,9 @@ async function waitForJob(initial) {
 async function retryJob() {
   if (busy.value || !cid.value) return
   busy.value = true
-  const kind = conv.value?.job?.kind === 'confirm_plan' ? 'confirm' : 'send'
-  startPending(kind, kind === 'confirm'
-    ? ['澄清记录写回需求文档', '需求点落盘', '生成用例草案', '门禁与审稿']
-    : ['重新发送', '需求落盘 / 上下文组装', '需求评审与计划生成', '计划卡待确认'])
+  const jKind = conv.value?.job?.kind
+  const kind = jKind === 'confirm_plan' ? 'confirm' : jKind === 'rp_generate_draft' ? 'rp_draft' : 'send'
+  startPending(kind, stepsForJobKind(jKind))
   try {
     const r = await api.retryJob(cid.value)
     await waitForJob(r)
@@ -459,23 +495,10 @@ function collectAnswers() {
     id: q.id, answer: answers.value[q.id] || '', status: qStatus(q),
   })).filter(a => a.status !== 'pending')
 }
-async function acceptDefault(q) {
+function fillReference(q) {
+  // 仅把中/低严重度参考思路填入输入框供人工核对修改，不一键自动采纳高严重项
   answers.value[q.id] = q.suggested_default
-  answerStatus.value[q.id] = 'default_accepted'
-  try { await api.savePlanAnswers(cid.value, collectAnswers(), planPoints.value) } catch (e) { message.error(errText(e)) }
-}
-const pendingDefaultCount = computed(() =>
-  (conv.value?.pending_plan?.review?.questions || [])
-    .filter(q => q.suggested_default && qStatus(q) === 'pending').length)
-async function acceptAllDefaults() {
-  for (const q of conv.value.pending_plan.review.questions) {
-    if (q.suggested_default && qStatus(q) === 'pending') {
-      answers.value[q.id] = q.suggested_default
-      answerStatus.value[q.id] = 'default_accepted'
-    }
-  }
-  try { await api.savePlanAnswers(cid.value, collectAnswers(), planPoints.value) }
-  catch (e) { message.error(errText(e)) }
+  answerStatus.value[q.id] = 'answered'
 }
 async function deferQuestion(q) {
   answerStatus.value[q.id] = 'deferred'
@@ -506,7 +529,16 @@ async function confirmPlan(force) {
   } catch (e) { message.error(errText(e)); await reload().catch(() => {}) }
   finally { endPending(); busy.value = false }
 }
-async function cancel() { await api.cancelPlan(cid.value); await reload() }
+async function cancel() {
+  if (cancellingPlan.value) return
+  try {
+    await confirm('确认取消当前待确认计划？已填写的疑问回答与需求点编辑将被放弃。', '取消计划')
+  } catch { return }
+  cancellingPlan.value = true
+  try { await api.cancelPlan(cid.value); message.info('计划已取消'); await reload() }
+  catch (e) { message.error(errText(e)) }
+  finally { cancellingPlan.value = false }
+}
 async function upload(file) {
   if (!file || busy.value) return
   if (!/\.(docx|md|txt)$/i.test(file.name)) {
@@ -529,11 +561,19 @@ async function fetchSuggestions(q) {
   suggestOpen.value = true; suggestLoading.value = true
   try {
     const rows = await api.assetSuggest(props.pid, q)
-    if (seq === suggestSeq) suggestions.value = rows  // 慢响应不覆盖新查询
-  } catch { if (seq === suggestSeq) suggestions.value = [] }
+    if (seq === suggestSeq) { suggestions.value = rows; suggestIdx.value = 0 }  // 慢响应不覆盖新查询
+  } catch { if (seq === suggestSeq) { suggestions.value = []; suggestIdx.value = 0 } }
   if (seq === suggestSeq) suggestLoading.value = false
 }
 function onComposerKeydown(e) {
+  if (suggestOpen.value && suggestions.value.length) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); suggestIdx.value = (suggestIdx.value + 1) % suggestions.value.length; return }
+    if (e.key === 'ArrowUp') { e.preventDefault(); suggestIdx.value = (suggestIdx.value - 1 + suggestions.value.length) % suggestions.value.length; return }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); pickSuggestion(suggestions.value[suggestIdx.value] || suggestions.value[0]); return }
+  }
+  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+    e.preventDefault(); send(); return
+  }
   // 单敲 @ 立即弹候选（字符还没进输入框，先按空查询拉全量候选）
   if (e.key === '@') fetchSuggestions('')
   else if (e.key === 'Escape') { suggestOpen.value = false; suggestions.value = [] }
@@ -550,29 +590,37 @@ function pickSuggestion(sug) {
   composerInput.value?.textareaRef?.focus?.() || composerInput.value?.$el?.querySelector?.('textarea')?.focus()
 }
 async function saveKnowledge(m) {
-  if (!cid.value) return
+  if (!cid.value || savingKbId.value) return
+  savingKbId.value = m.id
   try {
     await api.saveKnowledgeFromChat(cid.value, { content: m.content, message_id: m.id })
     message.success('知识草案已生成，采纳后落入知识库')
     await reload()
   } catch (e) { message.error(errText(e)) }
+  finally { savingKbId.value = null }
 }
 async function ruleConflict(c) {
+  if (rulingId.value) return
   if (!rulings.value[c.id]) return message.warning('先写裁决结论')
+  rulingId.value = c.id
   try {
     await api.ruleConflict(c.id, rulings.value[c.id])
     message.success('裁决草案已生成，采纳后旧条目 deprecated')
     await reload()
   } catch (e) { message.error(errText(e)) }
+  finally { rulingId.value = null }
 }
 function scroll() { nextTick(() => { if (scrollBox.value) scrollBox.value.scrollTop = scrollBox.value.scrollHeight }) }
 onUnmounted(endPending)
 onMounted(async () => {
   if (!props.pid) return
   await loadList()
+  if (cid.value) return  // 加载期间用户已手动新建/切换对话，不再覆盖
+  const queryCid = Number(route.query.cid)
   const saved = Number(localStorage.getItem(`qa-conv-${props.pid}`))
-  // 默认打开主对话（评审到生成的链路对话），不是最新建的补齐会话
-  const target = conversations.value.find(c => c.id === saved)
+  // 优先响应显式跳转参数（如需求点一键生成草案跳入对应会话），否则默认打开主对话
+  const target = (queryCid && conversations.value.find(c => c.id === queryCid))
+    || conversations.value.find(c => c.id === saved)
     || conversations.value.find(c => c.is_main) || conversations.value[0]
   if (target?.kind === 'rp') showRpConvs.value = true
   if (target) await open(target.id)
@@ -616,7 +664,7 @@ onMounted(async () => {
 .suggestions { border: 1px solid #d9d9df; border-radius: 16px; background: #fff;
   margin-top: 8px; max-height: 180px; overflow: auto; flex: none; }
 .suggestion { padding: 8px 12px; cursor: pointer; }
-.suggestion:hover { background: #f5f5f7; }
+.suggestion:hover, .suggestion.active { background: #f5f5f7; }
 .composer { display: flex; gap: 8px; margin-top: 12px; flex: none; padding: 16px; background: #fff; border: 1px solid #d9d9df; border-radius: 16px; align-items: flex-end; }
 .conv-item.locked { opacity: .55; cursor: not-allowed; }
 .progress-bubble { min-width: min(520px, 92%); }
@@ -637,6 +685,6 @@ onMounted(async () => {
   .bubble { max-width: 100%; padding: 14px 16px; }
   .question-box { padding: 12px 14px; }
   .composer { position: sticky; bottom: 8px; z-index: 30; margin-top: 12px; padding: 10px; }
-  .composer :deep(textarea) { height: 44px; }
+  .composer :deep(textarea) { min-height: 44px; height: auto; max-height: 120px; padding: 10px 12px; line-height: 1.45; }
 }
 </style>

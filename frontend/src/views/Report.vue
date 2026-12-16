@@ -88,7 +88,7 @@
 import { ref, computed, h, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { badge } from '../render'
-import { message, errText } from '../ui'
+import { message, errText, copyText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
 const props = defineProps({ pid: Number })
@@ -158,8 +158,9 @@ function curlOf(step) {
   return lines.join(' \\\n')
 }
 async function copyCurl(step) {
-  try { await navigator.clipboard.writeText(curlOf(step)); message.success('curl 已复制（敏感字段已脱敏，替换 *** 后执行）') }
-  catch { message.error('复制失败，浏览器不允许剪贴板') }
+  const ok = await copyText(curlOf(step))
+  if (ok) message.success('curl 已复制（敏感字段已脱敏，替换 *** 后执行）')
+  else message.error('复制失败，浏览器不允许剪贴板')
 }
 const fmtTime = (v) => v ? String(v).replace('T', ' ').replace(/\.\d+/, '').replace(/\+\d{2}:\d{2}$/, '') : ''
 async function rerun() {

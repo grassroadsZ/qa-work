@@ -1,0 +1,196 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/asset/health:
+    post:
+      summary: 健康检查
+      deprecated: false
+      description: 健康检查。鉴权：用户态鉴权。
+      operationId: GetAppAssetHealth
+      tags:
+        - AppAsset/基础
+        - 基础
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetAppAssetHealthReq'
+            example:
+              echo: ping
+      responses:
+        '200':
+          description: 请求成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetAppAssetHealthResp'
+              example:
+                ok: true
+                echo: ping
+                redis: true
+                mysql: true
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数错误或业务校验失败
+          content:
+            application/json:
+              schema: &ref_0
+                $ref: '#/components/schemas/CoboCallbackErrorResp'
+              example:
+                message: 参数错误
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或身份无效
+          content:
+            application/json:
+              schema: *ref_0
+              example:
+                message: unauthenticated
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权限访问
+          content:
+            application/json:
+              schema: *ref_0
+              example:
+                message: permission denied
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/基础
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516147237-run
+components:
+  schemas:
+    GetAppAssetHealthReq:
+      type: object
+      description: GetAppAssetHealthReq
+      properties:
+        echo:
+          type: string
+          description: 原样回传的探测文本，可为空。
+          x-go-field: Echo
+          x-proto-field-number: 1
+          examples:
+            - ping
+      x-apifox-orders:
+        - echo
+      examples:
+        - echo: ping
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    GetAppAssetHealthResp:
+      type: object
+      description: GetAppAssetHealthResp
+      properties:
+        ok:
+          type: boolean
+          description: 服务进程是否正常响应。
+          x-go-field: Ok
+          x-proto-field-number: 1
+          examples:
+            - true
+        echo:
+          type: string
+          description: 请求中的探测文本。
+          x-go-field: Echo
+          x-proto-field-number: 2
+          examples:
+            - ping
+        redis:
+          type: boolean
+          description: Redis 连接是否可用。
+          x-go-field: Redis
+          x-proto-field-number: 3
+          examples:
+            - true
+        mysql:
+          type: boolean
+          description: MySQL 连接是否已配置并可用于资产配置表查询。
+          x-go-field: Mysql
+          x-proto-field-number: 4
+          examples:
+            - true
+      x-apifox-orders:
+        - ok
+        - echo
+        - redis
+        - mysql
+      examples:
+        - ok: true
+          echo: ping
+          redis: true
+          mysql: true
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    CoboCallbackErrorResp:
+      type: object
+      description: Cobo 外部回调专用错误响应，保持 code/msg 结构。
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: Cobo 回调错误确认码；失败响应固定返回 500。
+          examples:
+            - 500
+        msg:
+          type: string
+          description: 错误提示文案。
+          examples:
+            - Cobo 钱包回调签名无效
+      x-apifox-orders:
+        - code
+        - msg
+      examples:
+        - code: 500
+          msg: Cobo 钱包回调签名无效
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

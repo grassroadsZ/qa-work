@@ -1,0 +1,349 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/counter/risk/limit-param-operations/list:
+    post:
+      summary: 查询限额参数操作留痕
+      deprecated: false
+      description: 三张限额参数表的每一次新增/修改/删除都会在这里留一条，含改前改后的整行 JSON 快照。按 id 倒序返回。
+      operationId: api_v1_counter_risk_limit_param_operations_list
+      tags:
+        - CounterAdmin/风控管理/风控留痕与统计
+        - 风控留痕与统计
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: >-
+                #/components/schemas/ListCounterRiskLimitParamOperationRecordsReq
+      responses:
+        '200':
+          description: 请求已受理。业务成败看 body 里的 code。
+          content:
+            application/json:
+              schema:
+                $ref: >-
+                  #/components/schemas/ListCounterRiskLimitParamOperationRecordsRespEnvelope
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: >-
+            入参校验失败：限额编码未知或不属于本维度、三档阈值全部留空、阈值不满足 提示<=批核<=拒绝、开关型编码填了非 0
+            阈值、限制组编码缺失或多余、枚举取值非法、page 超过上限等。
+          content:
+            application/json:
+              schema: &ref_0
+                $ref: '#/components/schemas/ErrorEnvelope'
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未携带或携带了无效的管理端 Token。
+          content:
+            application/json:
+              schema: *ref_0
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 当前角色的 role.apis 里没有这条路由的权限位。网关默认拒绝，新增路由必须先登记权限位。
+          content:
+            application/json:
+              schema: *ref_0
+          headers: {}
+          x-apifox-name: ''
+      security:
+        - BearerAuth: []
+          x-apifox:
+            schemeGroups:
+              - id: w6EPZ1wZ6_9y5O1xaAmjB
+                schemeIds:
+                  - BearerAuth
+            required: true
+            use:
+              id: w6EPZ1wZ6_9y5O1xaAmjB
+            scopes:
+              w6EPZ1wZ6_9y5O1xaAmjB:
+                BearerAuth: []
+      x-apifox-folder: CounterAdmin/风控管理/风控留痕与统计
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-519626795-run
+components:
+  schemas:
+    ListCounterRiskLimitParamOperationRecordsReq:
+      type: object
+      title: ListCounterRiskLimitParamOperationRecordsReq
+      properties:
+        tenantId:
+          type: integer
+          description: >-
+            租户ID。管理员身份自带租户时可不传；传了必须与身份一致，不一致直接报错而不是被静默纠正。身份不带租户（历史单租户部署）时必须传且大于
+            0。
+          format: int64
+        scope:
+          type: integer
+          description: 按风控范围过滤：0=全部，1=公司，2=证券，3=账户。
+          format: int32
+        paramId:
+          type: integer
+          description: 被操作的限额参数主键。参数拆成三张表后它不全局唯一，必须与 scope 一起使用。
+          format: int64
+        limitCode:
+          type: string
+          description: 限额编码，取值见 /api/v1/counter/risk/limit-codes/list，空表示不限。
+        targetKey:
+          type: string
+          description: 维度目标快照：公司维度为空串，账户维度为 accountNo，证券维度为 “市场:证券代码”。
+        operatorId:
+          type: integer
+          description: 操作人ID。
+          format: int64
+        operationType:
+          type: integer
+          description: 按操作类型过滤：0=全部，1=新增，2=修改，5=删除。
+          format: int32
+        createdFrom:
+          type: integer
+          description: 创建时间筛选下界（含），秒级 Unix 时间戳；0 表示不限。
+          format: int64
+        createdTo:
+          type: integer
+          description: 创建时间筛选上界（含），秒级 Unix 时间戳；0 表示不限。
+          format: int64
+        page:
+          type: integer
+          description: 页码，从 1 开始；不传或 <=0 按 1 处理，超过 100000 直接报错（再大的偏移量会算出无意义的结果集）。
+          format: int64
+        pageSize:
+          type: integer
+          description: 每页条数；不传、<=0 或 >200 时回落为 20。
+          format: int64
+      x-apifox-orders:
+        - tenantId
+        - scope
+        - paramId
+        - limitCode
+        - targetKey
+        - operatorId
+        - operationType
+        - createdFrom
+        - createdTo
+        - page
+        - pageSize
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ListCounterRiskLimitParamOperationRecordsRespEnvelope:
+      type: object
+      title: ListCounterRiskLimitParamOperationRecordsResp 统一成功响应
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: 业务码，成功固定为 200。
+        msg:
+          type: string
+          description: 响应消息，成功固定为 成功。
+        data:
+          allOf:
+            - $ref: >-
+                #/components/schemas/ListCounterRiskLimitParamOperationRecordsResp
+          description: 业务数据。
+        time:
+          type: integer
+          format: int64
+          description: 服务器响应时间，秒级 Unix 时间戳。
+      required:
+        - code
+        - msg
+        - data
+        - time
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+        - time
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ListCounterRiskLimitParamOperationRecordsResp:
+      type: object
+      title: ListCounterRiskLimitParamOperationRecordsResp
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/CounterRiskLimitParamOperationRecordItem'
+          description: 结果列表。
+        total:
+          type: integer
+          description: 符合筛选条件的总条数。
+          format: int64
+        page:
+          type: integer
+          description: 页码，从 1 开始；不传或 <=0 按 1 处理，超过 100000 直接报错（再大的偏移量会算出无意义的结果集）。
+          format: int64
+        pageSize:
+          type: integer
+          description: 每页条数；不传、<=0 或 >200 时回落为 20。
+          format: int64
+        pageCount:
+          type: integer
+          description: 总页数；总条数为 0 时返回 0，便于前端判断“没有下一页”。
+          format: int64
+      x-apifox-orders:
+        - list
+        - total
+        - page
+        - pageSize
+        - pageCount
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    CounterRiskLimitParamOperationRecordItem:
+      type: object
+      title: CounterRiskLimitParamOperationRecordItem
+      properties:
+        id:
+          type: integer
+          description: 主键ID。新增时忽略，修改时必填。
+          format: int64
+        tenantId:
+          type: integer
+          description: >-
+            租户ID。管理员身份自带租户时可不传；传了必须与身份一致，不一致直接报错而不是被静默纠正。身份不带租户（历史单租户部署）时必须传且大于
+            0。
+          format: int64
+        scope:
+          type: integer
+          description: 风控范围：1=公司，2=证券，3=账户。
+          format: int32
+        paramId:
+          type: integer
+          description: 被操作的限额参数主键。参数拆成三张表后它不全局唯一，必须与 scope 一起使用。
+          format: int64
+        targetKey:
+          type: string
+          description: 维度目标快照：公司维度为空串，账户维度为 accountNo，证券维度为 “市场:证券代码”。
+        limitCode:
+          type: string
+          description: >-
+            限额编码，取值见
+            /api/v1/counter/risk/limit-codes/list。必须属于本维度（公司维度是兜底层，接受任意编码）。
+        operationType:
+          type: integer
+          description: 操作类型：1=新增，2=修改，5=删除。（3=停用 / 4=启用 预留给将来的独立启停接口，当前不会产生。）
+          format: int32
+        operatorKind:
+          type: string
+          description: 操作人类型，当前固定为 admin。
+        operatorId:
+          type: integer
+          description: 操作人ID。
+          format: int64
+        operatorName:
+          type: string
+          description: 操作人名称快照。
+        beforeData:
+          type: string
+          description: 改动前的整行 JSON 快照；新增时为空串。存整行而不是差异字段，是为了一年后仍能还原当时的完整参数。
+        afterData:
+          type: string
+          description: 改动后的整行 JSON 快照；删除时为空串。
+        remark:
+          type: string
+          description: 备注，会原样写进操作留痕的 remark 列。
+        createdAt:
+          type: integer
+          description: 创建时间，秒级 Unix 时间戳。
+          format: int64
+      x-apifox-orders:
+        - id
+        - tenantId
+        - scope
+        - paramId
+        - targetKey
+        - limitCode
+        - operationType
+        - operatorKind
+        - operatorId
+        - operatorName
+        - beforeData
+        - afterData
+        - remark
+        - createdAt
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ErrorEnvelope:
+      type: object
+      title: 统一失败响应
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: 业务码。参数校验失败、编码错配维度、阈值顺序不合法等返回 400；未登录返回 401；缺少 role.apis 权限位返回 403。
+        msg:
+          type: string
+          description: 失败原因的中文文案。数据库原始错误不会透出到这里，只进服务端日志。
+        data:
+          type: object
+          description: 失败时为空。
+          x-apifox-orders: []
+          properties: {}
+          x-apifox-ignore-properties: []
+          nullable: true
+        time:
+          type: integer
+          format: int64
+          description: 服务器响应时间，秒级 Unix 时间戳。
+      required:
+        - code
+        - msg
+        - time
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+        - time
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

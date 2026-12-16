@@ -1,0 +1,217 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/follow/strategies/settings:
+    post:
+      summary: 开启跟单/重新开启跟单
+      deprecated: false
+      description: ''
+      tags:
+        - App/apis/跟单/我的跟单
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                followStrategyId:
+                  type: integer
+                  title: 策略id
+                  description: 新增不需要传
+                minBuyUsd:
+                  type: number
+                  title: 单笔买入最小USD
+                  description: 如果不设置就不要传这个字段
+                maxBuyUsd:
+                  type: number
+                  title: 单笔买入最大USD
+                  description: 如果不设置就不要传这个字段
+                minBuyHkd:
+                  type: number
+                  title: 单笔买入最小HKD
+                  description: 如果不设置就不要传这个字段
+                maxBuyHkd:
+                  type: number
+                  title: 单笔买入最大HKD
+                  description: 如果不设置就不要传这个字段
+                profitRate:
+                  type: number
+                  title: 整体止盈百分比
+                  description: 如果不设置就不要传这个字段
+                lossRate:
+                  type: number
+                  title: 整体止损百分比
+                  description: 如果不设置就不要传这个字段
+                maxSlippage:
+                  type: number
+                  title: 最高滑点百分比
+                  description: 如果不设置就不要传这个字段
+                followQtyMode:
+                  type: number
+                  title: 跟单百分比
+                  description: 如果不设置就不要传这个字段
+                usdAmount:
+                  type: number
+                  title: 美元最大上限
+                  description: 如果不设置就不要传这个字段
+                hkdAmount:
+                  type: number
+                  title: 港币最大上限
+                  description: 如果不设置就不要传这个字段
+                traderId:
+                  type: integer
+                  title: 交易员ID
+                  description: 新增必传
+                competitionId:
+                  type: integer
+                  title: 交易大赛ID
+              required:
+                - followStrategyId
+                - minBuyUsd
+                - maxBuyUsd
+                - minBuyHkd
+                - maxBuyHkd
+                - profitRate
+                - lossRate
+                - maxSlippage
+                - followQtyMode
+                - usdAmount
+                - hkdAmount
+                - traderId
+                - competitionId
+              x-apifox-orders:
+                - followStrategyId
+                - competitionId
+                - minBuyUsd
+                - maxBuyUsd
+                - minBuyHkd
+                - maxBuyHkd
+                - profitRate
+                - lossRate
+                - maxSlippage
+                - followQtyMode
+                - usdAmount
+                - hkdAmount
+                - traderId
+            example:
+              minBuyUsd: 1
+              maxBuyUsd: 52
+              minBuyHkd: 1
+              maxBuyHkd: 92
+              profitRate: 0.75
+              lossRate: 0.75
+              maxSlippage: 0.15
+              followQtyMode: 0.9
+              usdAmount: 756
+              hkdAmount: 387
+              traderId: 1
+      responses:
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      pageNum:
+                        type: integer
+                      pageSize:
+                        type: integer
+                      total:
+                        type: string
+                      list:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            stockName:
+                              type: string
+                              title: 股票名称
+                            stockCode:
+                              type: string
+                              title: 股票代码
+                            marketValue:
+                              type: 'null'
+                              title: 市值
+                            averageCost:
+                              type: string
+                              title: 平均成本价
+                            netProfit:
+                              type: 'null'
+                              title: 累计盈亏
+                          x-apifox-orders:
+                            - stockName
+                            - stockCode
+                            - marketValue
+                            - averageCost
+                            - netProfit
+                    required:
+                      - pageNum
+                      - pageSize
+                      - total
+                      - list
+                    x-apifox-orders:
+                      - pageNum
+                      - pageSize
+                      - total
+                      - list
+                  time:
+                    type: integer
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  usd:
+                    currentFollowAmount: '0'
+                    netProfit: '0'
+                  hkd:
+                    currentFollowAmount: '0'
+                    netProfit: '0'
+                  totalNetProfit: '0'
+                time: 1794578926
+          headers: {}
+          x-apifox-name: 未认证
+      security: []
+      x-apifox-folder: App/apis/跟单/我的跟单
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536829875-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

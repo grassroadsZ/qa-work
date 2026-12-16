@@ -1,0 +1,228 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/settlement/bill/list:
+    post:
+      summary: 查询RAS月账单
+      deprecated: false
+      description: ''
+      operationId: ListAppAdminRasMonthlyBills
+      tags:
+        - AppAdmin/RAS/RAS分佣审核
+        - RAS分佣审核
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListRasMonthlyBillsReq'
+      responses:
+        '200':
+          description: 成功响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListRasMonthlyBillsResp'
+          headers: {}
+          x-apifox-name: ListRasMonthlyBillsResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS分佣审核
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518208561-run
+components:
+  schemas:
+    ListRasMonthlyBillsReq:
+      type: object
+      description: 查询 RAS 月账单请求。
+      properties:
+        paging:
+          $ref: '#/components/schemas/Paging'
+        channelCode:
+          type: string
+          description: 渠道号。
+        billMonth:
+          type: string
+          description: 账单月份 yyyy-MM。
+        settlementType:
+          type: integer
+          format: int32
+          description: 结算类型：1 人头费，2 比例分佣，3 底价预留。
+        status:
+          type: integer
+          format: int32
+          description: 账单状态：1 未提交，2 已提交，3 已结算，4 无需结算。
+      x-apifox-orders:
+        - paging
+        - channelCode
+        - billMonth
+        - settlementType
+        - status
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    Paging:
+      type: object
+      properties:
+        page:
+          type: integer
+          format: int64
+          description: 页码；小于等于 0 时按 1 处理，上限 100000。
+          examples:
+            - 1
+        size:
+          type: integer
+          format: int64
+          description: 每页数量；小于等于 0 时默认 20，上限 100。
+          examples:
+            - 20
+      x-apifox-orders:
+        - page
+        - size
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ListRasMonthlyBillsResp:
+      type: object
+      description: 查询 RAS 月账单响应。
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/RasMonthlyBillItem'
+          description: 月账单列表。
+        count:
+          type: integer
+          format: int64
+          description: 符合筛选条件的总数。
+      x-apifox-orders:
+        - list
+        - count
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasMonthlyBillItem:
+      type: object
+      description: RAS 月账单记录。
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 月账单 ID。
+        channelId:
+          type: integer
+          format: int64
+          description: 渠道 ID。
+        channelCode:
+          type: string
+          description: 渠道号。
+        channelName:
+          type: string
+          description: 渠道名称。
+        billMonth:
+          type: string
+          description: 账单月份 yyyy-MM。
+        settlementType:
+          type: integer
+          format: int32
+          description: 结算类型。
+        packageId:
+          type: integer
+          format: int64
+          description: 结算套餐 ID。
+        packageCode:
+          type: string
+          description: 结算套餐编码。
+        totalAmountHkd:
+          type: string
+          description: 分佣总金额 HKD。
+        pendingAmountHkd:
+          type: string
+          description: 待结算金额 HKD。
+        submittedAmountHkd:
+          type: string
+          description: 已提交金额 HKD。
+        settledAmountHkd:
+          type: string
+          description: 已结算金额 HKD。
+        status:
+          type: integer
+          format: int32
+          description: 账单状态。
+        statStartedAt:
+          type: integer
+          format: int64
+          description: 统计开始时间，Unix 秒。
+        statEndedAt:
+          type: integer
+          format: int64
+          description: 统计结束时间，Unix 秒。
+        createdAt:
+          type: integer
+          format: int64
+          description: 创建时间，Unix 秒。
+        updatedAt:
+          type: integer
+          format: int64
+          description: 更新时间，Unix 秒。
+      x-apifox-orders:
+        - id
+        - channelId
+        - channelCode
+        - channelName
+        - billMonth
+        - settlementType
+        - packageId
+        - packageCode
+        - totalAmountHkd
+        - pendingAmountHkd
+        - submittedAmountHkd
+        - settledAmountHkd
+        - status
+        - statStartedAt
+        - statEndedAt
+        - createdAt
+        - updatedAt
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

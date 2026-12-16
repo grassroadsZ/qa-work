@@ -1,0 +1,195 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /basic.v1/search/security/combine:
+    get:
+      summary: 证券综合搜索
+      deprecated: false
+      description: 按代码、英文名、简体中文名或繁体中文名搜索证券。优先查询本地 stock_product；没有结果或存储不可用时使用有限的内置回退证券。
+      operationId: SearchBasicSecurities
+      tags:
+        - MarketData/基础行情
+        - 基础行情
+      parameters:
+        - name: keyword
+          in: query
+          description: 搜索关键字。为空时直接成功返回空列表。
+          required: false
+          example: 腾讯
+          schema:
+            type: string
+        - name: instruments
+          in: query
+          description: >-
+            可选的搜索范围，逗号分隔；每项格式为 market.securityType 或
+            market.securityType.symbol，例如 HKEX.1,US.1。迁移期兼容旧竖线格式；格式不合法的项会被忽略。
+          required: false
+          example: HKEX.1,US.1
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: 证券综合搜索结果。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                description: 证券搜索成功响应。关键字为空时也返回成功和空列表。
+                properties:
+                  code:
+                    type: integer
+                    title: 业务状态码。当前 Handler 成功固定为 1。
+                    description: 业务状态码。当前 Handler 成功固定为 1。
+                    enum:
+                      - 1
+                    examples:
+                      - 1
+                  msg:
+                    type: string
+                    title: 响应消息。当前 Handler 成功固定为“操作成功”。
+                    description: 响应消息。当前 Handler 成功固定为“操作成功”。
+                    enum:
+                      - 操作成功
+                    examples:
+                      - 操作成功
+                  data:
+                    type: object
+                    title: 接口业务数据。
+                    description: 接口业务数据。
+                    properties:
+                      list:
+                        type: array
+                        title: 证券搜索结果列表
+                        description: 最多返回 20 条去重结果；关键字为空或没有匹配时为空数组。
+                        items:
+                          type: object
+                          title: 证券搜索结果项
+                          description: 一个可用于后续行情查询或订阅的证券标识。
+                          properties:
+                            market:
+                              type: string
+                              title: 证券市场代码。
+                              description: 证券市场代码。
+                              examples:
+                                - HKEX
+                            exchange:
+                              type: string
+                              title: 交易所代码。
+                              description: 交易所代码。
+                              examples:
+                                - HKEX
+                            symbol:
+                              type: string
+                              title: 证券代码。
+                              description: 证券代码。
+                              examples:
+                                - '00700'
+                            securityType:
+                              type: string
+                              title: 搜索结果证券类型代码。普通股为 1，ETF 为 42，指数为 80。
+                              description: 搜索结果证券类型代码。普通股为 1，ETF 为 42，指数为 80。
+                              examples:
+                                - '1'
+                            name:
+                              type: string
+                              title: 展示名称。
+                              description: 展示名称。
+                              examples:
+                                - 腾讯控股
+                            underlyingSymbol:
+                              type: string
+                              title: 标的证券代码预留字段；当前实现固定为空字符串。
+                              description: 标的证券代码预留字段；当前实现固定为空字符串。
+                              examples:
+                                - ''
+                          required:
+                            - market
+                            - exchange
+                            - symbol
+                            - securityType
+                            - name
+                            - underlyingSymbol
+                          x-apifox-orders:
+                            - market
+                            - exchange
+                            - symbol
+                            - securityType
+                            - name
+                            - underlyingSymbol
+                        maxItems: 20
+                    required:
+                      - list
+                    x-apifox-orders:
+                      - list
+                required:
+                  - code
+                  - msg
+                  - data
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+              example:
+                code: 1
+                msg: 操作成功
+                data:
+                  list:
+                    - market: HKEX
+                      exchange: HKEX
+                      symbol: '00700'
+                      securityType: '1'
+                      name: 腾讯控股
+                      underlyingSymbol: ''
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: MarketData/基础行情
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518585829-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

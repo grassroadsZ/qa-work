@@ -1,0 +1,223 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/ras/auth/activate:
+    post:
+      summary: 新增：注册（设置初始密码，不自动登录）
+      deprecated: false
+      description: ''
+      tags:
+        - AppRas/登录注册
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - channelCode
+                - countryCode
+                - mobile
+                - code
+                - newPassword
+                - confirmPassword
+              properties:
+                channelCode:
+                  type: string
+                  description: 渠道号
+                countryCode:
+                  type: string
+                  description: 预留区号
+                mobile:
+                  type: string
+                  description: 预留手机号
+                code:
+                  type: string
+                  description: 激活验证码
+                newPassword:
+                  type: string
+                  format: password
+                  description: 6～20位且有字母和数字
+                confirmPassword:
+                  type: string
+                  format: password
+                  description: 确认密码
+              x-apifox-orders:
+                - channelCode
+                - countryCode
+                - mobile
+                - code
+                - newPassword
+                - confirmPassword
+      responses:
+        '200':
+          description: 激活成功；data含success和channelCode
+          content:
+            application/json:
+              schema:
+                title: 统一成功响应
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    description: 成功为200
+                  msg:
+                    type: string
+                    description: 提示
+                  data:
+                    title: 激活结果
+                    type: object
+                    required:
+                      - success
+                      - channelCode
+                    properties:
+                      success:
+                        type: boolean
+                        description: 激活已完成
+                      channelCode:
+                        type: string
+                        description: 已激活的渠道号
+                    x-apifox-orders:
+                      - success
+                      - channelCode
+                  time:
+                    type: integer
+                    description: 响应Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 验证码、密码、资料或账号状态不满足要求
+          content:
+            application/json:
+              schema:
+                title: 统一失败响应
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    description: 错误码
+                  msg:
+                    type: string
+                    description: 失败原因
+                  data:
+                    description: 失败为空
+                    type: 'null'
+                  time:
+                    type: integer
+                    description: 响应Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '429':
+          description: 验证码错误次数限制
+          content:
+            application/json:
+              schema:
+                title: 统一失败响应
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    description: '429'
+                  msg:
+                    type: string
+                    description: 限流提示
+                  data:
+                    description: 失败为空
+                    type: 'null'
+                  time:
+                    type: integer
+                    description: 响应Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 认证依赖不可用
+          content:
+            application/json:
+              schema:
+                title: 统一失败响应
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    description: '503'
+                  msg:
+                    type: string
+                    description: 暂时不可用
+                  data:
+                    description: 失败为空
+                    type: 'null'
+                  time:
+                    type: integer
+                    description: 响应Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppRas/登录注册
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-531071704-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

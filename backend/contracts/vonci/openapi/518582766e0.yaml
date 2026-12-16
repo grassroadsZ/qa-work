@@ -1,0 +1,395 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appadmin/push/campaigns/info:
+    post:
+      summary: 查询活动详情（修改）
+      deprecated: false
+      description: 指定用户活动返回 userNos；全量活动返回空数组。
+      tags:
+        - AppAdmin/推送/手动活动
+        - 管理端/推送/手动活动
+      parameters:
+        - name: Authorization
+          in: header
+          description: 格式：Bearer <token>。
+          required: true
+          example: ''
+          schema:
+            type: string
+            title: 管理端 Bearer 登录令牌。
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 活动编号请求。
+              properties:
+                campaignId:
+                  type: integer
+                  format: int64
+                  title: 活动编号。
+              required:
+                - campaignId
+              x-apifox-orders:
+                - campaignId
+            example:
+              campaignId: 1001
+      responses:
+        '200':
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一成功响应：code 为业务码 200；msg 为结果说明；data 为完整活动快照；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务码；200 表示成功。
+                  msg:
+                    type: string
+                    title: 业务结果说明。
+                  data:
+                    type: object
+                    title: 详情结果。
+                    properties:
+                      campaign:
+                        type: object
+                        title: >-
+                          活动快照：草稿配置、短信模板快照、受众和投递进度；指定用户活动的 userNos 为原始受众，全量活动为
+                          []。
+                        properties:
+                          id:
+                            type: integer
+                            format: int64
+                            title: 活动编号。
+                          createdAt:
+                            type: integer
+                            format: int64
+                            title: 创建时间，Unix 毫秒。
+                          sendType:
+                            type: integer
+                            format: int32
+                            title: 发送通道：1 站内信、2 短信、3 邮件。创建后不可通过编辑接口改变。
+                            enum:
+                              - 1
+                              - 2
+                              - 3
+                          messageCategory:
+                            type: integer
+                            format: int32
+                            title: >-
+                              业务消息二级分类：0 为运营未分类；非零必须是 Push 分类目录已登记值，服务端据此推导
+                              group/groupType/type/contentType。
+                          targetType:
+                            type: integer
+                            format: int32
+                            title: 受众类型：1 全量用户，2 指定用户。
+                          userNos:
+                            type: array
+                            title: 指定用户编号列表；全量活动返回空数组。
+                            items:
+                              type: string
+                              title: 用户稳定编号。
+                          sendMode:
+                            type: integer
+                            format: int32
+                            title: 发送方式：1 立即发送，2 定时发送。
+                          scheduledAt:
+                            type: integer
+                            format: int64
+                            title: 定时发送时间，Unix 毫秒；立即发送为 0。
+                          status:
+                            type: integer
+                            format: int32
+                            title: 活动状态：1 草稿、2 待发送、3 发送中、4 完成、5 取消、6 等待恢复。
+                          version:
+                            type: integer
+                            format: int64
+                            title: 乐观锁版本；编辑与提交必须携带当前值。
+                          audienceReady:
+                            type: boolean
+                            title: 全量受众是否已完成物化；指定用户活动为 true。
+                          recipientTotal:
+                            type: integer
+                            format: int64
+                            title: 收件人总数。
+                          successCount:
+                            type: integer
+                            format: int64
+                            title: 已成功处理数。
+                          skippedCount:
+                            type: integer
+                            format: int64
+                            title: 已跳过数。
+                          failCount:
+                            type: integer
+                            format: int64
+                            title: 终态失败数。
+                          audienceMaxUserId:
+                            type: integer
+                            format: int64
+                            title: 全量受众冻结上界，仅运行诊断使用。
+                          audienceCursorId:
+                            type: integer
+                            format: int64
+                            title: 全量受众物化游标，仅运行诊断使用。
+                          finishedAt:
+                            type: integer
+                            format: int64
+                            title: 活动完成或取消时间，Unix 毫秒；未完成为 0。
+                          showTopBanner:
+                            type: boolean
+                            title: 是否提示 APP 显示顶部横幅。
+                          showExternalNotification:
+                            type: boolean
+                            title: 是否提示 APP 执行本机展示。
+                          sendNativePush:
+                            type: boolean
+                            title: 是否创建手机系统通知投递任务。
+                          isRedirect:
+                            type: boolean
+                            title: 是否允许点击跳转。
+                          redirectType:
+                            type: integer
+                            format: int32
+                            title: 跳转类型：0 不跳转；1 APP 原生、2 APP 内嵌 H5、3 外部 H5。
+                          redirectValue:
+                            type: string
+                            title: 跳转参数；未跳转为空字符串。
+                          sourceLanguage:
+                            type: string
+                            title: 基础语言。
+                          title:
+                            type: string
+                            title: 消息标题。
+                          content:
+                            type: string
+                            title: 消息正文。
+                          smsTemplateId:
+                            type: string
+                            maxLength: 100
+                            title: >-
+                              短信模板标识。仅 sendType=2 必填；提交时必须是 System
+                              已启用模板。站内信和邮件不得传。
+                          smsTemplateParams:
+                            type: object
+                            maxProperties: 20
+                            additionalProperties:
+                              type: string
+                              minLength: 1
+                              maxLength: 500
+                              title: 单个短信模板变量值；变量键由对象属性名提供。
+                            title: >-
+                              短信模板变量。仅 sendType=2 使用；最多 20
+                              项，提交时键集合必须与模板定义完全一致。站内信和邮件不得传。
+                            x-apifox-orders: []
+                        required:
+                          - id
+                          - status
+                          - version
+                        x-apifox-orders:
+                          - id
+                          - createdAt
+                          - sendType
+                          - messageCategory
+                          - targetType
+                          - userNos
+                          - sendMode
+                          - scheduledAt
+                          - status
+                          - version
+                          - audienceReady
+                          - recipientTotal
+                          - successCount
+                          - skippedCount
+                          - failCount
+                          - audienceMaxUserId
+                          - audienceCursorId
+                          - finishedAt
+                          - showTopBanner
+                          - showExternalNotification
+                          - sendNativePush
+                          - isRedirect
+                          - redirectType
+                          - redirectValue
+                          - sourceLanguage
+                          - title
+                          - content
+                          - smsTemplateId
+                          - smsTemplateParams
+                    required:
+                      - campaign
+                    x-apifox-orders:
+                      - campaign
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数、状态或版本校验失败。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录、登录态失效或身份凭证无效。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：HTTP 401；code 为身份或权限错误码；msg 为已脱敏失败原因；data 固定为 null；time
+                  为服务器 Unix 秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 身份认证业务错误码。
+                  msg:
+                    type: string
+                    title: 已脱敏的认证失败说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 当前管理员没有该接口的 role.apis 权限。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：HTTP 403；code 为身份或权限错误码；msg 为已脱敏失败原因；data 固定为 null；time
+                  为服务器 Unix 秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 接口权限业务错误码。
+                  msg:
+                    type: string
+                    title: 已脱敏的权限不足说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/推送/手动活动
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518582766-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -1,0 +1,294 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/competition/signup:
+    post:
+      summary: 确认参加当前大赛
+      deprecated: false
+      description: ''
+      operationId: competitionSignup
+      tags:
+        - App/apis/赛事/确认参赛
+        - 确认参赛
+      parameters:
+        - name: Content-Type
+          in: header
+          description: 建议传 application/json；服务端始终按 JSON 对象解析请求体。
+          required: false
+          example: application/json
+          schema:
+            type: string
+            description: 建议传 application/json；服务端始终按 JSON 对象解析请求体。
+        - name: Language
+          in: header
+          description: >-
+            响应提示语种，优先于 lang；默认 zh-CN。支持
+            zh-CN、zh-HK、en、ja、ko、es、pt-BR、fr、de、ar，兼容 zh、zhHK。
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+            description: >-
+              响应提示语种，优先于 lang；默认 zh-CN。支持
+              zh-CN、zh-HK、en、ja、ko、es、pt-BR、fr、de、ar，兼容 zh、zhHK。
+        - name: lang
+          in: header
+          description: 兼容语种请求头，Language 为空时生效，取值同 Language。
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+            description: 兼容语种请求头，Language 为空时生效，取值同 Language。
+        - name: X-Request-ID
+          in: header
+          description: 可选追踪号，最多128位字母、数字、点、下划线或短横线；缺失/非法时服务端生成并通过同名响应头返回；不用于报名幂等。
+          required: false
+          example: signup-001
+          schema:
+            type: string
+            description: 可选追踪号，最多128位字母、数字、点、下划线或短横线；缺失/非法时服务端生成并通过同名响应头返回；不用于报名幂等。
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+            example:
+              confirmed: true
+              noticeVersion: '1'
+              agreementVersion: '1'
+              riskVersion: '1'
+      responses:
+        '200':
+          description: 成功或业务错误，请检查响应 code。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties: {}
+                  - type: object
+                    properties: {}
+              examples:
+                created:
+                  summary: 首次报名成功
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      signupId: 123
+                      competitionId: 1
+                      signedUp: true
+                      confirmedAt: 1794960000
+                      noticeVersion: '1'
+                      agreementVersion: '1'
+                      riskVersion: '1'
+                      seasonIdentity: 0
+                      duplicate: false
+                      activityNo: '1'
+                      registrationId: 9
+                      registeredAt: 1794960000000
+                    time: 1794960000
+                duplicate:
+                  summary: 重复提交，保留原记录
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      signupId: 123
+                      competitionId: 1
+                      signedUp: true
+                      confirmedAt: 1794960000
+                      noticeVersion: '1'
+                      agreementVersion: '1'
+                      riskVersion: '1'
+                      seasonIdentity: 0
+                      duplicate: true
+                      activityNo: '1'
+                      registrationId: 9
+                      registeredAt: 1794960000000
+                    time: 1794960000
+                businessError0:
+                  summary: 请求不是单个合法 JSON 对象、存在未知字段或类型错误
+                  value:
+                    code: 400
+                    msg: 参赛参数错误
+                    data: null
+                    time: 1794960000
+                businessError1:
+                  summary: 未确认同意
+                  value:
+                    code: 400
+                    msg: 请阅读并同意全部参赛文件
+                    data: null
+                    time: 1794960000
+                businessError2:
+                  summary: 缺少版本或版本过长
+                  value:
+                    code: 400
+                    msg: 参赛文件版本不能为空且不能超过32个字符
+                    data: null
+                    time: 1794960000
+                businessError3:
+                  summary: 用户未开户
+                  value:
+                    code: 400
+                    msg: 请先完成 VONCI 开户
+                    data: null
+                    time: 1794960000
+                businessError4:
+                  summary: 缺少券商 UID 或交易账户
+                  value:
+                    code: 400
+                    msg: 缺少交易账户资料，请重新通过 VONCI 授权登录
+                    data: null
+                    time: 1794960000
+                businessError5:
+                  summary: 没有启用且进行中的赛事
+                  value:
+                    code: 400
+                    msg: 暂无进行中的赛事
+                    data: null
+                    time: 1794960000
+                businessError6:
+                  summary: 不在实际比赛起止时间内
+                  value:
+                    code: 400
+                    msg: 当前大赛未开放参赛
+                    data: null
+                    time: 1794960000
+                businessError7:
+                  summary: 用户不存在或停用
+                  value:
+                    code: 403
+                    msg: 用户不存在或已停用
+                    data: null
+                    time: 1794960000
+                businessError8:
+                  summary: 报名记录禁用或软删除
+                  value:
+                    code: 403
+                    msg: 参赛记录已停用，请联系客服
+                    data: null
+                    time: 1794960000
+                businessError9:
+                  summary: 报名记录首次确认时间异常
+                  value:
+                    code: 409
+                    msg: 参赛记录异常，请联系客服
+                    data: null
+                    time: 1794960000
+                businessError10:
+                  summary: 文件缺失、正文/版本为空，或发布时间在未来
+                  value:
+                    code: 409
+                    msg: 参赛文件尚未发布，请稍后重试
+                    data: null
+                    time: 1794960000
+                businessError11:
+                  summary: 首次报名的阅读版本已更新
+                  value:
+                    code: 409
+                    msg: 参赛文件已更新，请重新阅读并确认
+                    data: null
+                    time: 1794960000
+                upstreamForbidden:
+                  summary: 上游重新验证用户授权失败
+                  value:
+                    code: 403
+                    msg: VONCI 用户授权已失效，请重新授权登录
+                    data: null
+                    time: 1794960000
+                upstreamRejected:
+                  summary: 上游拒绝报名或原报名已取消
+                  value:
+                    code: 400
+                    msg: VONCI 参赛报名未通过，请联系客服
+                    data: null
+                    time: 1794960000
+                accountMismatch:
+                  summary: 本地首次报名与当前账户 UID 不一致
+                  value:
+                    code: 409
+                    msg: 参赛账户不一致，请联系客服
+                    data: null
+                    time: 1794960000
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: JWT 缺失、无效、过期或已被新登录替换；中间件返回独立错误格式。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                error: invalid or expired user token
+          headers: {}
+          x-apifox-name: ''
+        '500':
+          description: 本地数据库或内部故障，事务未提交；若上游已成功而本地提交失败，可在本地赛期内重试，由上游按比赛及用户幂等返回。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                code: 500
+                msg: 确认参赛失败，请稍后重试
+                data: null
+                time: 1794960000
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: >-
+            VONCI 报名未启用、上游应用/签名/比赛校验失败、超时或上游不可用；不透传上游正文和密钥。可在赛期内重试。activityNo
+            自动取本地赛事 ID 字符串，无需单独配置。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              examples:
+                upstreamUnavailable:
+                  summary: 上游超时或不可用
+                  value:
+                    code: 503
+                    msg: VONCI 参赛报名失败，请稍后重试
+                    data: null
+                    time: 1794960000
+                disabled:
+                  summary: VONCI 服务未启用
+                  value:
+                    code: 503
+                    msg: VONCI 参赛报名服务未启用
+                    data: null
+                    time: 1794960000
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: App/apis/赛事/确认参赛
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-538627352-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

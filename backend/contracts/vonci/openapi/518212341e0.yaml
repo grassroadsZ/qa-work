@@ -1,0 +1,106 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/asset/net-value/snapshot/refresh:
+    post:
+      summary: 刷新RAS资产净值快照
+      deprecated: false
+      description: 资产净值来源尚未统一，本接口先保留契约，服务端返回待接入说明。
+      operationId: RefreshAppAdminRasAssetNetValueSnapshot
+      tags:
+        - AppAdmin/RAS/数据排查
+        - 数据排查
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRasAssetNetValueSnapshotReq'
+      responses:
+        '200':
+          description: 成功响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshRasAssetNetValueSnapshotResp'
+          headers: {}
+          x-apifox-name: RefreshRasAssetNetValueSnapshotResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/数据排查
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518212341-run
+components:
+  schemas:
+    RefreshRasAssetNetValueSnapshotReq:
+      type: object
+      description: 刷新 RAS 资产净值快照请求。
+      properties:
+        snapshotDate:
+          type: integer
+          format: int64
+          description: 快照自然日零点，Unix 秒。
+      x-apifox-orders:
+        - snapshotDate
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RefreshRasAssetNetValueSnapshotResp:
+      type: object
+      description: 刷新 RAS 资产净值快照响应。
+      properties:
+        refreshedCount:
+          type: integer
+          format: int64
+          description: 刷新数量。
+        message:
+          type: string
+          description: 处理说明。
+      x-apifox-orders:
+        - refreshedCount
+        - message
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

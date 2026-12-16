@@ -1,0 +1,179 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/app/app_user_quota/team_effective_list:
+    get:
+      summary: 有效ABC下级明细
+      deprecated: false
+      description: 有效ABC下级明细
+      tags:
+        - Admin/用户管理/用户指标
+        - Admin/用户管理/用户指标
+      parameters:
+        - name: userId
+          in: query
+          description: 列表行用户 id
+          required: true
+          example: 3
+          schema:
+            type: integer
+            title: 用户 id
+        - name: grade
+          in: query
+          description: >-
+            1=A直推 2=B二级 3=C三级；type=0 对齐 aCount/bCount/cCount，type=1 对齐
+            todayAcount/todayBcount/todayCcount
+          required: true
+          example: 1
+          schema:
+            type: integer
+            title: 级别
+        - name: type
+          in: query
+          description: 0=累计有效(默认) 1=今日有效
+          required: false
+          example: 0
+          schema:
+            type: integer
+            title: 0=累计有效(默认) 1=今日有效
+        - name: current
+          in: query
+          description: 页码，从 1 开始
+          required: false
+          example: 1
+          schema:
+            type: integer
+            title: 页码，从 1 开始
+        - name: pageSize
+          in: query
+          description: 每页条数，默认 10，最大 100
+          required: false
+          example: 10
+          schema:
+            type: integer
+            title: 每页条数，默认 10，最大 100
+        - name: Authorization
+          in: header
+          description: ''
+          required: false
+          example: '{{Authorization}}'
+          schema:
+            type: string
+            default: '{{Authorization}}'
+        - name: Language
+          in: header
+          description: ''
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+      responses:
+        '200':
+          x-apifox-ordering: 0
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                  msg:
+                    type: string
+                    title: 响应消息
+                  data:
+                    type: object
+                    properties:
+                      list:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            uid:
+                              type: string
+                              title: UID
+                            personChargeAmount:
+                              type: string
+                              title: 累计充值 USDT
+                            personWithdrawAmount:
+                              type: string
+                              title: 累计提现 USDT
+                            personWithdrawPendingAmount:
+                              type: string
+                              title: 提现中金额 USDT
+                          x-apifox-orders:
+                            - uid
+                            - personChargeAmount
+                            - personWithdrawAmount
+                            - personWithdrawPendingAmount
+                      paging:
+                        type: object
+                        properties:
+                          current:
+                            type: integer
+                            title: 当前页
+                          pageSize:
+                            type: integer
+                            title: 每页条数
+                          total:
+                            type: integer
+                            title: 总条数
+                          count:
+                            type: integer
+                            title: 总页数
+                          startNums:
+                            type: integer
+                            title: 起始条数
+                        x-apifox-orders:
+                          - current
+                          - pageSize
+                          - total
+                          - count
+                          - startNums
+                      gradeMap:
+                        type: object
+                        title: grade→级别字母
+                        additionalProperties:
+                          type: string
+                          title: A/B/C
+                        x-apifox-orders: []
+                    x-apifox-orders:
+                      - list
+                      - paging
+                      - gradeMap
+                  time:
+                    type: integer
+                    title: 服务器时间
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data: null
+                time: 0
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/用户管理/用户指标
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-540227835-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

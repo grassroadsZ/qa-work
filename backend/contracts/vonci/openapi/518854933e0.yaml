@@ -1,0 +1,213 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /quote.v1/market/status/combine:
+    get:
+      summary: 多市场开收盘状态
+      deprecated: false
+      description: 查询一个或多个市场的当前开收盘状态。marketTypes 为空时返回 HTTP 200、body.code=0。
+      operationId: GetQuoteMarketStatusCombineV1
+      tags:
+        - MarketData/行情查询
+        - 行情查询
+      parameters:
+        - name: marketTypes
+          in: query
+          description: 英文逗号分隔的市场代码列表，例如 US,HKEX。
+          required: true
+          example: US,HKEX
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: 市场状态成功或业务失败响应。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    title: 市场状态成功响应
+                    description: HTTP 状态固定为 200；成功通过 code=1 表示。
+                    properties:
+                      code:
+                        type: integer
+                        description: 业务成功状态码，固定为 1。
+                        enum:
+                          - 1
+                        title: 业务成功状态码，固定为 1。
+                        examples:
+                          - 1
+                      msg:
+                        type: string
+                        description: 成功消息。
+                        enum:
+                          - 操作成功
+                        title: 成功消息。
+                        examples:
+                          - 操作成功
+                      data:
+                        type: object
+                        title: 市场状态列表数据
+                        description: 市场状态列表数据。
+                        properties:
+                          list:
+                            type: array
+                            description: 按 marketTypes 请求顺序返回的市场状态列表。
+                            items:
+                              type: object
+                              title: 单个市场状态
+                              description: 一个请求市场代码对应的状态结果。
+                              properties:
+                                marketType:
+                                  type: string
+                                  description: 请求市场代码的大写形式。
+                                  title: 请求市场代码的大写形式。
+                                  examples:
+                                    - US
+                                statusInfo:
+                                  type: object
+                                  title: 市场状态信息
+                                  description: 该市场的开收盘状态。
+                                  properties:
+                                    closeTime:
+                                      type: integer
+                                      description: 当日收盘时间，Unix 秒。
+                                      format: int64
+                                      title: 当日收盘时间，Unix 秒。
+                                      examples:
+                                        - 1789699200
+                                    openTime:
+                                      type: integer
+                                      description: 当日开盘时间，Unix 秒。
+                                      format: int64
+                                      title: 当日开盘时间，Unix 秒。
+                                      examples:
+                                        - 1789671000
+                                    status:
+                                      type: integer
+                                      description: 市场状态码：0 待开盘、2 交易中、4 已收盘、6 午间休市。
+                                      title: 市场状态码：0 待开盘、2 交易中、4 已收盘、6 午间休市。
+                                      examples:
+                                        - 2
+                                    statusStr:
+                                      type: string
+                                      description: 市场状态中文文本，与 status 对应。
+                                      title: 市场状态中文文本，与 status 对应。
+                                      examples:
+                                        - 交易中
+                                  required:
+                                    - closeTime
+                                    - openTime
+                                    - status
+                                    - statusStr
+                                  x-apifox-orders:
+                                    - closeTime
+                                    - openTime
+                                    - status
+                                    - statusStr
+                              required:
+                                - marketType
+                                - statusInfo
+                              x-apifox-orders:
+                                - marketType
+                                - statusInfo
+                            title: 按 marketTypes 请求顺序返回的市场状态列表。
+                        required:
+                          - list
+                        x-apifox-orders:
+                          - list
+                    required:
+                      - code
+                      - msg
+                      - data
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+                  - type: object
+                    title: 标准行情业务失败响应
+                    description: 标准行情接口参数或上游业务失败时仍返回 HTTP 200。
+                    required:
+                      - code
+                      - msg
+                      - data
+                    properties:
+                      code:
+                        type: integer
+                        description: 业务失败状态码，固定为 0。
+                        enum:
+                          - 0
+                        title: 业务失败状态码，固定为 0。
+                        examples:
+                          - 0
+                      msg:
+                        type: string
+                        description: 面向调用方的失败原因。
+                        title: 面向调用方的失败原因。
+                        examples:
+                          - 'invalid instrument: US.AAPL'
+                      data:
+                        type: object
+                        description: 业务失败时固定为 null。
+                        title: 业务失败时固定为 null。
+                        x-apifox-orders: []
+                        examples:
+                          - null
+                        nullable: true
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+                description: 成功时 code=1；参数或业务校验失败时 code=0，HTTP 状态仍为 200。
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: MarketData/行情查询
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518854933-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

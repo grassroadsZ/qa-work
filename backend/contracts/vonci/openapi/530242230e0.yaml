@@ -1,0 +1,321 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/user/invite/bind:
+    post:
+      summary: 绑定上级
+      deprecated: false
+      description: >-
+        使用 Authorization: Bearer
+        用户令牌。登录用户提交上级邀请码即可绑定，受邀人可尚未开户。同码重复提交返回首次结果，异码拒绝改绑。响应超时后按原邀请码重试。
+      operationId: bindAppInviteParent
+      tags:
+        - 邀请与返佣二期/app/邀请好友
+        - 开户活动与邀请返佣/app/邀请好友
+        - app/邀请好友
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 绑定上级请求
+              description: 绑定上级请求
+              required:
+                - inviteCode
+              properties:
+                inviteCode:
+                  type: string
+                  title: 上级的好友邀请码，去除首尾空格并转大写后须为1至16字节
+                  description: 上级的好友邀请码，去除首尾空格并转大写后须为1至16字节
+                  examples:
+                    - ABC123
+              x-apifox-orders:
+                - inviteCode
+            examples:
+              default:
+                value:
+                  inviteCode: ABC123
+                summary: 正常请求
+      responses:
+        '200':
+          description: 绑定成功或同码重试
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 网关统一响应，包含结果码、文案、业务数据及响应时间
+                description: 网关统一响应，包含结果码、文案、业务数据及响应时间
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 本次绑定请求的结果码
+                    description: 本次绑定请求的结果码
+                    enum:
+                      - 200
+                  msg:
+                    type: string
+                    title: 可展示的结果说明
+                    description: 可展示的结果说明
+                  data:
+                    type: object
+                    title: 首次建立的直属邀请关系
+                    description: 首次建立的直属邀请关系
+                    required:
+                      - inviterUserNo
+                      - effectiveAt
+                    properties:
+                      inviterUserNo:
+                        type: string
+                        title: 已绑定的上级用户编号
+                        description: 已绑定的上级用户编号
+                      effectiveAt:
+                        type: integer
+                        title: 绑定生效的 Unix 毫秒，旧注册绑定的历史时点待核验时为零
+                        description: 绑定生效的 Unix 毫秒，旧注册绑定的历史时点待核验时为零
+                        format: int64
+                    x-apifox-orders:
+                      - inviterUserNo
+                      - effectiveAt
+                  time:
+                    type: integer
+                    title: 网关响应时间，Unix 秒
+                    description: 网关响应时间，Unix 秒
+                    format: int64
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  inviterUserNo: '1000000001'
+                  effectiveAt: 1795000000123
+                time: 1795000000
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 请求参数或业务前置条件无效
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 需要有效APP用户会话
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 没有权限读取此数据
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 403
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 依赖服务或数据暂不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 邀请与返佣二期/app/邀请好友
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-530242230-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

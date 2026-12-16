@@ -105,7 +105,7 @@ strong, b { font-weight: 600; }
 /* 卡片：白底、1px 细边框、无投影；外圆角 16，内嵌元素 10 */
 .page-card {
   background: #fff;
-  border: 1px solid #e8e8ed;
+  border: 1px solid #d9d9df;
   border-radius: 16px;
   overflow: hidden;
 }
@@ -116,7 +116,11 @@ button, a, input, select, textarea, [role="button"] {
     border-color 240ms var(--ease-spring), opacity 240ms var(--ease-spring),
     transform 240ms var(--ease-spring), box-shadow 240ms var(--ease-spring);
 }
-button:active, [role="button"]:active { transform: scale(0.97); }
+button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active { transform: scale(0.97); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid #0e6b5c;
+  outline-offset: 2px;
+}
 
 .page-enter-active { transition: opacity 240ms var(--ease-spring), transform 240ms var(--ease-spring); }
 .page-leave-active { transition: opacity 150ms var(--ease-spring), transform 150ms var(--ease-spring); }
@@ -179,12 +183,19 @@ main [data-slot="root"], aside .rounded-2xl { border-radius: 16px !important; }
   background: #ffffff !important;
 }
 
-/* 弹窗/抽屉：不超出视口，内容区滚动，页脚常驻可见 */
+/* 弹窗/抽屉：弹窗不超出视口，侧边抽屉（inset-y-0）占满 100dvh 不留底缝，内容区滚动 */
 [role="dialog"][data-slot="content"] {
   max-height: calc(100dvh - 32px) !important;
   display: flex;
   flex-direction: column;
 }
+[role="dialog"][data-slot="content"].inset-y-0 {
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+}
+button:disabled { opacity: 0.48; cursor: not-allowed; }
+.draft-card ol, .fc-list { list-style-type: decimal; }
+.plan-card ul { list-style-type: disc; }
 [role="dialog"][data-slot="content"] > [data-slot="body"] {
   overflow-y: auto;
   min-height: 0;
@@ -207,7 +218,7 @@ main ol, main ul { padding-left: 20px; line-height: 1.7; }
 /* 卡片：白底细边框无投影，外圆角 16，内边距 24（同心：内嵌 10 圆角元素距边 >= 6） */
 main div[data-slot="root"]:has(> [data-slot="header"]),
 main div[data-slot="root"]:has(> [data-slot="body"]) {
-  background: #fff; border: 1px solid #e8e8ed; border-radius: 16px;
+  background: #fff; border: 1px solid #d9d9df; border-radius: 16px;
   box-shadow: none; overflow: hidden;
 }
 main div[data-slot="root"] > [data-slot="header"] { padding: 20px 24px 16px; }
@@ -218,11 +229,11 @@ main .page-card { margin-bottom: 24px; }
 main table { width: 100%; border-collapse: collapse; }
 main thead th {
   padding: 14px 16px; font-size: 12px; font-weight: 600; color: #515156;
-  background: #fff; border-bottom: 1px solid #e8e8ed; text-align: left; white-space: nowrap;
+  background: #fff; border-bottom: 1px solid #d9d9df; text-align: left; white-space: nowrap;
 }
 main tbody td {
   padding: 14px 16px; font-size: 14px; color: #111111;
-  border-bottom: 1px solid #ececf0; vertical-align: middle;
+  border-bottom: 1px solid #e3e3e8; vertical-align: middle;
 }
 main tbody tr:last-child td { border-bottom: none; }
 main tbody tr { transition: background-color 240ms var(--ease-spring); }
@@ -287,12 +298,12 @@ aside button svg, main button svg { flex-shrink: 0; }
 .md-body blockquote {
   border-left: 2px solid #d2d2d7; padding-left: 12px; color: #515156; margin: 12px 0;
 }
-.md-body hr { border: 0; border-top: 1px solid #ececf0; margin: 20px 0; }
+.md-body hr { border: 0; border-top: 1px solid #e3e3e8; margin: 20px 0; }
 .md-body a { color: #0e6b5c; }
-.md-body .md-table-wrap { overflow-x: auto; margin: 12px 0; border: 1px solid #e8e8ed; border-radius: 10px; }
+.md-body .md-table-wrap { overflow-x: auto; margin: 12px 0; border: 1px solid #d9d9df; border-radius: 10px; }
 .md-body table { border-collapse: collapse; width: 100%; font-size: 13px; line-height: 1.55; }
 .md-body th, .md-body td {
-  border-top: 1px solid #ececf0; padding: 8px 12px; text-align: left; vertical-align: top;
+  border-top: 1px solid #e3e3e8; padding: 8px 12px; text-align: left; vertical-align: top;
   min-width: 96px;
 }
 .md-body thead th { background: #f5f5f7; font-weight: 600; border-top: 0; white-space: nowrap; }

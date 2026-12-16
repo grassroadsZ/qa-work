@@ -1,0 +1,298 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/asset/exchanges:
+    post:
+      summary: 兑换提交
+      deprecated: false
+      description: >-
+        兑换提交。鉴权：用户态鉴权。USD 与 HKD 互换为法币兑换（流水号 FE，exchangeType=1）；USDT 兑换 USD 或 HKD
+        为加密货币兑换法币（流水号 CE，exchangeType=0），按账户 USDT
+        余额冻结、不关联链上入金订单，汇率滑点取入金场景（bizType=1）的通用配置；其它方向返回
+        400。下单前校验兑出币种的可取余额，同一账户同时只允许一笔待审核兑换，两类兑换合并计算；同一账户的下单串行执行，上一笔还在提交时再次提交返回
+        400「兑换订单正在提交，请稍后再试」，已有待审核兑换时返回
+        400「存在待审核的兑换订单，请先完成审核」。下单先提交待审核兑换单再冻结兑出资产，冻结结果不确定时按同一冻结请求号在本次请求内重试一次：只有冻结被柜台明确拒绝时才撤销订单（status=4
+        撤销、auditStatus=4 已撤销），返回 400
+        与柜台原因（如「可用余额不足」）；每次尝试都确定没有被柜台处理（熔断、限流、鉴权拒绝、柜台内部调用认证或请求格式错误）时同样撤销订单，备注写明原因，返回
+        400「兑换服务繁忙，请稍后再试」；其余无法确认是否执行的情况（超时、下游不可用、请求号冲突等）按结果不确定处理，订单保持兑换中、待审核，返回
+        400「兑换提交结果待确认，请稍后在兑换记录中查看」，管理端审核前会按同一冻结请求号再确认冻结。提交前先调用兑换试算（/api/v1/app/asset/exchanges/quote）展示手续费、汇率与预计兑入金额；提交时按最新配置重新计算，以本接口返回的金额为准。
+      operationId: CreateAppAssetExchange
+      tags:
+        - AppAsset/兑换
+        - 兑换
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: CreateAppAssetExchangeReq
+              properties:
+                fromCurrency:
+                  type: string
+                  description: 换出币种编码：USD、HKD 或 USDT。
+                  x-go-field: FromCurrency
+                  x-proto-field-number: 1
+                  examples:
+                    - USDT
+                toCurrency:
+                  type: string
+                  description: 换入币种编码：USD 或 HKD；USD 与 HKD 互换，USDT 只能兑换为 USD 或 HKD。
+                  x-go-field: ToCurrency
+                  x-proto-field-number: 2
+                  examples:
+                    - USD
+                amount:
+                  type: string
+                  description: 换出金额，正数定点字符串，最多 8 位小数。
+                  x-go-field: Amount
+                  x-proto-field-number: 3
+                  examples:
+                    - '100.00000000'
+              required:
+                - fromCurrency
+                - toCurrency
+                - amount
+              x-apifox-orders:
+                - fromCurrency
+                - toCurrency
+                - amount
+              examples:
+                - fromCurrency: USDT
+                  toCurrency: USD
+                  amount: '100.00000000'
+            example:
+              fromCurrency: USDT
+              toCurrency: USD
+              amount: '100.00000000'
+      responses:
+        '200':
+          description: 请求成功
+          content:
+            application/json:
+              schema:
+                type: object
+                description: CreateAppAssetExchangeResp
+                properties:
+                  serialNo:
+                    type: string
+                    description: 业务流水号。
+                    x-go-field: SerialNo
+                    x-proto-field-number: 1
+                    examples:
+                      - '2099682248901234560'
+                  status:
+                    type: integer
+                    format: int32
+                    description: 业务状态码。
+                    x-go-field: Status
+                    x-proto-field-number: 2
+                    examples:
+                      - 3
+                  fromCurrency:
+                    type: string
+                    description: 兑出币种编码。
+                    x-go-field: FromCurrency
+                    x-proto-field-number: 3
+                    examples:
+                      - USDT
+                  toCurrency:
+                    type: string
+                    description: 兑入币种编码。
+                    x-go-field: ToCurrency
+                    x-proto-field-number: 4
+                    examples:
+                      - USD
+                  fromAmount:
+                    type: string
+                    description: 兑出金额，保持定点字符串。
+                    x-go-field: FromAmount
+                    x-proto-field-number: 5
+                    examples:
+                      - '100.00000000'
+                  toAmount:
+                    type: string
+                    description: 实际兑入金额，保持定点字符串。
+                    x-go-field: ToAmount
+                    x-proto-field-number: 6
+                    examples:
+                      - '99.00000000'
+                  rate:
+                    type: string
+                    description: 兑换汇率，保持定点字符串。
+                    x-go-field: Rate
+                    x-proto-field-number: 7
+                    examples:
+                      - '1.00000000'
+                  fee:
+                    type: string
+                    description: 兑换手续费，保持定点字符串。
+                    x-go-field: Fee
+                    x-proto-field-number: 8
+                    examples:
+                      - '1.00000000'
+                x-apifox-orders:
+                  - serialNo
+                  - status
+                  - fromCurrency
+                  - toCurrency
+                  - fromAmount
+                  - toAmount
+                  - rate
+                  - fee
+                examples:
+                  - serialNo: '2099682248901234560'
+                    status: 3
+                    fromCurrency: USDT
+                    toCurrency: USD
+                    fromAmount: '100.00000000'
+                    toAmount: '99.00000000'
+                    rate: '1.00000000'
+                    fee: '1.00000000'
+              example:
+                serialNo: '2099682248901234560'
+                status: 3
+                fromCurrency: USDT
+                toCurrency: USD
+                fromAmount: '100.00000000'
+                toAmount: '99.00000000'
+                rate: '1.00000000'
+                fee: '1.00000000'
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数错误或业务校验失败
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: 参数错误
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或身份无效
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: unauthenticated
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权限访问
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: permission denied
+          headers: {}
+          x-apifox-name: ''
+        '501':
+          description: 当前协议已预留，后续资产 RPC 接入只改 asset_posting_helper.go 的 createExchangeAsset。
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: >-
+                  当前协议已预留，后续资产 RPC 接入只改 asset_posting_helper.go 的
+                  createExchangeAsset。
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/兑换
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516147247-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

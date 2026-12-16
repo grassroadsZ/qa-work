@@ -1,0 +1,246 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/third/apps/info:
+    post:
+      summary: 查询三方应用详情
+      deprecated: false
+      description: 权限位：POST:/api/v1/admin/third/apps/info。
+      operationId: getAppAdminThirdApp
+      tags:
+        - AppAdmin/三方应用管理
+        - 三方应用管理
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetAppAdminThirdAppReq'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetAppAdminThirdAppResp'
+          headers: {}
+          x-apifox-name: ''
+        default:
+          description: 错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/三方应用管理
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516144026-run
+components:
+  schemas:
+    GetAppAdminThirdAppReq:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 三方应用表 ID。
+          examples:
+            - 1
+      x-apifox-orders:
+        - id
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    GetAppAdminThirdAppResp:
+      type: object
+      properties:
+        info:
+          $ref: '#/components/schemas/AppAdminThirdAppItem'
+      x-apifox-orders:
+        - info
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminThirdAppItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 三方应用表 ID。
+        name:
+          type: string
+          description: 应用名称。
+        icon:
+          type: string
+          description: 应用图标 URL。
+        intro:
+          type: string
+          description: 应用介绍，多语言 JSON 原文。
+        userBase:
+          type: integer
+          format: int64
+          description: 展示用户基数。
+        previewJson:
+          type: string
+          description: 预览配置 JSON 原文。
+        supportCurrency:
+          type: string
+          description: 支持币种，逗号分隔。
+        thirdUrl:
+          type: string
+          description: 应用地址，用于前端跳转和 redirectUri 校验。
+        officialUrl:
+          type: string
+          description: 服务商官网。
+        tutorialUrl:
+          type: string
+          description: 教程地址。
+        isReco:
+          type: integer
+          format: int32
+          description: 是否推荐：0否 1是。
+        recoSort:
+          type: integer
+          format: int64
+          description: 推荐排序值，越大越靠前。
+        recoPic:
+          type: string
+          description: 推荐图片 URL。
+        status:
+          type: integer
+          format: int32
+          description: 状态：0下线 1上线。
+        appId:
+          type: string
+          description: 三方应用 AppId。
+        appSecret:
+          type: string
+          description: 三方应用密钥，仅管理端返回。
+        needOpen:
+          type: integer
+          format: int32
+          description: 是否需要开户：0不需要 1需要。
+        bizType:
+          type: integer
+          format: int32
+          description: 业务类型：1通用三方 2入金三方。
+        channelPayment:
+          type: string
+          description: 渠道标识：chain/uk-orixa/nnw 等。
+        depositType:
+          type: integer
+          format: int32
+          description: 充值类型：1链上充值 2法币充值。
+        createdAt:
+          type: integer
+          format: int64
+          description: 创建时间，毫秒时间戳。
+        updatedAt:
+          type: integer
+          format: int64
+          description: 更新时间，毫秒时间戳。
+      x-apifox-orders:
+        - id
+        - name
+        - icon
+        - intro
+        - userBase
+        - previewJson
+        - supportCurrency
+        - thirdUrl
+        - officialUrl
+        - tutorialUrl
+        - isReco
+        - recoSort
+        - recoPic
+        - status
+        - appId
+        - appSecret
+        - needOpen
+        - bizType
+        - channelPayment
+        - depositType
+        - createdAt
+        - updatedAt
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ErrorEnvelope:
+      type: object
+      title: 统一失败响应
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: 业务码。参数校验失败、编码错配维度、阈值顺序不合法等返回 400；未登录返回 401；缺少 role.apis 权限位返回 403。
+        msg:
+          type: string
+          description: 失败原因的中文文案。数据库原始错误不会透出到这里，只进服务端日志。
+        data:
+          type: object
+          description: 失败时为空。
+          x-apifox-orders: []
+          properties: {}
+          x-apifox-ignore-properties: []
+          nullable: true
+        time:
+          type: integer
+          format: int64
+          description: 服务器响应时间，秒级 Unix 时间戳。
+      required:
+        - code
+        - msg
+        - time
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+        - time
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

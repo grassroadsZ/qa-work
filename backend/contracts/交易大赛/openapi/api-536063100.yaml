@@ -1,0 +1,406 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/tables/competition-order/find:
+    get:
+      summary: 查询
+      deprecated: false
+      description: 赛事订单表。返回里已带 columns。传 id 可以看单条。
+      tags:
+        - Admin/赛事管理/赛事订单表
+        - Admin/赛事管理/赛事订单表
+      parameters:
+        - name: page
+          in: query
+          description: 页码，从 1 开始
+          required: false
+          schema:
+            type: integer
+            title: 页码，从 1 开始
+            examples:
+              - 1
+        - name: pageSize
+          in: query
+          description: 每页条数
+          required: false
+          schema:
+            type: integer
+            title: 每页条数
+            examples:
+              - 20
+        - name: id
+          in: query
+          description: 主键 id
+          required: false
+          schema:
+            type: integer
+            title: 主键 id
+        - name: beginTime
+          in: query
+          description: 创建时间起，unix 秒
+          required: false
+          schema:
+            type: integer
+            title: 创建时间起，unix 秒
+        - name: endTime
+          in: query
+          description: 创建时间止，unix 秒
+          required: false
+          schema:
+            type: integer
+            title: 创建时间止，unix 秒
+        - name: fields
+          in: query
+          description: 导出字段，逗号分隔
+          required: false
+          schema:
+            type: string
+            title: 导出字段，逗号分隔
+        - name: competitionId
+          in: query
+          description: 赛事 id，0 表示赛季外
+          required: false
+          schema:
+            type: integer
+            title: 赛事 id，0 表示赛季外
+        - name: userId
+          in: query
+          description: 用户 id
+          required: false
+          schema:
+            type: integer
+            title: 用户 id
+        - name: uid
+          in: query
+          description: 用户 UID，精确
+          required: false
+          schema:
+            type: string
+            title: 用户 UID，精确
+        - name: traderId
+          in: query
+          description: 带单员 id，自主交易为 0
+          required: false
+          schema:
+            type: integer
+            title: 带单员 id，自主交易为 0
+        - name: followStrategyId
+          in: query
+          description: 跟单或订阅关系 id
+          required: false
+          schema:
+            type: integer
+            title: 跟单或订阅关系 id
+        - name: signalId
+          in: query
+          description: 信号事件 id
+          required: false
+          schema:
+            type: integer
+            title: 信号事件 id
+        - name: sourceTradeId
+          in: query
+          description: 触发自动跟单的源成交 id
+          required: false
+          schema:
+            type: integer
+            title: 触发自动跟单的源成交 id
+        - name: source
+          in: query
+          description: 来源：1 自主，2 自动跟单，3 信号
+          required: false
+          schema:
+            type: integer
+            title: 来源：1 自主，2 自动跟单，3 信号
+        - name: brokerOrderId
+          in: query
+          description: 券商订单号，精确
+          required: false
+          schema:
+            type: string
+            title: 券商订单号，精确
+        - name: market
+          in: query
+          description: 市场，精确，如 US、HK
+          required: false
+          schema:
+            type: string
+            title: 市场，精确，如 US、HK
+        - name: stockCode
+          in: query
+          description: 股票代码，精确
+          required: false
+          schema:
+            type: string
+            title: 股票代码，精确
+        - name: currency
+          in: query
+          description: 币种，精确，如 USD、HKD
+          required: false
+          schema:
+            type: string
+            title: 币种，精确，如 USD、HKD
+        - name: side
+          in: query
+          description: 方向：1 买，2 卖
+          required: false
+          schema:
+            type: integer
+            title: 方向：1 买，2 卖
+        - name: status
+          in: query
+          description: 状态：1 未成交，2 部分成交，3 全部成交，4 撤单中，5 已撤，6 失败，7 结果不明
+          required: false
+          schema:
+            type: integer
+            title: 状态：1 未成交，2 部分成交，3 全部成交，4 撤单中，5 已撤，6 失败，7 结果不明
+        - name: clientOrdNo
+          in: query
+          description: 客户订单号，精确
+          required: false
+          schema:
+            type: string
+            title: 客户订单号，精确
+        - name: orderType
+          in: query
+          description: 委托类型：0 历史未知，1 限价，2 市价
+          required: false
+          schema:
+            type: integer
+            title: 委托类型：0 历史未知，1 限价，2 市价
+        - name: expireType
+          in: query
+          description: 有效期：0 历史未知，1 当日有效，2 撤单前有效
+          required: false
+          schema:
+            type: integer
+            title: 有效期：0 历史未知，1 当日有效，2 撤单前有效
+        - name: Authorization
+          in: header
+          description: 登录接口返回的 authorization，前面加上 Bearer 和一个空格
+          required: false
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+            title: 登录令牌
+        - name: Language
+          in: header
+          description: 语言
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+            title: 语言
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应消息
+                    examples:
+                      - success
+                  data:
+                    type: object
+                    properties:
+                      list:
+                        type: array
+                        title: 列表
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                              title: 主键ID
+                            createdAt:
+                              type: integer
+                              title: 创建时间
+                            updatedAt:
+                              type: integer
+                              title: 更新时间
+                            competitionId:
+                              type: integer
+                              title: 赛事ID，0表示赛季外大赛交易
+                            userId:
+                              type: integer
+                              title: 用户ID
+                            uid:
+                              type: string
+                              title: 用户UID
+                            traderId:
+                              type: integer
+                              title: 关联带单员，自主交易为0
+                            followStrategyId:
+                              type: integer
+                              title: 跟单或订阅关系ID
+                            signalId:
+                              type: integer
+                              title: 信号事件ID
+                            sourceTradeId:
+                              type: integer
+                              title: 触发自动跟单的源成交ID
+                            source:
+                              type: integer
+                              title: 来源：1-自主 2-自动跟单 3-信号
+                            brokerOrderId:
+                              type: string
+                              title: 商户方订单号
+                            clientOrdNo:
+                              type: string
+                              title: 客户订单号，自主发单幂等及回报关联
+                            orderType:
+                              type: integer
+                              title: 委托类型：0历史未知 1限价 2市价
+                            expireType:
+                              type: integer
+                              title: 有效期：0历史未知 1DAY 2GTC
+                            market:
+                              type: string
+                              title: 市场：US/HK
+                            stockCode:
+                              type: string
+                              title: 股票代码
+                            currency:
+                              type: string
+                              title: 结算币种 USD/HKD
+                            side:
+                              type: integer
+                              title: 方向：1-买 2-卖
+                            price:
+                              type: string
+                              title: 委托价格
+                            quantity:
+                              type: string
+                              title: 委托数量
+                            filledQuantity:
+                              type: string
+                              title: 已成交数量
+                            feeAmount:
+                              type: string
+                              title: 实际手续费，未成交为0
+                            feeRate:
+                              type: string
+                              title: 下单时费率
+                            status:
+                              type: integer
+                              title: 状态：1-未成交 2-部分成交 3-全部成交 4-撤单中 5-已撤 6-失败 7-结果不明
+                            failReason:
+                              type: string
+                              title: 失败原因
+                            submittedAt:
+                              type: integer
+                              title: 提交时间
+                            finishedAt:
+                              type: integer
+                              title: 终态时间
+                          x-apifox-orders:
+                            - id
+                            - createdAt
+                            - updatedAt
+                            - competitionId
+                            - userId
+                            - uid
+                            - traderId
+                            - followStrategyId
+                            - signalId
+                            - sourceTradeId
+                            - source
+                            - brokerOrderId
+                            - clientOrdNo
+                            - orderType
+                            - expireType
+                            - market
+                            - stockCode
+                            - currency
+                            - side
+                            - price
+                            - quantity
+                            - filledQuantity
+                            - feeAmount
+                            - feeRate
+                            - status
+                            - failReason
+                            - submittedAt
+                            - finishedAt
+                      total:
+                        type: integer
+                        title: 总条数
+                      page:
+                        type: integer
+                        title: 页码
+                      pageSize:
+                        type: integer
+                        title: 每页条数
+                      columns:
+                        type: array
+                        title: 字段元数据
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              title: 结构体字段名
+                            json:
+                              type: string
+                              title: JSON 字段名
+                            column:
+                              type: string
+                              title: 数据库列名
+                            comment:
+                              type: string
+                              title: 字段说明
+                          x-apifox-orders:
+                            - field
+                            - json
+                            - column
+                            - comment
+                    x-apifox-orders:
+                      - list
+                      - total
+                      - page
+                      - pageSize
+                      - columns
+                  time:
+                    type: integer
+                    title: 服务器时间
+                required:
+                  - code
+                  - msg
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/赛事管理/赛事订单表
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536063100-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

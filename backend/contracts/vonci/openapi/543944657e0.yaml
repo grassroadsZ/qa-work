@@ -1,0 +1,611 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/orders/dev:
+    post:
+      summary: DEV限价直接全部成交
+      deprecated: false
+      description: >-
+        需有效APP登录会话，不要求交易密码授权或风险问卷。仅dev/test开放。沿用普通下单的账户状态、证券限制、余额和持仓校验；只接受orderType=1。DEV不调用真实券商；买入冻结并扣除本金与费用，卖出扣减持仓并按原交收规则记入待交收资金。同普通APP单笔接口一样，系统生成客户订单号；请求超时应查原委托，不能盲目重发。返佣按
+        DEV 成交、逐笔收费分项及账户交收回执核验，无需导入上游清算文件。卖出以到期交收完成为准。
+      operationId: SubmitAppDevOrder
+      tags:
+        - 开发者专用
+      parameters:
+        - name: Accept-Language
+          in: header
+          description: 错误提示语言，支持项目现有十种语言；缺失或不支持时使用简体中文。
+          required: false
+          example: ''
+          schema:
+            type: string
+            title: 提示语言偏好
+            examples:
+              - zh-CN
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 提交订单参数
+              description: >-
+                账户和客户订单号由服务端确定；DEV只支持限价单。可额外指定模拟上游佣金和其他费用，按订单币种计价，仅记录上游成本，不改变客户收费规则。
+              required:
+                - market
+                - symbol
+                - side
+                - orderType
+                - quantity
+                - price
+                - currency
+                - outsideRth
+              properties:
+                market:
+                  type: string
+                  title: 市场
+                  description: 交易市场，例如HK或US。传HKEX会被统一为HK；订单与流水统一按HK/US存储
+                symbol:
+                  type: string
+                  title: 证券代码
+                  description: 港股为1至5位非全0数字，例如00700；美股为1至32位字母、数字、点、斜线或连字符
+                side:
+                  type: integer
+                  format: int32
+                  title: 买卖方向
+                  description: 1买入，2卖出
+                orderType:
+                  type: integer
+                  format: int32
+                  title: 订单类型
+                  description: 仅1限价；其他类型返回HTTP400且不下单。
+                  enum:
+                    - 1
+                price:
+                  type: string
+                  title: 价格
+                  description: 正数十进制字符串，整数最多24位、小数最多8位；DEV按此限价全部成交。禁止科学计数、分数、NaN、Inf。
+                quantity:
+                  type: string
+                  title: 数量
+                  description: 1至4294967295整数股；允许100.00000000，不支持小数股、科学计数或超过8位小数
+                currency:
+                  type: string
+                  title: 币种
+                  description: 委托币种。港股只接受HKD、美股只接受USD，与市场不符时拒绝下单；为空时按市场推导（港股HKD、美股USD）
+                outsideRth:
+                  type: integer
+                  format: int32
+                  title: 是否允许盘前盘后
+                  description: 1允许、2不允许、0按2处理；HTTP网关现有契约要求提供此字段
+                  default: 2
+                expireType:
+                  type: integer
+                  format: int32
+                  title: 委托有效期类型
+                  description: 1当日有效DAY、2撤销前有效GTC、3指定日期有效GTD；省略或0按1处理
+                  enum:
+                    - 0
+                    - 1
+                    - 2
+                    - 3
+                  default: 1
+                expireAt:
+                  type: integer
+                  format: int64
+                  title: 指定到期时间
+                  description: Unix毫秒时间戳；GTD必填且转为秒后晚于当前秒，最大4294967295999；其他类型必须省略或0
+                  minimum: 0
+                  maximum: 4294967295999
+                  default: 0
+                cashCouponId:
+                  type: integer
+                  format: int64
+                  title: 股票现金券ID
+                  description: 可选；仅港股买入使用当前用户的一张 AVAILABLE 现金券
+                counterCommission:
+                  type: string
+                  title: 模拟上游独立佣金
+                  description: >-
+                    可选，本单全部成交的上游佣金总额，按订单币种计价。非负十进制字符串，整数最多24位、小数最多8位；省略或空字符串按0处理。与counterOtherFee之和为上游总手续费，合计也不能超出DECIMAL(32,8)。保存到订单、成交及事件的counter_commission，不改变客户实付佣金。禁止负数、科学计数、分数和JSON数字。
+                  default: '0'
+                  examples:
+                    - '2.50'
+                counterOtherFee:
+                  type: string
+                  title: 模拟上游其他费用
+                  description: >-
+                    可选，本单全部成交的上游其他费用总额，按订单币种计价。非负十进制字符串，整数最多24位、小数最多8位；省略或空字符串按0处理。与counterCommission相加保存为counter_deal_fee，并在创建事件和成交原始报文中保留分项。上游成本不额外向客户扣款；客户费用及用券仍按原收费规则执行。禁止负数、科学计数、分数和JSON数字。
+                  default: '0'
+                  examples:
+                    - '1.25'
+                commissionCouponId:
+                  type: integer
+                  format: int64
+                  title: 指定佣金券ID
+                  description: >-
+                    可选非负整数。正数指定本人有效佣金券的id；省略或0不使用佣金券。仅HK/HKD普通股票买卖；新委托先校验归属、有效期、余额，成交时核销，同单不换券。不是配置ID。
+                  minimum: 0
+                  default: 0
+                  examples:
+                    - 25
+              x-apifox-orders:
+                - market
+                - symbol
+                - side
+                - orderType
+                - price
+                - quantity
+                - currency
+                - outsideRth
+                - expireType
+                - expireAt
+                - cashCouponId
+                - counterCommission
+                - counterOtherFee
+                - commissionCouponId
+            example:
+              market: HK
+              symbol: '00700'
+              side: 1
+              orderType: 1
+              price: '12.00000000'
+              quantity: '100'
+              currency: HKD
+              outsideRth: 2
+              counterCommission: '2.50'
+              counterOtherFee: '1.25'
+      responses:
+        '200':
+          description: >-
+            code=200时限价全部成交，status=7；实际扣款与持仓变动已提交。余额不足等业务拒绝仍使用HTTP200，code=3001时data=null。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装 code、msg、data、time
+                description: 统一响应包装 code、msg、data、time
+                properties:
+                  code:
+                    type: integer
+                    title: 业务响应码：200成功、3001余额不足
+                    description: 200表示DEV限价单已全部成交；3001表示可用余额不足，本笔未完成下单
+                  msg:
+                    type: string
+                    title: 提示文案
+                    description: 提示文案
+                  data:
+                    type: object
+                    title: 提交委托结果
+                    description: 成功返回order；业务失败为null
+                    properties:
+                      order:
+                        type: object
+                        title: 委托信息
+                        description: DEV已全部成交的委托；返回结构与普通APP下单一致。
+                        properties:
+                          orderNo:
+                            type: string
+                            title: 系统委托号
+                            description: 系统委托号
+                          accountNo:
+                            type: string
+                            title: 交易账户号
+                            description: 交易账户号
+                          symbol:
+                            type: string
+                            title: 证券代码
+                            description: 证券代码
+                          side:
+                            type: integer
+                            format: int32
+                            title: 方向：1买入、2卖出
+                            description: 方向：1买入、2卖出
+                          price:
+                            type: string
+                            title: 委托价格，十进制字符串
+                            description: 委托价格，十进制字符串
+                          quantity:
+                            type: string
+                            title: 委托数量，十进制字符串
+                            description: 委托数量，十进制字符串
+                          filledQty:
+                            type: string
+                            title: 已成交数量
+                            description: 已成交数量
+                          status:
+                            type: integer
+                            format: int32
+                            title: 委托状态：1委托中、2已受理、3拒绝、4撤单中、5已撤、6部分成交、7已成交、8已过期、9部分撤单
+                            description: 成功固定7，表示全部成交。
+                          createdAt:
+                            type: integer
+                            format: int64
+                            title: 创建时间，Unix毫秒
+                            description: 创建时间，Unix毫秒
+                          statusName:
+                            type: string
+                            title: 委托状态名称
+                            description: 成功为已成交，与普通APP状态文案一致。
+                          market:
+                            type: string
+                            title: 交易市场
+                            description: 交易市场
+                          securityType:
+                            type: string
+                            title: 证券类型
+                            description: 证券类型
+                          currency:
+                            type: string
+                            title: 币种
+                            description: 币种
+                          orderType:
+                            type: integer
+                            format: int32
+                            title: 委托类型：1限价
+                            description: DEV成功固定为1限价
+                          orderAmount:
+                            type: string
+                            title: 委托金额：价格乘数量
+                            description: 委托金额：价格乘数量
+                          filledAmt:
+                            type: string
+                            title: 已成交金额
+                            description: 已成交金额
+                          canCancel:
+                            type: boolean
+                            title: 是否可撤单
+                            description: 成功固定false；已全部成交不可撤单。
+                          stockName:
+                            type: string
+                            title: 股票名称，与原 securityName 相同；行情不可用且无已有名称时为空。
+                            description: 股票名称，与原 securityName 相同；行情不可用且无已有名称时为空。
+                          securityName:
+                            type: string
+                            title: 证券名称
+                            description: 证券名称
+                          logoUrl:
+                            type: string
+                            title: 证券图标地址，缺失为空
+                            description: 证券图标地址，缺失为空
+                          cashCouponId:
+                            type: integer
+                            format: int64
+                            title: 关联用户券ID；未选为0
+                            description: 关联用户券ID；未选为0
+                          cashCouponAmount:
+                            type: string
+                            title: 券面额快照；不是已抵扣金额
+                            description: 券面额快照；不是已抵扣金额
+                          cashCouponAppliedAmount:
+                            type: string
+                            title: 已实际抵扣的买入本金；预占、退回、不达门槛均为0
+                            description: 已实际抵扣的买入本金；预占、退回、不达门槛均为0
+                          paidPrincipalAmount:
+                            type: string
+                            title: 已付自有本金=filledAmt减cashCouponAppliedAmount；不含手续费
+                            description: 已付自有本金=filledAmt减cashCouponAppliedAmount；不含手续费
+                          originalCommission:
+                            type: string
+                            title: 原应收佣金，包含最低收费，以订单币种计价，最多8位小数
+                            description: 订单为累计值，成交明细为该笔增量
+                            examples:
+                              - '120.00000000'
+                          commissionDiscount:
+                            type: string
+                            title: 佣金券实际减免金额，不是现金券本金抵扣
+                            description: 订单为累计值，成交明细为该笔增量；dealFee已包含减免，不可重复扣减
+                            examples:
+                              - '60.00000000'
+                          paidCommission:
+                            type: string
+                            title: 实付佣金，等于原佣金减去实际佣金减免
+                            description: 不含平台费、税费和上游成本；订单为累计值，成交明细为增量
+                            examples:
+                              - '60.00000000'
+                          commissionCouponId:
+                            type: integer
+                            format: int64
+                            title: 订单固定的佣金券ID，无券为0
+                            description: 同一订单不叠加或更换佣金券
+                            examples:
+                              - 9
+                        x-apifox-orders:
+                          - orderNo
+                          - accountNo
+                          - symbol
+                          - side
+                          - price
+                          - quantity
+                          - filledQty
+                          - status
+                          - createdAt
+                          - statusName
+                          - market
+                          - securityType
+                          - currency
+                          - orderType
+                          - orderAmount
+                          - filledAmt
+                          - canCancel
+                          - stockName
+                          - securityName
+                          - logoUrl
+                          - cashCouponId
+                          - cashCouponAmount
+                          - cashCouponAppliedAmount
+                          - paidPrincipalAmount
+                          - originalCommission
+                          - commissionDiscount
+                          - paidCommission
+                          - commissionCouponId
+                    x-apifox-orders:
+                      - order
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                    description: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  order:
+                    orderNo: O-DEV-DEMO
+                    accountNo: ACCOUNT-DEMO
+                    market: HK
+                    symbol: '00700'
+                    side: 1
+                    orderType: 1
+                    price: '12.00000000'
+                    quantity: '100.00000000'
+                    filledQty: '100.00000000'
+                    filledAmt: '1200.00000000'
+                    status: 7
+                    statusName: 已成交
+                    currency: HKD
+                    securityType: STOCK
+                    canCancel: false
+                    createdAt: 1795483581479
+                time: 1795483581
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数错误、明确的业务拒绝或下单处理错误，code为400。错误说明参数、业务原因或失败阶段，结果不确定时须查询原单。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一错误包装 code、msg、data、time
+                description: 统一错误包装 code、msg、data、time
+                properties:
+                  code:
+                    type: integer
+                    title: 错误响应码
+                    description: 参数错误、业务拒绝或下单处理错误时为400
+                  msg:
+                    type: string
+                    title: 提示文案
+                    description: 具体参数或业务拒绝原因，或安全的失败阶段提示；底层技术细节不对外返回
+                    examples:
+                      - 冻结委托资金失败，请稍后查询委托记录
+                  data:
+                    type: object
+                    title: 错误数据
+                    description: 失败固定为null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                    description: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              examples:
+                invalidShares:
+                  summary: 发单前数量校验失败，未创建委托、未冻结、未派单
+                  value:
+                    code: 400
+                    msg: quantity 必须是整数股，HQS不支持小数股
+                    data: null
+                    time: 1791800000
+                invalidUpstreamFee:
+                  summary: 模拟上游费用为负数、科学计数、超精度或超范围时，建单冻结前拒绝
+                  value:
+                    code: 400
+                    msg: counterCommission 必须是非负十进制数，整数最多24位、小数最多8位
+                    data: null
+                    time: 1791800000
+                marketOrderForbidden:
+                  summary: DEV不支持市价单
+                  value:
+                    code: 400
+                    msg: DEV交易仅支持限价单
+                    data: null
+                    time: 1791800000
+                freezeUncertain:
+                  summary: 冻结调用失败或结果不确定，需查询委托记录
+                  value:
+                    code: 400
+                    msg: 冻结委托资金失败，请稍后查询委托记录
+                    data: null
+                    time: 1791800000
+                feeFailure:
+                  summary: 预估手续费计算失败
+                  value:
+                    code: 400
+                    msg: 计算预估手续费失败，请联系客户服务
+                    data: null
+                    time: 1791800000
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或令牌失效，code为401
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一错误包装 code、msg、data、time
+                description: 统一错误包装 code、msg、data、time
+                properties:
+                  code:
+                    type: integer
+                    title: 未登录或令牌失效，code为401
+                    description: 未登录或令牌失效，code为401
+                  msg:
+                    type: string
+                    title: 提示文案
+                    description: 提示文案
+                  data:
+                    type: object
+                    title: 错误数据
+                    description: 失败固定为null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                    description: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无可用账户、账户权限不足，或APP/订单服务未启用dev/test模式。生产网关不注册此路由，直接返回HTTP404。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一错误包装 code、msg、data、time
+                description: 统一错误包装 code、msg、data、time
+                properties:
+                  code:
+                    type: integer
+                    title: 无账户或路由权限，code为403
+                    description: 无账户或路由权限，code为403
+                  msg:
+                    type: string
+                    title: 提示文案
+                    description: 提示文案
+                  data:
+                    type: object
+                    title: 错误数据
+                    description: 失败固定为null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                    description: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: >-
+            账户、行情、费用、柜台或网关服务不可用、等待超时；需查询委托记录确认结果，不能认定未落单或已回滚。调用方仅凭503无法区分失败阶段，仍应查单确认结果。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一错误包装 code、msg、data、time
+                description: 调用不可用或超时的响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 错误响应码
+                    description: 调用不可用或等待超时时为503
+                  msg:
+                    type: string
+                    title: 提示文案
+                    description: 服务暂时不可用；应查询委托记录确认结果
+                  data:
+                    type: object
+                    title: 错误数据
+                    description: 失败固定为null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                    description: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 503
+                msg: 服务暂时不可用
+                data: null
+                time: 1791800000
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 开发者专用
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-543944657-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

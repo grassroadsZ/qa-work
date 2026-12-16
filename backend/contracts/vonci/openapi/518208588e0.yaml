@@ -1,0 +1,116 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/ownership/secondary-channel/update:
+    post:
+      summary: 更新二级渠道上级归属
+      deprecated: false
+      description: >-
+        旧逻辑本期未开放二级渠道归属修改。当前接口保留鉴权入口，但通过 rasManager=1 且 rasDataScope=2 后仍返回“RAS
+        二级渠道归属本期不开放修改”，避免误改既有邀请链路。
+      operationId: UpdateAppAdminRasSecondaryChannelOwnership
+      tags:
+        - AppAdmin/RAS/RAS归属关系管理
+        - RAS归属关系管理
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRasSecondaryChannelOwnershipReq'
+      responses:
+        '200':
+          description: 成功响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RasOwnershipInfoResp'
+          headers: {}
+          x-apifox-name: RasOwnershipInfoResp
+        '400':
+          description: 本期不开放修改。
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS归属关系管理
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518208588-run
+components:
+  schemas:
+    UpdateRasSecondaryChannelOwnershipReq:
+      type: object
+      description: 更新 RAS 二级渠道归属请求。本期不开放实际修改，仅保留鉴权校验入口。
+      properties:
+        channelId:
+          type: integer
+          format: int64
+          description: 二级渠道 ID。
+        parentChannelId:
+          type: integer
+          format: int64
+          description: 新一级渠道 ID。
+        remark:
+          type: string
+          description: 变更备注。
+      x-apifox-orders:
+        - channelId
+        - parentChannelId
+        - remark
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasOwnershipInfoResp:
+      type: object
+      description: RAS 归属变更响应。
+      properties:
+        changed:
+          type: boolean
+          description: 是否发生变更。
+      x-apifox-orders:
+        - changed
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -1,0 +1,184 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/ipos/list:
+    post:
+      summary: ipo列表
+      deprecated: false
+      description: "market`: 市场（HK/US/ \n查询接口中的状态参数\n值\t说明\n0\t全部（不筛选）\n1\t待认购\n2\t待公布\n3\t认购中\n4\t待上市\n5\t已上市\n6\t已取消\n"
+      tags:
+        - AppCounter/ipo
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: Bearer $TOKEN
+          schema:
+            type: string
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                market:
+                  type: string
+                symbol:
+                  type: string
+                status:
+                  type: integer
+                page:
+                  type: integer
+                pageSize:
+                  type: integer
+              required:
+                - market
+                - symbol
+                - status
+                - page
+                - pageSize
+            example:
+              market: HK
+              symbol: ''
+              status: 0
+              page: 1
+              pageSize: 20
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  list:
+                    - id: 14
+                      ipoNo: IPO-TEST-SUBSCRIBING-002
+                      instrument: HK.09992
+                      market: HK
+                      securityType: STOCK
+                      symbol: '09992'
+                      symbolGroup: ''
+                      securityName: TEST-IPO-SUBSCRIBING-002
+                      currency: HKD
+                      lotSize: 100
+                      minPrice: '60.00000000'
+                      maxPrice: '120.00000000'
+                      issuePrice: '90.00000000'
+                      publishQuantity: '0.00000000'
+                      officialBeginTime: 1790502896000
+                      officialEndTime: 1790762096000
+                      cashBeginTime: 1790502896000
+                      cashEndTime: 1790762096000
+                      financingBegin: 0
+                      financingEnd: 0
+                      publishDate: ''
+                      listingDate: '2026-10-05'
+                      status: 3
+                      unsubscribeFeeReturnType: 1
+                      allowFinancing: true
+                      remark: ''
+                      subscriptionFee: '0.00000000'
+                      subscribeAmount: '12180.00000000'
+                      industry: ''
+                      totalQuantity: ''
+                      expectedMarketMinValue: ''
+                      expectedMarketMaxValue: ''
+                      sponsor: ''
+                      prospectusUrl: ''
+                    - id: 4
+                      ipoNo: IPO-TEST-SUBSCRIBING-001
+                      instrument: HK.09992
+                      market: HK
+                      securityType: STOCK
+                      symbol: '09992'
+                      symbolGroup: ''
+                      securityName: 测试IPO-认购中
+                      currency: HKD
+                      lotSize: 100
+                      minPrice: '60.00000000'
+                      maxPrice: '120.00000000'
+                      issuePrice: '90.00000000'
+                      publishQuantity: '0.00000000'
+                      officialBeginTime: 1790502700000
+                      officialEndTime: 1790761900000
+                      cashBeginTime: 1790502700000
+                      cashEndTime: 1790761900000
+                      financingBegin: 0
+                      financingEnd: 0
+                      publishDate: ''
+                      listingDate: '2026-10-05'
+                      status: 3
+                      unsubscribeFeeReturnType: 1
+                      allowFinancing: true
+                      remark: ''
+                      subscriptionFee: '0.00000000'
+                      subscribeAmount: ''
+                      industry: ''
+                      totalQuantity: ''
+                      expectedMarketMinValue: ''
+                      expectedMarketMaxValue: ''
+                      sponsor: ''
+                      prospectusUrl: ''
+                  total: 2
+                  page: 1
+                  pageSize: 20
+                  pageCount: 1
+                time: 1790754851
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppCounter/ipo
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-521144836-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

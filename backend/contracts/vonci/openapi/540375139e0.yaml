@@ -1,0 +1,496 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appsystem/activity/rewards/deliver/dev:
+    post:
+      summary: 开发测试：手动触发开户券发放
+      deprecated: false
+      description: >-
+        仅 Gateway、Admin、System 进程 Mode 均精确为 dev 或 test 时开放。HTTP 请求使用管理员令牌并校验对应的
+        role.apis 权限
+        POST:/api/v1/admin/appsystem/activity/rewards/deliver/dev。校验通过后，网关注入
+        http-gateway-opening-dev，Admin 校验后以 app-admin-opening-dev 调用
+        System，System
+        校验该专用服务来源。网关其他模式不注册此路由。复用自动派发器，处理已系统自动放行或人工最终复核通过的opening_coupon。原bizNo作为券服务幂等issueNo；未知结果按既有策略原号回查和恢复，不生成新号。SUCCEEDED且有真实券号和成功时间才算发放成功。模板明确停用时记录发放失败，启用后可由补偿任务或本接口重新校验并按原号发券。期满股票券和现金奖不在此入口派发。
+
+
+        已复核的开户券处于PROCESSING或UNKNOWN时，即使租约过期且账户随后受限，也允许按原业务号只读回查历史结果；领取校验未放行时不再发券。明确成功后记录真实券号和时间，结果未知则保持UNKNOWN。未领取的待发奖励、未复核奖励和其他奖励类型不适用此回查兜底。
+        补跑与发券的 System RPC 方法超时上限为60秒，Admin至System的客户端等待为65秒，Admin
+        RPC方法超时上限为70秒，Gateway至Admin的客户端等待为75秒。调用端可设置80秒等待。仓库Nginx通用读取超时为30秒，开发环境可直连Gateway，或为对应补跑、发券路由设置80秒代理等待。超时后按原userNo或bizNo核对实际结果。
+      operationId: DeliverAppOpeningCouponDev
+      tags:
+        - 邀请与返佣二期/开户活动Dev
+        - 开户活动Dev
+      parameters:
+        - name: Accept-Language
+          in: header
+          description: 响应文案语言；环境变量 {{lang}}，缺省使用服务端默认语言
+          required: false
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 单张开户券请求
+              description: 单张开户券请求
+              properties:
+                bizNo:
+                  type: string
+                  title: 原始奖励幂等业务号
+                  description: 去首尾空格后须为64字节，从活动奖励记录取得
+                  examples:
+                    - >-
+                      bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              required:
+                - bizNo
+              x-apifox-orders:
+                - bizNo
+            examples:
+              default:
+                value:
+                  bizNo: >-
+                    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                summary: 开发测试请求
+      responses:
+        '200':
+          description: 请求已执行，业务状态须按data中的核验或发放字段判断
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应：状态码、说明、业务数据、服务器时间
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 成功为200；失败时与本operation列出的HTTP状态码对应，按code判断请求结果。
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 结果说明
+                    description: 本次请求结果的可展示文案；成功通常为“成功”，失败时给出原因。文案可随语言环境变化，业务判断使用code。
+                  data:
+                    type: object
+                    title: 开户券当前发放结果
+                    description: 开户券当前发放结果
+                    properties:
+                      reward:
+                        type: object
+                        title: 独立奖励当前结果
+                        properties:
+                          bizNo:
+                            type: string
+                            title: 奖励唯一业务号
+                            description: 奖励唯一业务号
+                          taskUserNo:
+                            type: string
+                            title: 触发奖励的新用户编号
+                            description: 所属新人活动任务的用户编号；KOL直邀现金奖的接收人可以与该用户不同。
+                          recipientUserNo:
+                            type: string
+                            title: 奖励实际接收用户编号
+                            description: 券或现金最终发给的用户；本人奖励发给任务用户，KOL直邀奖发给对应邀请人。
+                          rewardKey:
+                            type: string
+                            title: 独立奖励项标识
+                            description: >-
+                              opening_coupon=开户手续费券；deposit_coupon=基础入金券；first_trade_cash=本人首笔交易现金奖；kol_direct_cash=KOL直接邀请人现金奖；kol_source_coupon_N=KOL来源新人的第N档加券，N从1开始。
+                          couponTemplateId:
+                            type: string
+                            title: 优惠券管理模板标识
+                            description: 记录核验时选中的券管理模板。面额、币种、有效期及使用规则由券管理维护；现金奖励此字段为空字符串。
+                          cashAmountUsdt:
+                            type: string
+                            title: 现金奖励金额（USDT）
+                            description: >-
+                              定点十进制字符串，存储精度DECIMAL(32,8)，最多8位小数。券奖励为零；此字段不是券面额，也不表示已到账。
+                            examples:
+                              - '0.00000000'
+                          reviewStatus:
+                            type: string
+                            title: 奖励复核状态
+                            description: >-
+                              HOLD=待人工复核，暂不允许发放；CLEAR=最终复核通过，是否已发放须另看deliveryStatus；REJECTED=最终复核驳回，不允许发放。
+                            enum:
+                              - HOLD
+                              - CLEAR
+                              - REJECTED
+                          deliveryStatus:
+                            type: string
+                            title: 奖励发放状态
+                            description: >-
+                              ON_HOLD待复核；PENDING待发放；PROCESSING处理中；UNKNOWN结果未知，按原业务号回查及受控幂等恢复；SUCCEEDED下游明确成功；FAILED明确失败不自动重发；BLOCKED人工驳回。HTTP200不等于发放成功。
+                            enum:
+                              - ON_HOLD
+                              - PENDING
+                              - PROCESSING
+                              - UNKNOWN
+                              - SUCCEEDED
+                              - FAILED
+                              - BLOCKED
+                          sourceFactNo:
+                            type: string
+                            title: 奖励来源事实编号
+                            description: 用于核对资格的稳定来源单号；开户券为开户单号，入金或交易奖为相应核验事实号。
+                          qualifiedAt:
+                            type: integer
+                            title: 资格达成时间（Unix毫秒）
+                            description: 本奖项条件达成或核验通过的Unix毫秒时间；开户券取开户完成时间，不是实际发券时间。
+                            format: int64
+                            examples:
+                              - 1795051200123
+                          externalRecordNo:
+                            type: string
+                            title: 下游实际发放成功记录号
+                            description: 只有券或资金服务明确成功后才保存的券实例号或入账流水号；未成功为空字符串。
+                          deliveredAt:
+                            type: integer
+                            title: 实际发放成功时间（Unix毫秒）
+                            description: 下游确认成功的Unix毫秒时间；未成功为0，复核通过或待发时不填成功时间。
+                            format: int64
+                            examples:
+                              - 0
+                          failureCode:
+                            type: string
+                            title: 下游明确失败分类
+                            description: >-
+                              券或资金服务明确发放失败的稳定分类；未确认失败时为空字符串，不包含下游敏感错误原文。
+                              券模板缺失为COUPON_TEMPLATE_MISSING，停用为COUPON_TEMPLATE_DISABLED。
+                          couponType:
+                            type: string
+                            title: 奖励券种
+                            description: >-
+                              奖励记录保存的实际券种：commission_credit为佣金减免券，stock_coupon为股票现金券。与couponTemplateId共同确定券目录；现金奖或未记录券种的历史记录为空字符串，不能按模板编码猜测。
+                            enum:
+                              - commission_credit
+                              - stock_coupon
+                              - ''
+                            examples:
+                              - commission_credit
+                        required:
+                          - bizNo
+                          - taskUserNo
+                          - recipientUserNo
+                          - rewardKey
+                          - couponTemplateId
+                          - cashAmountUsdt
+                          - reviewStatus
+                          - deliveryStatus
+                          - sourceFactNo
+                          - qualifiedAt
+                          - externalRecordNo
+                          - deliveredAt
+                          - failureCode
+                          - couponType
+                        description: 独立奖励当前结果
+                        x-apifox-orders:
+                          - bizNo
+                          - taskUserNo
+                          - recipientUserNo
+                          - rewardKey
+                          - couponTemplateId
+                          - cashAmountUsdt
+                          - reviewStatus
+                          - deliveryStatus
+                          - sourceFactNo
+                          - qualifiedAt
+                          - externalRecordNo
+                          - deliveredAt
+                          - failureCode
+                          - couponType
+                    required:
+                      - reward
+                    x-apifox-orders:
+                      - reward
+                  time:
+                    type: integer
+                    title: 服务端响应时间（Unix秒）
+                    description: 生成本次响应时的Unix秒时间戳。奖励达成、复核、到账等业务时间字段使用Unix毫秒。
+                    format: int64
+                    examples:
+                      - 1795051300
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                description: code、msg、data、time为本接口文档描述的统一包装。请求参数和响应数据字段各按下方定义解释。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  reward:
+                    bizNo: >-
+                      aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                    taskUserNo: U-DEV-100
+                    recipientUserNo: U-DEV-100
+                    rewardKey: opening_coupon
+                    couponTemplateId: OPENING-COMMISSION-DEV
+                    cashAmountUsdt: '0.00000000'
+                    reviewStatus: CLEAR
+                    deliveryStatus: SUCCEEDED
+                    sourceFactNo: OPEN-DEV-100
+                    qualifiedAt: 1795051200123
+                    externalRecordNo: COUPON-DEV-100
+                    deliveredAt: 1795137599000
+                    failureCode: ''
+                    couponType: commission_credit
+                time: 1795137600
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: JSON、业务参数或当前奖励状态不满足要求。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应
+                description: 本次请求的失败响应。超时或阶段失败时，已有奖励仍可能完成派发，应按原用户或原 bizNo 核对实际结果。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 与本次 HTTP 失败状态码一致。
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 失败说明
+                    description: 可展示的错误说明，具体文案按服务端错误及请求语言返回。
+                    examples:
+                      - 奖励业务号须为 64 字节
+                  data:
+                    type: object
+                    title: 空业务数据
+                    description: 失败时固定为 null。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务端响应时间
+                    description: 生成响应的 Unix 秒时间戳。
+                    examples:
+                      - 1795137600
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 管理员令牌缺失、无效或过期，或内部 RPC 的服务身份缺失。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应
+                description: 本次请求的失败响应。超时或阶段失败时，已有奖励仍可能完成派发，应按原用户或原 bizNo 核对实际结果。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 与本次 HTTP 失败状态码一致。
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 失败说明
+                    description: 可展示的错误说明，具体文案按服务端错误及请求语言返回。
+                    examples:
+                      - 缺少调用方身份
+                  data:
+                    type: object
+                    title: 空业务数据
+                    description: 失败时固定为 null。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务端响应时间
+                    description: 生成响应的 Unix 秒时间戳。
+                    examples:
+                      - 1795137600
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 请求身份或路径权限不足，Admin 或 System 的开发模式未开放，或专用服务来源不匹配。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应
+                description: 本次请求的失败响应。超时或阶段失败时，已有奖励仍可能完成派发，应按原用户或原 bizNo 核对实际结果。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 与本次 HTTP 失败状态码一致。
+                    examples:
+                      - 403
+                  msg:
+                    type: string
+                    title: 失败说明
+                    description: 可展示的错误说明，具体文案按服务端错误及请求语言返回。
+                    examples:
+                      - 无权访问
+                  data:
+                    type: object
+                    title: 空业务数据
+                    description: 失败时固定为 null。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务端响应时间
+                    description: 生成响应的 Unix 秒时间戳。
+                    examples:
+                      - 1795137600
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 业务依赖、活动数据库或 RPC 暂时不可用，也可能为下游调用超时。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应
+                description: 本次请求的失败响应。超时或阶段失败时，已有奖励仍可能完成派发，应按原用户或原 bizNo 核对实际结果。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 与本次 HTTP 失败状态码一致。
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 失败说明
+                    description: 可展示的错误说明，具体文案按服务端错误及请求语言返回。
+                    examples:
+                      - 服务暂时不可用
+                  data:
+                    type: object
+                    title: 空业务数据
+                    description: 失败时固定为 null。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务端响应时间
+                    description: 生成响应的 Unix 秒时间戳。
+                    examples:
+                      - 1795137600
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '504':
+          description: 反向代理等待结果超时，可能返回 HTML 等非 JSON 内容。服务仍可能完成已开始的处理，应按原用户或原 bizNo 核对实际结果。
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 邀请与返佣二期/开户活动Dev
+      x-apifox-status: testing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-540375139-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

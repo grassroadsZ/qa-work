@@ -1,0 +1,403 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/withdraw/nnw/list/page:
+    post:
+      summary: Moxy 入金用户提现记录分页列表（新增）
+      deprecated: false
+      description: >-
+        只返回链上提现：出金主表未删除、申请时 last_deposit_time > 0，且用户存在
+        channel_payment=nnw、状态为成功的入金。按申请时间倒序，时间相同按提现记录 ID 倒序。
+      tags:
+        - AppAdmin/出入金/资金/提现记录（Moxy）
+        - 管理端/资金/提现记录
+      parameters:
+        - name: Authorization
+          in: header
+          description: >-
+            格式：Bearer <token>。需要权限位
+            POST:/api/v1/admin/asset/withdraw/nnw/list/page。
+          required: true
+          example: ''
+          schema:
+            type: string
+            title: 管理端 Bearer 登录令牌。
+        - name: Language
+          in: header
+          description: ''
+          required: false
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListAppAdminAssetNnwWithdrawalsRequest'
+            example:
+              page: 1
+              pageSize: 20
+              startTime: 1785110400
+              endTime: 1785196799
+              auditStatus: 1
+              realName: 张三
+              mobile: '13800138000'
+              email: user@example.com
+      responses:
+        '200':
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一成功响应：code 为业务码 200；msg 为结果说明；data 为分页结果；time 为服务器 Unix 秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务码；200 表示成功。
+                  msg:
+                    type: string
+                    title: 业务结果说明。
+                  data:
+                    type: object
+                    title: 分页结果。
+                    properties:
+                      total:
+                        type: integer
+                        format: int64
+                        title: 符合条件的总记录数。
+                      list:
+                        type: array
+                        title: 当前页提现记录；无数据时为 []。
+                        items:
+                          type: object
+                          title: Moxy 入金用户的提现记录，个人信息均已脱敏。
+                          properties:
+                            id:
+                              type: integer
+                              format: int64
+                              title: 提现记录 ID（出金主表主键）。
+                            realName:
+                              type: string
+                              title: 脱敏后的真实姓名；无开户资料时为空字符串。
+                            mobile:
+                              type: string
+                              title: 脱敏后的最终生效手机号：注册手机号优先，为空时取最新开户资料手机号。
+                            email:
+                              type: string
+                              title: 脱敏后的最终生效邮箱：注册邮箱优先，为空时取最新开户资料邮箱。
+                            amount:
+                              type: string
+                              title: 申请提现金额，字符串避免精度损失，不补尾零。
+                            currency:
+                              type: string
+                              title: 提现币种（用户账户扣减币种）。
+                            auditStatus:
+                              type: integer
+                              format: int32
+                              title: 审核状态：1 待审核，2 审核通过，3 审核拒绝。
+                            auditStatusText:
+                              type: string
+                              title: 审核状态文案：待审核、已通过、已驳回。
+                            lastDepositTime:
+                              type: integer
+                              format: int64
+                              title: 申请提现时保存的上一笔入金时间，Unix 秒；列表只返回大于 0 的记录。
+                            createdAt:
+                              type: integer
+                              format: int64
+                              title: 提现申请时间，Unix 秒。
+                          required:
+                            - id
+                            - realName
+                            - mobile
+                            - email
+                            - amount
+                            - currency
+                            - auditStatus
+                            - auditStatusText
+                            - lastDepositTime
+                            - createdAt
+                          x-apifox-orders:
+                            - id
+                            - realName
+                            - mobile
+                            - email
+                            - amount
+                            - currency
+                            - auditStatus
+                            - auditStatusText
+                            - lastDepositTime
+                            - createdAt
+                          x-apifox-ignore-properties: []
+                    required:
+                      - total
+                      - list
+                    x-apifox-orders:
+                      - total
+                      - list
+                    x-apifox-ignore-properties: []
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+              example:
+                code: 200
+                msg: 成功
+                time: 1785150000
+                data:
+                  total: 1
+                  list:
+                    - id: 123
+                      realName: 张*
+                      mobile: 138****8000
+                      email: u***r@example.com
+                      amount: '1000'
+                      currency: USDT
+                      auditStatus: 1
+                      auditStatusText: 待审核
+                      lastDepositTime: 1785142800
+                      createdAt: 1785146400
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数错误：auditStatus 超出范围、startTime 大于 endTime、page 超过上限，或下游服务配置缺失。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码，固定 400。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或登录令牌无效。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码，固定 401。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 非管理端身份，或当前角色没有该接口权限位。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码，固定 403。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 下游服务暂时不可用或调用超时，msg 为固定兜底文案。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码，固定 503。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/出入金/资金/提现记录（Moxy）
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-520085918-run
+components:
+  schemas:
+    ListAppAdminAssetNnwWithdrawalsRequest:
+      type: object
+      title: Moxy 入金用户提现记录分页查询条件；多个条件按 AND 组合。
+      properties:
+        page:
+          type: integer
+          format: int64
+          title: 页码；缺省或小于等于 0 按 1 处理，最大 100000。
+        pageSize:
+          type: integer
+          format: int64
+          title: 每页条数；缺省或小于等于 0 按 20 处理，超过 100 按 100 处理。
+        startTime:
+          type: integer
+          format: int64
+          title: 提现申请开始时间，Unix 秒或毫秒，包含边界。
+        endTime:
+          type: integer
+          format: int64
+          title: 提现申请结束时间，Unix 秒或毫秒，包含边界；秒级时间戳按该秒最后一毫秒计。
+        auditStatus:
+          type: integer
+          format: int32
+          title: 审核状态：0 全部，1 待审核，2 审核通过，3 审核拒绝；其他值返回参数错误。
+        realName:
+          type: string
+          title: 真实姓名，去除首尾空格后按原始值精确查询。
+        mobile:
+          type: string
+          title: 最终生效手机号（不含区号），去除首尾空格后按原始值精确查询。
+        email:
+          type: string
+          title: 最终生效邮箱，去除首尾空格后按原始值精确查询。
+      x-apifox-orders:
+        - page
+        - pageSize
+        - startTime
+        - endTime
+        - auditStatus
+        - realName
+        - mobile
+        - email
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

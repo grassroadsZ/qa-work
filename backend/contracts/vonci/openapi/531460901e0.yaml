@@ -1,0 +1,399 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/ras/customers/list:
+    post:
+      summary: 新增：查询我的客户
+      deprecated: false
+      description: >-
+        一级可查询本人及直属二级客户，二级仅本人客户。姓名在 System 内精确匹配后再分页；labels 多选采用
+        AND，响应始终返回全部历史标签。\n\n鉴权：请求头 `Authorization: Bearer <渠道Token>`。在 Apifox
+        的认证设置中选择 Bearer Token 后只填写渠道Token本身。
+      operationId: ListAppRasPortalCustomers
+      tags:
+        - AppRas/我的客户
+        - 我的客户
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: false
+          example: ''
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: 我的客户请求
+              type: object
+              properties:
+                paging:
+                  description: 分页条件；未传时按第1页、每页20条处理。
+                  type: object
+                  properties:
+                    page:
+                      description: 页码，从1开始，最大100000。
+                      type: integer
+                      format: int64
+                      examples:
+                        - 1
+                    size:
+                      description: 每页条数，最大100。
+                      type: integer
+                      format: int64
+                      examples:
+                        - 20
+                  additionalProperties: false
+                  x-apifox-orders:
+                    - page
+                    - size
+                userNo:
+                  description: 客户UID精确筛选，最长64字符；不是请求方身份。
+                  type: string
+                  examples:
+                    - U-1001
+                name:
+                  description: 实名或昵称精确筛选，最长100字符；仅在 System 脱敏前匹配。
+                  type: string
+                  examples:
+                    - 张三
+                labels:
+                  description: 历史标签多选，所有所选标签必须同时满足。空数组不过滤。
+                  type: array
+                  items:
+                    description: 标签枚举。
+                    type: string
+                    enum:
+                      - registered
+                      - opened
+                      - deposited
+                      - transferred
+                      - traded
+                  examples:
+                    - - deposited
+                      - transferred
+                registeredFromAt:
+                  description: 注册时间起点，Unix秒，包含；0或未传不限制。
+                  type: integer
+                  format: int64
+                  examples:
+                    - 1790832000
+                registeredToAt:
+                  description: 注册时间终点，Unix秒，不包含；必须晚于registeredFromAt。
+                  type: integer
+                  format: int64
+                  examples:
+                    - 1793510400
+              additionalProperties: false
+              x-apifox-orders:
+                - paging
+                - userNo
+                - name
+                - labels
+                - registeredFromAt
+                - registeredToAt
+            examples: {}
+      responses:
+        '200':
+          description: 成功：统一包装的我的客户列表。
+          content:
+            application/json:
+              schema:
+                title: 成功响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: 业务响应码，成功固定200。
+                    type: integer
+                    examples:
+                      - 200
+                  msg:
+                    description: 响应说明。
+                    type: string
+                    examples:
+                      - 成功
+                  data:
+                    description: 我的客户数据。
+                    type: object
+                    properties:
+                      list:
+                        description: 当前页客户记录。
+                        type: array
+                        items:
+                          title: 客户展示项
+                          type: object
+                          properties:
+                            userNo:
+                              description: 客户UID。
+                              type: string
+                              examples:
+                                - U-1001
+                            displayNameMasked:
+                              description: 脱敏实名；实名为空时使用脱敏昵称。
+                              type: string
+                              examples:
+                                - 张*
+                            mobileMasked:
+                              description: 脱敏手机号。
+                              type: string
+                              examples:
+                                - 138****8000
+                            emailMasked:
+                              description: 脱敏邮箱。
+                              type: string
+                              examples:
+                                - z***g@example.com
+                            sourceChannelId:
+                              description: 客户当前归属渠道ID。
+                              type: integer
+                              format: int64
+                              examples:
+                                - 22
+                            sourceChannelCode:
+                              description: 客户当前归属渠道号。
+                              type: string
+                              examples:
+                                - C22
+                            sourceChannelName:
+                              description: 客户当前归属渠道名称。
+                              type: string
+                              examples:
+                                - 渠道B
+                            labels:
+                              description: 客户全部已发生的历史标签，不只返回筛选标签。
+                              type: array
+                              items:
+                                title: 客户历史标签
+                                type: object
+                                properties:
+                                  kind:
+                                    description: >-
+                                      标签：registered注册、opened开户、deposited首入金、transferred首次成功转入、traded首笔交易。
+                                    type: string
+                                    enum:
+                                      - registered
+                                      - opened
+                                      - deposited
+                                      - transferred
+                                      - traded
+                                    examples:
+                                      - transferred
+                                  occurredAt:
+                                    description: 该标签首次发生时间，Unix秒。
+                                    type: integer
+                                    format: int64
+                                    examples:
+                                      - 1793510400
+                                additionalProperties: false
+                                x-apifox-orders:
+                                  - kind
+                                  - occurredAt
+                            registeredAt:
+                              description: 客户注册时间，Unix秒。
+                              type: integer
+                              format: int64
+                              examples:
+                                - 1790832000
+                          additionalProperties: false
+                          x-apifox-orders:
+                            - userNo
+                            - displayNameMasked
+                            - mobileMasked
+                            - emailMasked
+                            - sourceChannelId
+                            - sourceChannelCode
+                            - sourceChannelName
+                            - labels
+                            - registeredAt
+                      count:
+                        description: 符合筛选条件的全部客户数，不是当前页条数。
+                        type: integer
+                        format: int64
+                        examples:
+                          - 12
+                    additionalProperties: false
+                    x-apifox-orders:
+                      - list
+                      - count
+                  time:
+                    description: 响应时间，Unix秒。
+                    type: integer
+                    format: int64
+                    examples:
+                      - 1793510500
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数无效，例如未知标签、标签含空值、UID或姓名超长、注册时间范围错误。
+          content:
+            application/json:
+              schema:
+                title: 参数错误响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码。
+                    type: integer
+                    examples:
+                      - 400
+                  msg:
+                    description: 错误说明。
+                    type: string
+                  data:
+                    description: 失败数据，固定为空。
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒。
+                    type: integer
+                    format: int64
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 渠道会话失效、撤销或被互踢。
+          content:
+            application/json:
+              schema:
+                title: 未认证响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码。
+                    type: integer
+                    examples:
+                      - 401
+                  msg:
+                    description: 错误说明。
+                    type: string
+                  data:
+                    description: 失败数据，固定为空。
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒。
+                    type: integer
+                    format: int64
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 普通用户、管理员或无权渠道身份调用。
+          content:
+            application/json:
+              schema:
+                title: 无权限响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码。
+                    type: integer
+                    examples:
+                      - 403
+                  msg:
+                    description: 错误说明。
+                    type: string
+                  data:
+                    description: 失败数据，固定为空。
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒。
+                    type: integer
+                    format: int64
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: RAS 查询或 System 脱敏资料依赖不可用；服务不会将其伪装为没有客户。
+          content:
+            application/json:
+              schema:
+                title: 服务不可用响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码。
+                    type: integer
+                    examples:
+                      - 503
+                  msg:
+                    description: 错误说明。
+                    type: string
+                  data:
+                    description: 失败数据，固定为空。
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒。
+                    type: integer
+                    format: int64
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppRas/我的客户
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-531460901-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

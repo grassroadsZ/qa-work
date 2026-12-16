@@ -1,0 +1,383 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/withdraw/list/page:
+    post:
+      summary: 管理后台提现列表
+      deprecated: false
+      description: 管理后台提现列表。鉴权：管理后台 Admin Token + role.apis 权限位。
+      operationId: ListAdminAppAssetWithdrawals
+      tags:
+        - AppAsset/管理后台
+        - 管理后台
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 管理后台提现列表请求。
+              properties:
+                page:
+                  type: integer
+                  format: int64
+                  description: 页码。
+                pageSize:
+                  type: integer
+                  format: int64
+                  description: 每页数量。
+                startTime:
+                  type: integer
+                  format: int64
+                  description: 开始时间，秒或毫秒。
+                endTime:
+                  type: integer
+                  format: int64
+                  description: 结束时间，秒或毫秒。
+                status:
+                  type: integer
+                  format: int32
+                  description: 出金主状态；0 全部。
+                auditStatus:
+                  type: integer
+                  format: int32
+                  description: 审核子状态；0 全部。
+                orderId:
+                  type: string
+                  description: 出金业务流水号。
+                currency:
+                  type: string
+                  description: 出金币种编码。
+                channelPayment:
+                  type: string
+                  description: 业务渠道编码。
+                userNo:
+                  type: string
+                  description: 用户编号；为空表示全部用户。
+                  x-go-field: UserNo
+              x-apifox-orders:
+                - page
+                - pageSize
+                - startTime
+                - endTime
+                - status
+                - auditStatus
+                - orderId
+                - currency
+                - channelPayment
+                - userNo
+            example:
+              page: 1
+              pageSize: 20
+              status: 1
+              auditStatus: 1
+      responses:
+        '200':
+          description: 请求成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    format: int64
+                    description: 总记录数。
+                  list:
+                    type: array
+                    items:
+                      type: object
+                      description: 管理后台链上提现记录，字段来自 withdraw 主表和 withdraw_chain_ext 扩展表。
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                          description: 出金订单主键 ID。
+                        serialNo:
+                          type: string
+                          description: 出金业务流水号。
+                        withdrawType:
+                          type: integer
+                          format: int32
+                          description: 出金类型；当前模型中 2 表示链上提币。
+                        channelPayment:
+                          type: string
+                          description: 业务渠道编码。
+                        channel:
+                          type: string
+                          description: 子渠道编码。
+                        fromRelation:
+                          type: string
+                          description: 来源关联单号。
+                        currency:
+                          type: string
+                          description: 出金记账币种。
+                        fromCurrency:
+                          type: string
+                          description: 扣款币种编码。
+                        fromChain:
+                          type: string
+                          description: 扣款链编码。
+                        toCoin:
+                          type: string
+                          description: 提币目标币种编码。
+                        toChain:
+                          type: string
+                          description: 提币目标链编码。
+                        amount:
+                          type: string
+                          description: 申请出金金额，保持数据库定点精度。
+                        chargeFee:
+                          type: string
+                          description: 出金手续费，保持数据库定点精度。
+                        realAmount:
+                          type: string
+                          description: 实际到账金额，保持数据库定点精度。
+                        rate:
+                          type: string
+                          description: 汇率，保持数据库定点精度。
+                        exchangeAmount:
+                          type: string
+                          description: 兑换后金额，保持数据库定点精度。
+                        status:
+                          type: integer
+                          format: int32
+                          description: 出金主状态。
+                        statusText:
+                          type: string
+                          description: 出金主状态文案。
+                        auditStatus:
+                          type: integer
+                          format: int32
+                          description: 审核子状态。
+                        auditStatusText:
+                          type: string
+                          description: 审核子状态文案。
+                        auditOperatorId:
+                          type: integer
+                          format: int64
+                          description: 审核人 ID。
+                        auditTime:
+                          type: integer
+                          format: int64
+                          description: 审核时间，Unix 秒。
+                        chainBizStatus:
+                          type: integer
+                          format: int32
+                          description: 链上渠道执行状态。
+                        chainBizStatusText:
+                          type: string
+                          description: 链上渠道执行状态文案。
+                        receiveAddress:
+                          type: string
+                          description: 用户收款钱包地址。
+                        fromAddress:
+                          type: string
+                          description: 平台转出钱包地址。
+                        walletCoinId:
+                          type: string
+                          description: 钱包托管币种 ID。
+                        walletAmount:
+                          type: string
+                          description: 钱包侧提交金额，保持数据库定点精度。
+                        walletFee:
+                          type: string
+                          description: 钱包渠道手续费，保持数据库定点精度。
+                        feeCurrency:
+                          type: string
+                          description: 手续费币种：链上提币的平台手续费与钱包渠道手续费都按到账币种记录，计算口径见虚拟币出金试算接口说明。
+                          x-go-field: FeeCurrency
+                          x-proto-field-number: 46
+                          examples:
+                            - USDT
+                        walletOrderNo:
+                          type: string
+                          description: 钱包平台订单号。
+                        txHash:
+                          type: string
+                          description: 链上交易哈希。
+                        nonce:
+                          type: string
+                          description: 钱包内部交易 ID。
+                        txTime:
+                          type: integer
+                          format: int64
+                          description: 链上交易时间，Unix 秒。
+                        lastDepositTime:
+                          type: integer
+                          format: int64
+                          description: 上一笔入金时间，Unix 秒。
+                        lastDepositSerialNo:
+                          type: string
+                          description: 上一笔入金订单号。
+                        cardId:
+                          type: integer
+                          format: int64
+                          description: 用户银行卡 ID。
+                        systemCardId:
+                          type: integer
+                          format: int64
+                          description: 平台出金银行卡 ID。
+                        bankCode:
+                          type: string
+                          description: 收款银行编码。
+                        successTime:
+                          type: integer
+                          format: int64
+                          description: 打款成功时间，Unix 秒。
+                        rejectReason:
+                          type: string
+                          description: 驳回原因。
+                        remark:
+                          type: string
+                          description: 备注。
+                        createdAt:
+                          type: integer
+                          format: int64
+                          description: 创建时间，Unix 秒。
+                        updatedAt:
+                          type: integer
+                          format: int64
+                          description: 更新时间，Unix 秒。
+                        userNo:
+                          type: string
+                          description: 用户编号。
+                          x-go-field: UserNo
+                      x-apifox-orders:
+                        - id
+                        - serialNo
+                        - withdrawType
+                        - channelPayment
+                        - channel
+                        - fromRelation
+                        - currency
+                        - fromCurrency
+                        - fromChain
+                        - toCoin
+                        - toChain
+                        - amount
+                        - chargeFee
+                        - realAmount
+                        - rate
+                        - exchangeAmount
+                        - status
+                        - statusText
+                        - auditStatus
+                        - auditStatusText
+                        - auditOperatorId
+                        - auditTime
+                        - chainBizStatus
+                        - chainBizStatusText
+                        - receiveAddress
+                        - fromAddress
+                        - walletCoinId
+                        - walletAmount
+                        - walletFee
+                        - feeCurrency
+                        - walletOrderNo
+                        - txHash
+                        - nonce
+                        - txTime
+                        - lastDepositTime
+                        - lastDepositSerialNo
+                        - cardId
+                        - systemCardId
+                        - bankCode
+                        - successTime
+                        - rejectReason
+                        - remark
+                        - createdAt
+                        - updatedAt
+                        - userNo
+                    description: 当前页链上提现记录。
+                  totalAmount:
+                    type: array
+                    items:
+                      type: object
+                      description: AppAssetAmountTotalItem
+                      properties:
+                        toCurrency:
+                          type: string
+                          description: 汇总目标币种编码。
+                          x-go-field: ToCurrency
+                          x-proto-field-number: 1
+                          examples:
+                            - USD
+                        totalAmount:
+                          type: string
+                          description: 汇总金额，保持数据库定点精度。
+                          x-go-field: TotalAmount
+                          x-proto-field-number: 2
+                          examples:
+                            - '100.00000000'
+                      x-apifox-orders:
+                        - toCurrency
+                        - totalAmount
+                      examples:
+                        - toCurrency: USD
+                          totalAmount: '100.00000000'
+                    description: 成功提现金额汇总。
+                x-apifox-orders:
+                  - total
+                  - list
+                  - totalAmount
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或身份无效
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权限访问
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/管理后台
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-520971142-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

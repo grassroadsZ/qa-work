@@ -1,0 +1,142 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/third/registry/apps/create:
+    post:
+      summary: 新增应用
+      deprecated: false
+      description: ''
+      tags:
+        - AppAdmin/内部应用（新）
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+            example: |-
+              {
+                // 创建时不要传 id（或传 0）；传正数会被忽略/无效
+                "id": 0,
+
+                // 应用名称（必填）
+                "name": "交易大赛-合作方A",
+
+                // 应用图标 URL
+                "icon": "https://cdn.example/icon.png",
+
+                // 应用介绍（多为多语言 JSON 字符串，按运营约定填写）
+                "intro": "",
+
+                // 展示用用户基数
+                "userBase": 0,
+
+                // 预览配置 JSON
+                "previewJson": "",
+
+                // 支持币种，逗号分隔，如 "USD,HKD"
+                "supportCurrency": "",
+
+                // 授权/业务回调或 H5 入口地址（OAuth redirect 等）
+                "thirdUrl": "https://partner.example/oauth/callback",
+
+                // 服务商官网
+                "officialUrl": "https://partner.example",
+
+                // 教程链接
+                "tutorialUrl": "",
+
+                // 是否推荐：0 否，1 是
+                "isReco": 0,
+
+                // 推荐排序（越大越靠前，按产品约定）
+                "recoSort": 0,
+
+                // 推荐位图片 URL
+                "recoPic": "",
+
+                // 状态：0 下线，1 上线（必填合法值）
+                "status": 1,
+
+                // 是否需要已开户：0 否，1 是
+                "needOpen": 1,
+
+                // 业务类型：0 或 1 通用三方；2 入金三方
+                "bizType": 1,
+
+                // 渠道支付标识（入金类场景用，通用可空字符串）
+                "channelPayment": "",
+
+                // 充值类型：0 不适用；1 链上；2 法币（bizType=2 时按规则填写）
+                "depositType": 0
+              }
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  id: 1
+                  appId: e36c819d
+                  appSecret: 3a9628022759691d50ccab5b5004021a
+                time: 1794213164
+                traceId: d387db84fbcfa9f3e5b06d10e5e643b8
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppAdmin/内部应用（新）
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-534571955-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

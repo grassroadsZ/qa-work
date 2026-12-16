@@ -1,0 +1,591 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /market-data/v1/investment-themes:
+    get:
+      summary: 查询一个市场的投资主题卡
+      deprecated: false
+      description: 读取独立 theme-worker 已生成的主题快照。不会在 APP 请求中调用 iTick、Futu 或 OpenD。
+      operationId: getInvestmentThemeList
+      tags:
+        - MarketData/投资主题
+        - 投资主题
+      parameters:
+        - name: market
+          in: query
+          description: 市场代码，仅支持 US（美股）或 HK（港股）。
+          required: true
+          example: US
+          schema:
+            type: string
+            enum:
+              - US
+              - HK
+        - name: Accept-Language
+          in: header
+          description: ''
+          required: false
+          example: ''
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: 统一业务响应。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 投资主题统一响应
+                description: HTTP 始终返回 200；以 code 区分成功和业务失败。
+                required:
+                  - code
+                  - msg
+                  - data
+                properties:
+                  code:
+                    type: integer
+                    title: 业务状态码；1 为成功，0 为业务失败。
+                    description: 业务状态码；1 为成功，0 为业务失败。
+                    enum:
+                      - 0
+                      - 1
+                    examples:
+                      - 1
+                  msg:
+                    type: string
+                    title: 成功为操作成功，失败时为可显示原因。
+                    description: 成功为操作成功，失败时为可显示原因。
+                    examples:
+                      - 操作成功
+                  data:
+                    type: object
+                    title: 投资主题快照数据
+                    description: 成功时为主题快照；业务失败时为 null。
+                    required:
+                      - schema_version
+                      - source
+                      - resource
+                      - market
+                      - fetched_at
+                      - expires_at
+                      - stale
+                      - payload
+                    properties:
+                      schema_version:
+                        type: integer
+                        title: 主题快照契约版本，当前固定为 1。
+                        description: 主题快照契约版本，当前固定为 1。
+                        enum:
+                          - 1
+                        examples:
+                          - 1
+                      source:
+                        type: string
+                        title: 成分和行情的组合来源。
+                        description: 成分和行情的组合来源。
+                        enum:
+                          - futu_components+stock_base_info
+                        examples:
+                          - futu_components+stock_base_info
+                      resource:
+                        type: string
+                        title: 资源类型，固定为 investment_themes。
+                        description: 资源类型，固定为 investment_themes。
+                        enum:
+                          - investment_themes
+                        examples:
+                          - investment_themes
+                      market:
+                        type: string
+                        title: 市场代码。
+                        description: 市场代码。
+                        enum:
+                          - US
+                          - HK
+                        examples:
+                          - US
+                      fetched_at:
+                        type: string
+                        title: 主题 Worker 完整计算完成时间，RFC3339 UTC。
+                        description: 主题 Worker 完整计算完成时间，RFC3339 UTC。
+                        format: date-time
+                        examples:
+                          - '2026-09-21T09:00:00Z'
+                      expires_at:
+                        type: string
+                        title: 主题快照业务新鲜度截止时间，RFC3339 UTC。
+                        description: 主题快照业务新鲜度截止时间，RFC3339 UTC。
+                        format: date-time
+                        examples:
+                          - '2026-09-21T09:15:00Z'
+                      coverage:
+                        type: number
+                        title: 主题候选普通股中可计算涨跌幅的比例；候选为空时为 0。
+                        description: 主题候选普通股中可计算涨跌幅的比例；候选为空时为 0。
+                        format: double
+                        minimum: 0
+                        maximum: 1
+                        examples:
+                          - 0.94
+                        nullable: true
+                      stale:
+                        type: boolean
+                        title: true 表示最后一次完整主题计算已过期。
+                        description: true 表示最后一次完整主题计算已过期。
+                        examples:
+                          - false
+                      payload:
+                        type: object
+                        title: 投资主题快照载荷
+                        description: 投资主题快照载荷。
+                        required:
+                          - quote_source
+                          - quote_session
+                          - quote_policy
+                          - candidate_fetched_at
+                          - candidate_expires_at
+                          - market_status
+                          - themes
+                        properties:
+                          quote_source:
+                            type: string
+                            title: 代表股行情的 Redis 数据源标识。
+                            description: 代表股行情的 Redis 数据源标识。
+                            enum:
+                              - stock_base_info:symbol
+                            examples:
+                              - stock_base_info:symbol
+                          quote_as_of:
+                            type: string
+                            title: 代表股中最新行情时间，RFC3339 UTC；没有有效行情时为 null。
+                            description: 代表股中最新行情时间，RFC3339 UTC；没有有效行情时为 null。
+                            format: date-time
+                            examples:
+                              - '2026-09-21T09:00:00Z'
+                            nullable: true
+                          candidate_fetched_at:
+                            type: string
+                            title: Python 成功同步行业板块成分的时间，RFC3339 UTC。
+                            description: Python 成功同步行业板块成分的时间，RFC3339 UTC。
+                            format: date-time
+                            examples:
+                              - '2026-09-21T00:00:00Z'
+                          candidate_expires_at:
+                            type: string
+                            title: 行业板块成分的业务新鲜度截止时间，RFC3339 UTC。
+                            description: 行业板块成分的业务新鲜度截止时间，RFC3339 UTC。
+                            format: date-time
+                            examples:
+                              - '2026-09-22T00:00:00Z'
+                          market_status:
+                            type: object
+                            title: 市场状态
+                            description: 主题计算时的市场状态。
+                            required:
+                              - openTime
+                              - closeTime
+                              - status
+                              - statusStr
+                            properties:
+                              openTime:
+                                type: integer
+                                title: 常规开盘时间，Unix 秒。
+                                description: 常规开盘时间，Unix 秒。
+                                format: int64
+                                examples:
+                                  - 1789997400
+                              closeTime:
+                                type: integer
+                                title: 常规收盘时间，Unix 秒。
+                                description: 常规收盘时间，Unix 秒。
+                                format: int64
+                                examples:
+                                  - 1790020800
+                              status:
+                                type: integer
+                                title: 市场状态码；沿用既有行情状态定义。
+                                description: 市场状态码；沿用既有行情状态定义。
+                                format: int32
+                                examples:
+                                  - 2
+                              statusStr:
+                                type: string
+                                title: 市场状态中文说明。
+                                description: 市场状态中文说明。
+                                examples:
+                                  - 交易中
+                            x-apifox-orders:
+                              - openTime
+                              - closeTime
+                              - status
+                              - statusStr
+                          themes:
+                            type: array
+                            title: 主题列表
+                            description: 列表接口返回一个市场的所有主题；详情接口只返回一个主题。
+                            items:
+                              type: object
+                              title: 投资主题
+                              description: 主题卡和主题详情共用字段；首期不返回 Logo。
+                              required:
+                                - id
+                                - name
+                                - description
+                                - order
+                                - related_industries
+                                - valid_stock_count
+                                - selection_status
+                                - representative_stocks
+                              properties:
+                                id:
+                                  type: string
+                                  title: 全局唯一且稳定的主题标识。
+                                  description: 全局唯一且稳定的主题标识。
+                                  examples:
+                                    - us-ai-compute
+                                name:
+                                  type: string
+                                  title: 主题展示名称。
+                                  description: 主题展示名称。
+                                  examples:
+                                    - AI 算力
+                                description:
+                                  type: string
+                                  title: 主题展示说明。
+                                  description: 主题展示说明。
+                                  examples:
+                                    - 半导体、硬件与电子元件产业链。
+                                order:
+                                  type: integer
+                                  title: 同一市场中的固定展示顺序，数值越小越靠前。
+                                  description: 同一市场中的固定展示顺序，数值越小越靠前。
+                                  format: int32
+                                  minimum: 1
+                                  examples:
+                                    - 1
+                                related_industries:
+                                  type: array
+                                  title: 关联行业
+                                  description: 主题人工配置的行业选股范围。
+                                  items:
+                                    type: string
+                                    title: 关联行业名称。
+                                    description: 关联行业名称。
+                                  examples:
+                                    - - 半导体
+                                      - 计算机硬件
+                                change_rate:
+                                  type: string
+                                  title: 代表股等权平均的当日涨跌幅百分比字符串；有效代表股少于三只时为 null。
+                                  description: 代表股等权平均的当日涨跌幅百分比字符串；有效代表股少于三只时为 null。
+                                  examples:
+                                    - '2.3456'
+                                  nullable: true
+                                total_market_cap:
+                                  type: string
+                                  title: 主题全部去重普通股的可计算市值之和；没有可用市值时为 null。
+                                  description: >-
+                                    主题全部去重普通股的可计算市值之和；优先使用缓存价乘已发行总股本，缓存价不可用时回退
+                                    Futu 市值基线；没有可用市值时为 null。
+                                  examples:
+                                    - '3150000000000'
+                                  nullable: true
+                                market_cap_coverage:
+                                  type: number
+                                  title: 全部去重普通股中已有动态市值或 Futu 市值基线的比例。
+                                  description: >-
+                                    全部去重普通股中已有动态市值或 Futu 市值基线的比例，范围为 0 至
+                                    1；与外层代表股行情覆盖率 coverage 不同。
+                                  minimum: 0
+                                  maximum: 1
+                                  examples:
+                                    - 0.94
+                                valid_stock_count:
+                                  type: integer
+                                  title: 本轮成功选出的有效代表股数量，范围为 0 至 6。
+                                  description: 本轮成功选出的有效代表股数量，范围为 0 至 6。
+                                  format: int32
+                                  minimum: 0
+                                  maximum: 6
+                                  examples:
+                                    - 6
+                                selection_status:
+                                  type: string
+                                  title: >-
+                                    ready 表示至少三只有效代表股；insufficient_quotes
+                                    表示可用股票不足三只。
+                                  description: >-
+                                    ready 表示至少三只有效代表股；insufficient_quotes
+                                    表示可用股票不足三只。
+                                  enum:
+                                    - ready
+                                    - insufficient_quotes
+                                  examples:
+                                    - ready
+                                representative_stocks:
+                                  type: array
+                                  title: 代表股列表
+                                  description: 按涨跌幅降序的最多六只普通股；单行业最多三只。
+                                  items:
+                                    type: object
+                                    title: 主题代表股
+                                    description: 本轮按涨跌幅选出的普通股。
+                                    required:
+                                      - symbol
+                                      - name
+                                      - industry
+                                      - change_rate
+                                      - quote_at
+                                      - trading_status
+                                    properties:
+                                      symbol:
+                                        type: string
+                                        title: 股票代码；港股保留五位前导零。
+                                        description: 股票代码；港股保留五位前导零。
+                                        examples:
+                                          - AAPL
+                                      name:
+                                        type: string
+                                        title: 股票名称。
+                                        description: 股票名称。
+                                        examples:
+                                          - Apple
+                                      industry:
+                                        type: string
+                                        title: 本轮用于行业覆盖约束的关联行业名称。
+                                        description: 本轮用于行业覆盖约束的关联行业名称。
+                                        examples:
+                                          - 半导体
+                                      change_rate:
+                                        type: string
+                                        title: 股票当日涨跌幅百分比字符串。
+                                        description: 股票当日涨跌幅百分比字符串。
+                                        examples:
+                                          - '3.0000'
+                                      market_cap:
+                                        type: string
+                                        title: 代表股本轮实际使用的市值；没有可用市值时为 null。
+                                        description: 代表股本轮实际使用的动态市值或 Futu 市值基线；没有可用市值时为 null。
+                                        examples:
+                                          - '340000000000'
+                                        nullable: true
+                                      market_cap_weight:
+                                        type: string
+                                        title: 代表股市值占主题总市值的比例；主题总市值不可用时为 null。
+                                        description: >-
+                                          代表股市值除以主题全部去重普通股总市值的十进制比例字符串；主题总市值不可用时为
+                                          null。
+                                        examples:
+                                          - '0.107937'
+                                        nullable: true
+                                      quote_at:
+                                        type: integer
+                                        title: 该股票行情时间，Unix 秒。
+                                        description: 该股票行情时间，Unix 秒。
+                                        format: int64
+                                        examples:
+                                          - 1789981200
+                                      trading_status:
+                                        type: string
+                                        title: 代表股入选时的证券交易状态。
+                                        description: >-
+                                          主题只返回 active 状态的代表股；halted（停牌）或
+                                          unknown（未知）不会入选。当前联调模拟固定为 active。
+                                        enum:
+                                          - active
+                                        examples:
+                                          - active
+                                    x-apifox-orders:
+                                      - symbol
+                                      - name
+                                      - industry
+                                      - change_rate
+                                      - market_cap
+                                      - market_cap_weight
+                                      - quote_at
+                                      - trading_status
+                              x-apifox-orders:
+                                - id
+                                - name
+                                - description
+                                - order
+                                - related_industries
+                                - change_rate
+                                - total_market_cap
+                                - market_cap_coverage
+                                - valid_stock_count
+                                - selection_status
+                                - representative_stocks
+                          quote_session:
+                            type: string
+                            title: 主题快照使用的市场时段。
+                            description: >-
+                              regular 为正常交易，pre_market 为盘前，after_hours
+                              为盘后，closed 为休市。当前联调模拟固定返回 regular，未表示交易所实时状态。
+                            enum:
+                              - regular
+                              - pre_market
+                              - after_hours
+                              - closed
+                            examples:
+                              - regular
+                          quote_policy:
+                            type: string
+                            title: 代表股行情取值规则。
+                            description: >-
+                              regular 时为 current_quote；盘前、盘后和休市时为
+                              last_available_quote，使用最近可用的基础行情快照。
+                            enum:
+                              - current_quote
+                              - last_available_quote
+                            examples:
+                              - current_quote
+                        x-apifox-orders:
+                          - quote_source
+                          - quote_as_of
+                          - candidate_fetched_at
+                          - candidate_expires_at
+                          - market_status
+                          - themes
+                          - quote_session
+                          - quote_policy
+                    x-apifox-orders:
+                      - schema_version
+                      - source
+                      - resource
+                      - market
+                      - fetched_at
+                      - expires_at
+                      - coverage
+                      - stale
+                      - payload
+                    nullable: true
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+              examples:
+                success:
+                  summary: 成功
+                  value:
+                    code: 1
+                    msg: 操作成功
+                    data:
+                      schema_version: 1
+                      source: futu_components+stock_base_info
+                      resource: investment_themes
+                      market: US
+                      fetched_at: '2026-09-21T09:00:00Z'
+                      expires_at: '2026-09-21T09:15:00Z'
+                      coverage: 0.94
+                      stale: false
+                      payload:
+                        quote_source: stock_base_info:symbol
+                        quote_as_of: '2026-09-21T09:00:00Z'
+                        candidate_fetched_at: '2026-09-21T00:00:00Z'
+                        candidate_expires_at: '2026-09-22T00:00:00Z'
+                        market_status:
+                          openTime: 1789997400
+                          closeTime: 1790020800
+                          status: 2
+                          statusStr: 交易中
+                        themes:
+                          - id: us-ai-compute
+                            name: AI 算力
+                            description: 半导体、硬件与电子元件产业链。
+                            order: 1
+                            related_industries:
+                              - 半导体
+                              - 计算机硬件
+                            change_rate: '2.3456'
+                            total_market_cap: '3150000000000'
+                            market_cap_coverage: 0.94
+                            valid_stock_count: 3
+                            selection_status: ready
+                            representative_stocks:
+                              - symbol: AAPL
+                                name: Apple
+                                industry: 半导体
+                                change_rate: '3.0000'
+                                market_cap: '340000000000'
+                                market_cap_weight: '0.107937'
+                                quote_at: 1789981200
+                                trading_status: active
+                        quote_session: regular
+                        quote_policy: current_quote
+                not_ready:
+                  summary: 尚未生成快照
+                  value:
+                    code: 0
+                    msg: investment theme snapshot is not ready
+                    data: null
+                unavailable:
+                  summary: 快照不可用
+                  value:
+                    code: 0
+                    msg: investment theme snapshot is unavailable
+                    data: null
+                invalid_market:
+                  summary: 市场参数错误
+                  value:
+                    code: 0
+                    msg: market must be US or HK
+                    data: null
+                store_unavailable:
+                  summary: Redis 不可用
+                  value:
+                    code: 0
+                    msg: investment theme snapshot store is unavailable
+                    data: null
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: MarketData/投资主题
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518470360-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

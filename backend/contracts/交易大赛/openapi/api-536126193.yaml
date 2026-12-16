@@ -1,0 +1,114 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/public/competition/rule:
+    get:
+      summary: 查询赛事规则
+      deprecated: false
+      description: 查询已启用且进行中赛事的 `CompetitionConfig.rule` 正文，原样返回。
+      tags:
+        - App/apis/赛事/公开赛事(UI 3)
+        - 赛事
+        - 公开接口
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 统一响应。HTTP 恒为 200，业务结果看 code。
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    description: 业务码：200 成功，500 失败
+                  msg:
+                    type: string
+                    description: 提示文案
+                  time:
+                    type: integer
+                    format: int64
+                    description: 服务器时间，unix 秒
+                  data:
+                    type: object
+                    required:
+                      - rule
+                    properties:
+                      rule:
+                        type: string
+                        description: 比赛规则正文
+                    x-apifox-orders:
+                      - rule
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: 成功
+        x-200:业务失败:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 业务失败。HTTP 仍为 200，code=500。
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    description: 业务码，失败为 500
+                  msg:
+                    type: string
+                    description: 失败原因
+                    enum:
+                      - 暂无进行中的赛事
+                      - 赛事规则查询失败
+                  time:
+                    type: integer
+                    format: int64
+                    description: 服务器时间，unix 秒
+                  data:
+                    description: 失败时为空
+                    type: 'null'
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: 业务失败
+      security: []
+      x-apifox-folder: App/apis/赛事/公开赛事(UI 3)
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536126193-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

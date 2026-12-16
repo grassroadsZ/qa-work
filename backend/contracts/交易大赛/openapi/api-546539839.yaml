@@ -1,0 +1,141 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/competition/prize-tier/create:
+    post:
+      summary: 新增
+      deprecated: false
+      description: 为指定赛事新增一档奖池。同场 level 不能重复，金额不能为负数。
+      tags:
+        - Admin/赛事管理/奖励档位
+        - Admin/赛事管理/奖励档位
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录接口返回的 authorization，前面加上 Bearer 和一个空格
+          required: false
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+            title: 登录令牌
+        - name: Language
+          in: header
+          description: 语言
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+            title: 语言
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                competitionId:
+                  type: integer
+                  title: 赛事 id
+                level:
+                  type: integer
+                  title: 档位编号，同一场赛事内不能重复
+                turnoverUsd:
+                  type: string
+                  title: 解锁所需成交额，美元
+                prizePoolUsd:
+                  type: string
+                  title: 该档奖池，美元
+              required:
+                - competitionId
+                - level
+                - turnoverUsd
+                - prizePoolUsd
+              x-apifox-orders:
+                - competitionId
+                - level
+                - turnoverUsd
+                - prizePoolUsd
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应消息
+                    examples:
+                      - success
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        title: 主键ID
+                      createdAt:
+                        type: integer
+                        title: 创建时间
+                      updatedAt:
+                        type: integer
+                        title: 更新时间
+                      competitionId:
+                        type: integer
+                        title: 赛事ID
+                      level:
+                        type: integer
+                        title: 档位编号
+                      turnoverUsd:
+                        type: string
+                        title: 解锁所需累计成交额USD
+                      prizePoolUsd:
+                        type: string
+                        title: 该档奖池总额USD
+                    x-apifox-orders:
+                      - id
+                      - createdAt
+                      - updatedAt
+                      - competitionId
+                      - level
+                      - turnoverUsd
+                      - prizePoolUsd
+                  time:
+                    type: integer
+                    title: 服务器时间
+                required:
+                  - code
+                  - msg
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/赛事管理/奖励档位
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-546539839-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

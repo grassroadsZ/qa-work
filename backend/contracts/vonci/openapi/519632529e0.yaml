@@ -1,0 +1,222 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/counter/admin/tenant/user/info:
+    post:
+      summary: 租户用户详情
+      deprecated: false
+      description: ''
+      operationId: counter_tenant_user_info
+      tags:
+        - CounterAdmin/租户用户
+        - 租户用户
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  description: 用户主键，必填
+              required:
+                - id
+              x-apifox-orders:
+                - id
+              x-apifox-ignore-properties: []
+      responses:
+        '200':
+          description: 成功。data 为单条用户对象。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 详情成功 {code,message,data}
+                properties:
+                  code:
+                    type: integer
+                    examples:
+                      - 200
+                  message:
+                    type: string
+                    examples:
+                      - 成功
+                  data:
+                    $ref: '#/components/schemas/TenantUserItem'
+                x-apifox-orders:
+                  - code
+                  - message
+                  - data
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '404':
+          description: 用户不存在。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    examples:
+                      - 404
+                  message:
+                    type: string
+                    examples:
+                      - tenant user not found
+                  data:
+                    type: 'null'
+                x-apifox-orders:
+                  - code
+                  - message
+                  - data
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+      security:
+        - BearerAuth: []
+          x-apifox:
+            schemeGroups:
+              - id: nf6FgOmMr3SEd_6pueYCY
+                schemeIds:
+                  - BearerAuth
+            required: true
+            use:
+              id: nf6FgOmMr3SEd_6pueYCY
+            scopes:
+              nf6FgOmMr3SEd_6pueYCY:
+                BearerAuth: []
+      x-apifox-folder: CounterAdmin/租户用户
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-519632529-run
+components:
+  schemas:
+    TenantUserItem:
+      type: object
+      description: 租户用户（legacy 结构，与 broker_admin 对齐）
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 用户 ID
+        tenantId:
+          type: integer
+          format: int64
+          description: 租户 ID
+        username:
+          type: string
+          description: 登录名
+        avatar:
+          type: string
+          description: 头像
+        realName:
+          type: string
+          description: 姓名/昵称
+        countryCode:
+          type: string
+          description: 国家码，默认 +86
+        mobile:
+          type: string
+          description: 手机
+        email:
+          type: string
+          description: 邮箱
+        isInit:
+          type: integer
+          format: int32
+          description: 是否初始态；缺省映射为 2
+        status:
+          type: integer
+          format: int32
+          description: 账号状态
+        language:
+          type: string
+          description: 语言
+        createTime:
+          type: integer
+          format: int64
+          description: 创建时间毫秒时间戳
+        updateTime:
+          type: integer
+          format: int64
+          description: 更新时间毫秒时间戳
+        roleList:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+                format: int64
+                description: 角色 ID
+              name:
+                type: string
+                description: 角色名
+            x-apifox-orders:
+              - id
+              - name
+            x-apifox-ignore-properties: []
+      x-apifox-orders:
+        - id
+        - tenantId
+        - username
+        - avatar
+        - realName
+        - countryCode
+        - mobile
+        - email
+        - isInit
+        - status
+        - language
+        - createTime
+        - updateTime
+        - roleList
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

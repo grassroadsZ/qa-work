@@ -1,0 +1,423 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/invite-rebate/payout-batches/disburse/dev:
+    post:
+      summary: 预览、复核并真实发放指定个人月单
+      deprecated: false
+      description: >-
+        仅 Gateway、Admin、Asset 均处于 dev/test 且管理员具备该 Dev 路径和原财务
+        preview、approve、disburse 权限时开放。首次请求自动执行预览、复核和发放；同 reviewNo
+        重试按原复核审计恢复，不重新选择范围。只有 SUCCEEDED 且 serialNo、paidAt 完整时表示到账。 该入口的 Asset
+        编排预算为 90 秒，Asset、Admin 服务端方法预算分别至少为 100 秒、120
+        秒；Admin→Asset、Gateway→Admin 客户端等待分别为 110 秒、130 秒，HTTP 路由超时为 140
+        秒。闭月按月单冻结时区判定，运行配置变化不改变原月单边界；生产模式禁止未闭月批次发起新资金请求，仍允许按原资金号回查。开发测试须直连网关或配置足够的外层代理等待。
+      tags:
+        - 邀请与返佣二期/邀请返佣 Dev
+        - 邀请返佣 Dev
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 一键发放 Dev 请求
+              required:
+                - settlementNo
+                - reviewNo
+                - evidenceNo
+              properties:
+                settlementNo:
+                  type: string
+                  title: 完整发布的个人月单号
+                  description: 只能指定已完整发布的月单，不能指定金额或收款账户。
+                reviewNo:
+                  type: string
+                  title: 复核幂等号
+                  description: 同一次发放重试必须复用；改变首次请求载荷会冲突。
+                evidenceNo:
+                  type: string
+                  title: 核验凭据编号
+                  description: 本次人工核验凭据编号；重试必须与首次请求相同。
+                userNos:
+                  type: array
+                  title: 贡献好友筛选
+                  description: 省略或空数组表示该月单全部待发范围；顺序不影响集合。
+                  items:
+                    type: string
+                    title: 贡献好友编号
+                    description: 产生月单返佣的好友编号。
+              x-apifox-orders:
+                - settlementNo
+                - reviewNo
+                - evidenceNo
+                - userNos
+      responses:
+        '200':
+          description: 真实发放批次结果
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一成功响应
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 成功业务码
+                    description: HTTP 成功包装中的业务码。
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 成功提示
+                    description: 本次请求的提示信息。
+                  data:
+                    type: object
+                    title: 真实发放批次结果
+                    required:
+                      - payoutNo
+                      - batchNo
+                      - status
+                      - amountUsdt
+                      - serialNo
+                      - paidAt
+                      - reason
+                    properties:
+                      payoutNo:
+                        type: string
+                        title: 稳定发放批次号
+                        description: 重试和资金原号回查使用的批次号。
+                      batchNo:
+                        type: integer
+                        format: int64
+                        title: 月单内批次序号
+                        description: 该批次在所属月单中的顺序号。
+                      status:
+                        type: string
+                        title: 真实处理状态
+                        description: >-
+                          READY、PROCESSING、UNKNOWN、SUCCEEDED 或 CANCELED；仅
+                          SUCCEEDED 且资金凭据完整表示到账。
+                        enum:
+                          - READY
+                          - PROCESSING
+                          - UNKNOWN
+                          - SUCCEEDED
+                          - FAILED
+                          - CANCELED
+                      amountUsdt:
+                        type: string
+                        title: 本批冻结金额
+                        description: 从月单待发条目计算的八位定点 USDT 金额。
+                      serialNo:
+                        type: string
+                        title: 实际资金流水号
+                        description: 已确认到账时的资金流水号；未确认时为空。
+                      paidAt:
+                        type: integer
+                        format: int64
+                        title: 实际到账毫秒
+                        description: 确认到账的 Unix 毫秒；未确认时为 0。
+                      reason:
+                        type: string
+                        title: 处理原因
+                        description: 待处理、原号回查或关闭的原因；无原因时为空。
+                    x-apifox-orders:
+                      - payoutNo
+                      - batchNo
+                      - status
+                      - amountUsdt
+                      - serialNo
+                      - paidAt
+                      - reason
+                  time:
+                    type: integer
+                    format: int64
+                    title: 网关响应 Unix 秒
+                    description: 网关包装响应时的 Unix 秒。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一失败响应
+                properties:
+                  code:
+                    type: integer
+                    title: HTTP 失败状态码
+                  msg:
+                    type: string
+                    title: 脱敏后的失败提示
+                  data:
+                    title: 失败时为空的数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 网关响应 Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 管理员未登录
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一失败响应
+                properties:
+                  code:
+                    type: integer
+                    title: HTTP 失败状态码
+                  msg:
+                    type: string
+                    title: 脱敏后的失败提示
+                  data:
+                    title: 失败时为空的数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 网关响应 Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 进程模式或逐路由权限拒绝
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一失败响应
+                properties:
+                  code:
+                    type: integer
+                    title: HTTP 失败状态码
+                  msg:
+                    type: string
+                    title: 脱敏后的失败提示
+                  data:
+                    title: 失败时为空的数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 网关响应 Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '404':
+          description: 月单或原发放批次不存在
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一失败响应
+                properties:
+                  code:
+                    type: integer
+                    title: HTTP 失败状态码
+                  msg:
+                    type: string
+                    title: 脱敏后的失败提示
+                  data:
+                    title: 失败时为空的数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 网关响应 Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '409':
+          description: 复核载荷冲突或批次状态冲突
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一失败响应
+                properties:
+                  code:
+                    type: integer
+                    title: HTTP 失败状态码
+                  msg:
+                    type: string
+                    title: 脱敏后的失败提示
+                  data:
+                    title: 失败时为空的数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 网关响应 Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '500':
+          description: 服务内部错误
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一失败响应
+                properties:
+                  code:
+                    type: integer
+                    title: HTTP 失败状态码
+                  msg:
+                    type: string
+                    title: 脱敏后的失败提示
+                  data:
+                    title: 失败时为空的数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 网关响应 Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 下游来源暂不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一失败响应
+                properties:
+                  code:
+                    type: integer
+                    title: HTTP 失败状态码
+                  msg:
+                    type: string
+                    title: 脱敏后的失败提示
+                  data:
+                    title: 失败时为空的数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 网关响应 Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '504':
+          description: 编排超时；使用原 reviewNo 续办或回查
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一失败响应
+                properties:
+                  code:
+                    type: integer
+                    title: HTTP 失败状态码
+                  msg:
+                    type: string
+                    title: 脱敏后的失败提示
+                  data:
+                    title: 失败时为空的数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 网关响应 Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 邀请与返佣二期/邀请返佣 Dev
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-544512812-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

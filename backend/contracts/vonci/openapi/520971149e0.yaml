@@ -1,0 +1,242 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/deposit/chain/info:
+    post:
+      summary: 管理后台链上入金详情
+      deprecated: false
+      description: 管理后台链上入金详情。鉴权：管理后台 Admin Token + role.apis 权限位。
+      operationId: GetAdminAppAssetChainDepositDetail
+      tags:
+        - AppAsset/管理后台
+        - 管理后台
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 管理后台链上入金详情请求。
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  description: 入金订单主键 ID；与 orderId 二选一。
+                orderId:
+                  type: string
+                  description: 入金业务流水号；与 id 二选一。
+              x-apifox-orders:
+                - id
+                - orderId
+            example:
+              orderId: '2099682248901234559'
+      responses:
+        '200':
+          description: 请求成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deposit:
+                    type: object
+                    description: 链上入金详情。
+                    properties:
+                      id:
+                        type: integer
+                        format: int64
+                        description: 入金订单主键 ID。
+                      serialNo:
+                        type: string
+                        description: 入金业务流水号。
+                      accountNo:
+                        type: string
+                        description: 账户编号。
+                      depositType:
+                        type: integer
+                        format: int32
+                        description: 入金类型：2 链上入金，3 三方划转入金（如 Moxy UID 转入，已在转入时入账，不可用于兑换）。
+                      channelPayment:
+                        type: string
+                        description: 业务渠道编码。
+                      channel:
+                        type: string
+                        description: 子渠道编码。
+                      fromRelation:
+                        type: string
+                        description: 来源关联单号。
+                      currency:
+                        type: string
+                        description: 入账币种。
+                      amount:
+                        type: string
+                        description: 入账金额，保持数据库定点精度。
+                      depositStatus:
+                        type: integer
+                        format: int32
+                        description: 入金主状态。
+                      depositStatusText:
+                        type: string
+                        description: 入金主状态文案。
+                      auditOperatorId:
+                        type: integer
+                        format: int64
+                        description: 审核人 ID。
+                      auditTime:
+                        type: integer
+                        format: int64
+                        description: 审核时间，Unix 秒。
+                      source:
+                        type: integer
+                        format: int32
+                        description: 数据来源。
+                      remark:
+                        type: string
+                        description: 备注。
+                      chain:
+                        type: string
+                        description: 公链编码。
+                      coin:
+                        type: string
+                        description: 链上币种编码。
+                      toCurrency:
+                        type: string
+                        description: 兑换目标或最终入金币种。
+                      receiveAddress:
+                        type: string
+                        description: 平台收款地址。
+                      fromAddr:
+                        type: string
+                        description: 用户转出链上地址。
+                      txHash:
+                        type: string
+                        description: 链上交易哈希。
+                      nonce:
+                        type: string
+                        description: 钱包内部交易 ID。
+                      walletCoinId:
+                        type: string
+                        description: 钱包托管币种 ID。
+                      exchangeAmount:
+                        type: string
+                        description: 兑换后金额，保持数据库定点精度。
+                      rate:
+                        type: string
+                        description: 兑换汇率，保持数据库定点精度。
+                      txTime:
+                        type: integer
+                        format: int64
+                        description: 链上业务时间，Unix 秒。
+                      chainBizStatus:
+                        type: integer
+                        format: int32
+                        description: 链上业务状态。
+                      chainBizStatusText:
+                        type: string
+                        description: 链上业务状态文案。
+                      createdAt:
+                        type: integer
+                        format: int64
+                        description: 创建时间，Unix 秒。
+                      updatedAt:
+                        type: integer
+                        format: int64
+                        description: 更新时间，Unix 秒。
+                      userNo:
+                        type: string
+                        description: 用户编号。
+                        x-go-field: UserNo
+                    x-apifox-orders:
+                      - id
+                      - serialNo
+                      - accountNo
+                      - depositType
+                      - channelPayment
+                      - channel
+                      - fromRelation
+                      - currency
+                      - amount
+                      - depositStatus
+                      - depositStatusText
+                      - auditOperatorId
+                      - auditTime
+                      - source
+                      - remark
+                      - chain
+                      - coin
+                      - toCurrency
+                      - receiveAddress
+                      - fromAddr
+                      - txHash
+                      - nonce
+                      - walletCoinId
+                      - exchangeAmount
+                      - rate
+                      - txTime
+                      - chainBizStatus
+                      - chainBizStatusText
+                      - createdAt
+                      - updatedAt
+                      - userNo
+                x-apifox-orders:
+                  - deposit
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或身份无效
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权限访问
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/管理后台
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-520971149-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

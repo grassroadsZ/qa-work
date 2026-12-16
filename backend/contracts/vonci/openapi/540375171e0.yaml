@@ -1,0 +1,478 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/user/invite/rebate/contributors:
+    post:
+      summary: 查询返佣贡献好友
+      deprecated: false
+      description: 读取月单不可变贡献发布代次；游标绑定当前用户和月单。
+      operationId: listAppInviteRebateContributors
+      tags:
+        - 邀请与返佣二期/app/返佣记录
+        - 开户活动与邀请返佣/app/返佣记录
+        - app/返佣记录
+      parameters:
+        - name: Accept-Language
+          in: header
+          description: 文案语言。
+          required: false
+          example: ''
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 贡献好友分页请求
+              required:
+                - settlementNo
+                - pageSize
+              properties:
+                settlementNo:
+                  type: string
+                  description: 月单稳定编号。
+                  title: 月单稳定编号。
+                cursor:
+                  type: string
+                  description: 服务返回的签名游标。
+                  title: 服务返回的签名游标。
+                pageSize:
+                  type: integer
+                  format: int32
+                  description: 每页1至100条。
+                  title: 每页1至100条。
+              x-apifox-orders:
+                - settlementNo
+                - cursor
+                - pageSize
+              description: 查询返佣贡献好友的 JSON 请求参数。
+            examples:
+              default:
+                value:
+                  settlementNo: RB-DEMO
+                  pageSize: 20
+                summary: 请求示例
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应 {code,msg,data,time}
+                description: 业务结果及网关时间。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 成功为200，失败为相应错误码。
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 结果说明
+                    description: 可展示文案，不作为状态判断依据。
+                  data:
+                    type: object
+                    title: 业务数据
+                    description: 字段含义及单位见各字段说明。
+                    properties:
+                      revision:
+                        type: integer
+                        format: int64
+                        title: 固定贡献发布代次。
+                        description: 固定贡献发布代次。
+                      count:
+                        type: integer
+                        format: int64
+                        title: 好友和层级分组数。
+                        description: 好友和层级分组数。
+                      directContributionUsdt:
+                        type: string
+                        title: 一级净贡献。
+                        description: 一级净贡献。
+                      secondContributionUsdt:
+                        type: string
+                        title: 二级净贡献。
+                        description: 二级净贡献。
+                      grossUsdt:
+                        type: string
+                        title: 基础贡献总额。
+                        description: 基础贡献总额。
+                      adjustmentUsdt:
+                        type: string
+                        title: 调整总额。
+                        description: 调整总额。
+                      list:
+                        type: array
+                        items:
+                          type: object
+                          title: 业务数据
+                          description: 字段含义及单位见各字段说明。
+                          properties:
+                            friendUserNo:
+                              type: string
+                              title: 历史贡献好友编号。
+                              description: 历史贡献好友编号。
+                            accountMasked:
+                              type: string
+                              title: 当前可取得的脱敏账号。
+                              description: 当前可取得的脱敏账号。
+                            friendLevel:
+                              type: string
+                              title: 计佣时冻结的历史好友层级
+                              description: >-
+                                DIRECT=原计佣时的一级直属关系；SECOND=原计佣时的二级拓展关系。取月单固定发布代次，不用当前关系覆盖历史层级。
+                              enum:
+                                - DIRECT
+                                - SECOND
+                            tradeAmountUsd:
+                              type: string
+                              title: 已核实去重交易额，未知为空。
+                              description: 已核实去重交易额，未知为空。
+                            tradeDataStatus:
+                              type: string
+                              title: 该发布代次成交额的数据核验状态
+                              description: >-
+                                READY=该发布代次的去重成交额已核实；UNKNOWN=成交额未核实，tradeAmountUsd为空，显示--，不猜零。成交额未知不抹掉已经冻结的返佣贡献；贡献分页revision与详情不一致时重新加载详情及第一页。
+                              enum:
+                                - READY
+                                - UNKNOWN
+                            grossContributionUsdt:
+                              type: string
+                              title: 基础贡献。
+                              description: 基础贡献。
+                            adjustmentUsdt:
+                              type: string
+                              title: 有符号调整。
+                              description: 有符号调整。
+                            netContributionUsdt:
+                              type: string
+                              title: 基础与调整相加的净贡献。
+                              description: 基础与调整相加的净贡献。
+                          required:
+                            - friendUserNo
+                            - accountMasked
+                            - friendLevel
+                            - tradeAmountUsd
+                            - tradeDataStatus
+                            - grossContributionUsdt
+                            - adjustmentUsdt
+                            - netContributionUsdt
+                          x-apifox-orders:
+                            - friendUserNo
+                            - accountMasked
+                            - friendLevel
+                            - tradeAmountUsd
+                            - tradeDataStatus
+                            - grossContributionUsdt
+                            - adjustmentUsdt
+                            - netContributionUsdt
+                        title: 当前页好友贡献。
+                        description: 当前页好友贡献。
+                      nextCursor:
+                        type: string
+                        title: 下一页签名游标。
+                        description: 下一页签名游标。
+                      hasMore:
+                        type: boolean
+                        title: 是否还有下一页。
+                        description: 是否还有下一页。
+                    required:
+                      - revision
+                      - count
+                      - directContributionUsdt
+                      - secondContributionUsdt
+                      - grossUsdt
+                      - adjustmentUsdt
+                      - list
+                      - nextCursor
+                      - hasMore
+                    x-apifox-orders:
+                      - revision
+                      - count
+                      - directContributionUsdt
+                      - secondContributionUsdt
+                      - grossUsdt
+                      - adjustmentUsdt
+                      - list
+                      - nextCursor
+                      - hasMore
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器时间（Unix秒）
+                    description: 本次响应的Unix秒时间戳。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 请求参数或业务前置条件无效
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 需要有效APP用户会话
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 没有权限读取此数据
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 403
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '404':
+          description: 所请求的记录不存在
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 404
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 依赖服务或数据暂不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 邀请与返佣二期/app/返佣记录
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-540375171-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

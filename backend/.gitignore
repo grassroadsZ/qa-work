@@ -1,0 +1,4 @@
+contracts/*/manifest.json
+contracts/*/接口索引.md
+__pycache__/
+*.pyc

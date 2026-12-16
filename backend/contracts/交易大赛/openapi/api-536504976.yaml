@@ -1,0 +1,339 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/public/traders:
+    get:
+      summary: 认证交易员列表
+      deprecated: false
+      description: >
+        # 认证交易员列表
+
+
+        登录后查询认证带单员卡片。需要 `Authorization: Bearer <token>`。
+
+
+        `competition_trader` 为主表，左连本场赛事收益榜
+        `competition_ranking_list`（`rank_type=1`，`period_days` 取入参，默认 `0`
+        当前赛期）。只返回已核验且开放服务的带单员。
+
+
+        ## 查询参数
+
+
+        | 参数 | 必填 | 默认 | 说明 |
+
+        | --- | --- | --- | --- |
+
+        | competitionId | 是 | | 赛事ID |
+
+        | pageNum | 否 | 1 | 页码，从 1 开始 |
+
+        | pageSize | 否 | 20 | 每页条数，1～50 |
+
+        | periodDays | 否 | 0 | 0 当前赛期，7 近7天，30 近30天，90 近90天 |
+
+        | sort | 否 | returnRate | returnRate 收益率↓ / netProfit 净收益↓ / maxDrawdown
+        回撤↑ / followProfit 跟单收益↓ |
+
+        | market | 否 | 空 | US 美股 / HK 港股 / USHK 美港，空为不限 |
+
+        | maxDrawdown | 否 | 0 | 最大回撤上限百分数：0 不限，3 / 5 / 10 表示小于该百分数 |
+
+        | followingOnly | 否 | false | 仅看跟单中 |
+
+
+        无收益快照的带单员仍会出现，业绩字段为 0，排序时排在后面。收益率、回撤按小数返回，前端格式化成百分比。`total` 为字符串。
+
+
+        未登录 HTTP 401，body 为 `{error}`。业务失败 HTTP 200、`code=500`。
+      tags:
+        - App/apis/交易员/交易员业绩预览(UI 4)
+        - 赛事
+      parameters:
+        - name: competitionId
+          in: query
+          description: 赛事ID，必填
+          required: true
+          example: 4
+          schema:
+            type: integer
+        - name: pageNum
+          in: query
+          description: 页码，从 1 开始
+          required: false
+          example: 1
+          schema:
+            type: integer
+        - name: pageSize
+          in: query
+          description: 每页条数，1～50，默认 20
+          required: false
+          example: 20
+          schema:
+            type: integer
+        - name: periodDays
+          in: query
+          description: 统计周期：0 当前赛期，7 近7天，30 近30天，90 近90天，默认 0
+          required: false
+          example: 0
+          schema:
+            type: integer
+        - name: sort
+          in: query
+          description: >-
+            排序：returnRate 收益率↓ / netProfit 净收益↓ / maxDrawdown 回撤↑ / followProfit
+            跟单收益↓，默认 returnRate
+          required: false
+          example: returnRate
+          schema:
+            type: string
+        - name: market
+          in: query
+          description: 主要交易市场：US 美股 / HK 港股 / USHK 美港，空为不限
+          required: false
+          example: ''
+          schema:
+            type: string
+        - name: maxDrawdown
+          in: query
+          description: 最大回撤上限百分数：0 不限，3 / 5 / 10 表示小于该百分数
+          required: false
+          example: 0
+          schema:
+            type: integer
+        - name: followingOnly
+          in: query
+          description: 仅看跟单中
+          required: false
+          example: 'false'
+          schema:
+            type: boolean
+        - name: Authorization
+          in: header
+          description: Bearer JWT。先登录拿到 token，填入环境变量 token。
+          required: true
+          example: Bearer {{token}}
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 统一响应。HTTP 恒为 200，业务结果看 code。
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    description: 业务码：200 成功，500 失败
+                  msg:
+                    type: string
+                    description: 提示文案
+                  time:
+                    type: integer
+                    format: int64
+                    description: 服务器时间，unix 秒
+                  data:
+                    type: object
+                    description: 认证交易员列表
+                    required:
+                      - competitionId
+                      - pageNum
+                      - pageSize
+                      - total
+                      - periodDays
+                      - sort
+                      - list
+                    properties:
+                      competitionId:
+                        type: integer
+                        format: int64
+                        description: 赛事ID
+                      pageNum:
+                        type: integer
+                        description: 页码
+                      pageSize:
+                        type: integer
+                        description: 每页条数
+                      total:
+                        type: string
+                        description: 总条数，字符串
+                      periodDays:
+                        type: integer
+                        description: 实际使用的统计周期：0 当前赛期 7/30/90
+                      sort:
+                        type: string
+                        description: 实际使用的排序：returnRate netProfit maxDrawdown followProfit
+                      list:
+                        type: array
+                        description: 交易员卡片
+                        items:
+                          type: object
+                          description: 认证交易员卡片
+                          required:
+                            - traderId
+                            - displayName
+                            - avatar
+                            - markets
+                            - styles
+                            - verifiedAt
+                            - following
+                            - returnRate
+                            - maxDrawdown
+                            - netPnlUsd
+                            - followUserCount
+                            - followAumUsd
+                            - followPnlUsd
+                          properties:
+                            traderId:
+                              type: integer
+                              format: int64
+                              description: 带单员用户ID
+                            displayName:
+                              type: string
+                              description: 公开展示名
+                            avatar:
+                              type: string
+                              description: 公开头像 URL
+                            markets:
+                              type: array
+                              description: 交易市场，如 US、HK
+                              items:
+                                type: string
+                            styles:
+                              type: array
+                              description: 交易风格标签
+                              items:
+                                type: string
+                            verifiedAt:
+                              type: integer
+                              format: int64
+                              description: 核验通过时间，unix 秒
+                            following:
+                              type: boolean
+                              description: 本人是否跟单中
+                            returnRate:
+                              type: string
+                              description: 收益率，小数。0.126 展示为 12.60%
+                            maxDrawdown:
+                              type: string
+                              description: 最大回撤，小数。0.032 展示为 3.20%
+                            netPnlUsd:
+                              type: string
+                              description: 净盈亏 USD
+                            followUserCount:
+                              type: integer
+                              description: 跟单者数量
+                            followAumUsd:
+                              type: string
+                              description: 跟单资金 USD
+                            followPnlUsd:
+                              type: string
+                              description: 跟单收益 USD
+                          x-apifox-orders:
+                            - traderId
+                            - displayName
+                            - avatar
+                            - markets
+                            - styles
+                            - verifiedAt
+                            - following
+                            - returnRate
+                            - maxDrawdown
+                            - netPnlUsd
+                            - followUserCount
+                            - followAumUsd
+                            - followPnlUsd
+                    x-apifox-orders:
+                      - competitionId
+                      - pageNum
+                      - pageSize
+                      - total
+                      - periodDays
+                      - sort
+                      - list
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: 成功
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 未登录或 Token 失效。HTTP 401，不是统一信封。
+                required:
+                  - error
+                properties:
+                  error:
+                    type: string
+                    description: 认证失败原因
+                x-apifox-orders:
+                  - error
+          headers: {}
+          x-apifox-name: 未登录
+        x-200:业务失败:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 业务失败。HTTP 仍为 200，code=500。
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    description: 业务码，失败为 500
+                    enum:
+                      - 500
+                  msg:
+                    type: string
+                    description: 失败原因
+                  time:
+                    type: integer
+                    format: int64
+                    description: 服务器时间，unix 秒
+                  data:
+                    type: string
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: 业务失败
+      security:
+        - bearer: []
+      x-apifox-folder: App/apis/交易员/交易员业绩预览(UI 4)
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536504976-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+    bearer:
+      type: http
+      scheme: bearer
+servers: []
+security: []

@@ -1,0 +1,184 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/counter/admin/tenant/user/update:
+    post:
+      summary: 更新租户用户
+      deprecated: false
+      description: >-
+        请求体含 roleIdList 时会同步角色绑定（SyncRoles）。status 未传或为 0 时创建接口会归一为
+        1；更新接口按传入值写入。
+      operationId: counter_tenant_user_update
+      tags:
+        - CounterAdmin/租户用户
+        - 租户用户
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TenantUserWriteReq'
+                - type: object
+                  required:
+                    - id
+                  properties:
+                    id:
+                      type: integer
+                      format: int64
+                      description: 待更新用户 ID，必填
+                  x-apifox-orders:
+                    - id
+                  x-apifox-ignore-properties: []
+      responses:
+        '200':
+          description: 更新成功。data 仅含 id。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 更新成功 {code,message,data}
+                properties:
+                  code:
+                    type: integer
+                    examples:
+                      - 200
+                  message:
+                    type: string
+                    examples:
+                      - 成功
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        format: int64
+                        description: 已更新用户 ID
+                    x-apifox-orders:
+                      - id
+                    x-apifox-ignore-properties: []
+                x-apifox-orders:
+                  - code
+                  - message
+                  - data
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+      security:
+        - BearerAuth: []
+          x-apifox:
+            schemeGroups:
+              - id: 1x3Nltr-5LbmundbnYHRc
+                schemeIds:
+                  - BearerAuth
+            required: true
+            use:
+              id: 1x3Nltr-5LbmundbnYHRc
+            scopes:
+              1x3Nltr-5LbmundbnYHRc:
+                BearerAuth: []
+      x-apifox-folder: CounterAdmin/租户用户
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-519632532-run
+components:
+  schemas:
+    TenantUserWriteReq:
+      type: object
+      description: 创建/更新用户字段
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 更新时必填
+        username:
+          type: string
+          description: 登录名
+        password:
+          type: string
+          description: 口令（创建时通常必填）
+        realName:
+          type: string
+          description: 真实姓名/展示名
+        avatar:
+          type: string
+          description: 头像 URL
+        countryCode:
+          type: string
+          description: 国家/地区码，如 +86
+        language:
+          type: string
+          description: 语言，默认 zh-CN
+        mobile:
+          type: string
+          description: 手机号
+        email:
+          type: string
+          description: 邮箱
+        status:
+          type: integer
+          format: int32
+          description: 状态；创建时 ≤0 会归一为 1
+        roleIdList:
+          type: array
+          description: 绑定角色 ID 列表
+          items:
+            type: integer
+            format: int64
+      x-apifox-orders:
+        - id
+        - username
+        - password
+        - realName
+        - avatar
+        - countryCode
+        - language
+        - mobile
+        - email
+        - status
+        - roleIdList
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -1,0 +1,198 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/channel/account/list:
+    post:
+      summary: 查询RAS渠道账号列表
+      deprecated: false
+      description: ''
+      operationId: ListAppAdminRasChannelAccounts
+      tags:
+        - AppAdmin/RAS/RAS渠道管理
+        - RAS渠道管理
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListRasChannelAccountsReq'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListRasChannelAccountsResp'
+          headers: {}
+          x-apifox-name: ListRasChannelAccountsResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS渠道管理
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518208548-run
+components:
+  schemas:
+    ListRasChannelAccountsReq:
+      type: object
+      properties:
+        paging:
+          $ref: '#/components/schemas/Paging'
+        channelCode:
+          type: string
+          description: 渠道号。
+        mobile:
+          type: string
+          description: 登录手机号。
+        status:
+          type: integer
+          format: int32
+          description: 账号状态：1 启用，2 禁用。
+      x-apifox-orders:
+        - paging
+        - channelCode
+        - mobile
+        - status
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    Paging:
+      type: object
+      properties:
+        page:
+          type: integer
+          format: int64
+          description: 页码；小于等于 0 时按 1 处理，上限 100000。
+          examples:
+            - 1
+        size:
+          type: integer
+          format: int64
+          description: 每页数量；小于等于 0 时默认 20，上限 100。
+          examples:
+            - 20
+      x-apifox-orders:
+        - page
+        - size
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ListRasChannelAccountsResp:
+      type: object
+      properties:
+        list:
+          type: array
+          description: 渠道账号列表。
+          items:
+            $ref: '#/components/schemas/RasChannelAccountItem'
+        count:
+          type: integer
+          format: int64
+          description: 符合筛选条件的总数。
+      x-apifox-orders:
+        - list
+        - count
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasChannelAccountItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 渠道账号 ID。
+        channelId:
+          type: integer
+          format: int64
+          description: 渠道 ID。
+        channelCode:
+          type: string
+          description: 渠道号。
+        channelName:
+          type: string
+          description: 渠道名称。
+        countryCode:
+          type: string
+          description: 手机号区号。
+        mobile:
+          type: string
+          description: 登录手机号。
+        mobileMasked:
+          type: string
+          description: 脱敏登录手机号。
+        status:
+          type: integer
+          format: int32
+          description: 账号状态：1 启用，2 禁用。
+        lockedUntil:
+          type: integer
+          format: int64
+          description: 登录锁定截止时间。
+        registeredAt:
+          type: integer
+          format: int64
+          description: 账号开通时间。
+        passwordUpdatedAt:
+          type: integer
+          format: int64
+          description: 密码更新时间。
+        lastLoginAt:
+          type: integer
+          format: int64
+          description: 最后登录时间。
+      x-apifox-orders:
+        - id
+        - channelId
+        - channelCode
+        - channelName
+        - countryCode
+        - mobile
+        - mobileMasked
+        - status
+        - lockedUntil
+        - registeredAt
+        - passwordUpdatedAt
+        - lastLoginAt
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

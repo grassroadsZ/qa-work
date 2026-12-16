@@ -3,7 +3,9 @@
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 function inline(s) {
-  return esc(s)
+  const unescaped = (s || '').replace(/\\([\\`*_{}\[\]()#+\-.!|~])/g, '$1')
+  return esc(unescaped)
+    .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,

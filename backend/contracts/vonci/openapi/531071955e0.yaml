@@ -1,0 +1,343 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/ras/auth/session:
+    post:
+      summary: 新增：读取并核验渠道会话
+      deprecated: false
+      description: >-
+        T05已实现；T06激活和登录尚未开发。渠道Token专用；请求不声明当前身份。401停止轮询并返回登录，503保留本地会话稍后重试。重复退出失效Token返回401，前端视为已退出。
+      operationId: GetAppRasPortalSession
+      tags:
+        - AppRas/登录注册/渠道会话
+        - 渠道会话
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 空请求
+              description: 不声明当前身份；Token仅通过Authorization请求头提供
+              properties: {}
+              x-apifox-orders: []
+            example: {}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装：状态码、提示、业务数据与服务器时间
+                description: 统一结构{code,msg,data,time}，可能包含traceId
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码，与HTTP状态码一致
+                    description: 响应状态码，与HTTP状态码一致
+                    enum:
+                      - 200
+                  msg:
+                    type: string
+                    title: 中文结果说明
+                    description: 中文结果说明
+                  data:
+                    type: object
+                    title: 当前会话业务数据
+                    description: 最小账号展示信息及会话当前过期时间
+                    required:
+                      - account
+                      - expiresAt
+                    properties:
+                      account:
+                        type: object
+                        title: 当前渠道账号展示资料
+                        description: 账号与渠道的非敏感展示信息，不含认证版本、密码和Token
+                        required:
+                          - channelAccountId
+                          - channelId
+                          - channelCode
+                          - channelName
+                          - channelLevel
+                          - parentChannelId
+                          - mobileMasked
+                        properties:
+                          channelAccountId:
+                            type: integer
+                            title: 渠道工作台账号ID
+                            description: 渠道工作台账号ID
+                            format: int64
+                          channelId:
+                            type: integer
+                            title: 登录账号绑定的渠道ID
+                            description: 登录账号绑定的渠道ID
+                            format: int64
+                          channelCode:
+                            type: string
+                            title: 渠道号
+                            description: 渠道号
+                          channelName:
+                            type: string
+                            title: 渠道名称
+                            description: 渠道名称
+                          channelLevel:
+                            type: integer
+                            title: 渠道层级：1一级，2二级
+                            description: 渠道层级：1一级，2二级
+                            enum:
+                              - 1
+                              - 2
+                          parentChannelId:
+                            type: integer
+                            title: 上级渠道ID，一级为0
+                            description: 上级渠道ID，一级为0
+                            format: int64
+                          mobileMasked:
+                            type: string
+                            title: 脱敏手机号，不作为改密目标输入
+                            description: 脱敏手机号，不作为改密目标输入
+                        x-apifox-orders:
+                          - channelAccountId
+                          - channelId
+                          - channelCode
+                          - channelName
+                          - channelLevel
+                          - parentChannelId
+                          - mobileMasked
+                      expiresAt:
+                        type: integer
+                        title: 会话当前过期时间，Unix秒，取空闲期限与绝对期限较早值
+                        description: 会话当前过期时间，Unix秒，取空闲期限与绝对期限较早值
+                        format: int64
+                    x-apifox-orders:
+                      - account
+                      - expiresAt
+                  time:
+                    type: integer
+                    title: 响应服务器时间，Unix秒
+                    description: 响应服务器时间，Unix秒
+                    format: int64
+                  traceId:
+                    type: string
+                    title: 可选的请求追踪标识
+                    description: 可选的请求追踪标识
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或登录已过期
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装：状态码、提示、业务数据与服务器时间
+                description: 统一结构{code,msg,data,time}，可能包含traceId
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码，与HTTP状态码一致
+                    description: 响应状态码，与HTTP状态码一致
+                    enum:
+                      - 401
+                  msg:
+                    type: string
+                    title: 中文结果说明
+                    description: 中文结果说明
+                  data:
+                    type: object
+                    title: 失败时无业务数据
+                    description: 失败时无业务数据
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 响应服务器时间，Unix秒
+                    description: 响应服务器时间，Unix秒
+                    format: int64
+                  traceId:
+                    type: string
+                    title: 可选的请求追踪标识
+                    description: 可选的请求追踪标识
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 401
+                msg: 未登录或登录已过期
+                data: null
+                time: 1793356800
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权访问此登录域
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装：状态码、提示、业务数据与服务器时间
+                description: 统一结构{code,msg,data,time}，可能包含traceId
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码，与HTTP状态码一致
+                    description: 响应状态码，与HTTP状态码一致
+                    enum:
+                      - 403
+                  msg:
+                    type: string
+                    title: 中文结果说明
+                    description: 中文结果说明
+                  data:
+                    type: object
+                    title: 失败时无业务数据
+                    description: 失败时无业务数据
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 响应服务器时间，Unix秒
+                    description: 响应服务器时间，Unix秒
+                    format: int64
+                  traceId:
+                    type: string
+                    title: 可选的请求追踪标识
+                    description: 可选的请求追踪标识
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 403
+                msg: 无权访问此登录域
+                data: null
+                time: 1793356800
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 渠道认证服务暂时不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装：状态码、提示、业务数据与服务器时间
+                description: 统一结构{code,msg,data,time}，可能包含traceId
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码，与HTTP状态码一致
+                    description: 响应状态码，与HTTP状态码一致
+                    enum:
+                      - 503
+                  msg:
+                    type: string
+                    title: 中文结果说明
+                    description: 中文结果说明
+                  data:
+                    type: object
+                    title: 失败时无业务数据
+                    description: 失败时无业务数据
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 响应服务器时间，Unix秒
+                    description: 响应服务器时间，Unix秒
+                    format: int64
+                  traceId:
+                    type: string
+                    title: 可选的请求追踪标识
+                    description: 可选的请求追踪标识
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 503
+                msg: 渠道认证服务暂时不可用
+                data: null
+                time: 1793356800
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppRas/登录注册/渠道会话
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-531071955-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

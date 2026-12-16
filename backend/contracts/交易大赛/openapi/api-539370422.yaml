@@ -1,0 +1,227 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/public/agreement/info:
+    post:
+      summary: 用户协议+隐私协议
+      deprecated: false
+      description: ''
+      tags:
+        - App/授权登录
+      parameters:
+        - name: Language
+          in: header
+          description: ''
+          required: false
+          example: cn
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+            example: |-
+              {
+                  "agreeKey": "serviceAgreement" // serviceAgreement 用户协议 privacyPolicy 隐私协议
+              }
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  id: 13
+                  agreeKey: serviceAgreement
+                  agreeType: 1
+                  fileType: 1
+                  versionCode: 1.1.9
+                  trans:
+                    title: 用户协议
+                    content: >-
+                      <p><br></p><p style="text-align:
+                      start;"><strong>Maslow注册协议</strong></p><p
+                      style="text-align:
+                      start;">本协议是由您（以下简称"您"）与"Maslow"就所提供的产品和服务（包括现在正在提供和将来可能向您提供的服务和产品，以下统称为"Maslow客户端"）所订立的协议。</p><p
+                      style="text-align:
+                      start;">在注册成为Maslow客户端用户前，请您务必认真、仔细阅读并充分理解本协议全部内容，特别是其中所涉及的对Maslow的责任免除及对您的权利限制的条款。您在Maslow提供的客户端页面上点击以合理的理解表明您希望与本公司签订本协议的按钮（例如，按钮上书写"同意协议并注册"或类似文字，且页面上同时列明了本协议的内容或者可以有效展示本协议内容的链接），即表示您在充分阅读并理解本协议的内容基础上确认接受并签署本协议，同时表示您与Maslow已达成协议并同意接受本协议的全部约定内容，包括与本协议有关的各项规则及Maslow客户端所包含的已经发布的或者将来发布的各类声明、规则、说明等（若服务协议中没有约定的以Maslow客户端发布的各类声明、规则、说明等中对应内容为准）。如您不同意或者不接受本协议的全部或者部分内容，请您不要注册成为Maslow客户端用户及使用Maslow客户端服务。</p><p
+                      style="text-align: start;"><strong>一、账户及服务</strong></p><p
+                      style="text-align:
+                      start;">Maslow客户端注册后，为用户提供各类金融产品信息的中介平台，包括但不限于股票等金融产品的信息（具体以Maslow客户端及相关交易网站实时展示为准）。</p><p
+                      style="text-align:
+                      start;">参与股票购买的用户，必须年满18周岁，且具有完全的民事权利能力及民事行为能力。</p><p
+                      style="text-align:
+                      start;">Maslow客户端部分服务需实名制注册，用户应如实填写和提交账号注册和认证资料，并对资料的真实性、合法性、准确性和有效性承担责任。</p><p
+                      style="text-align:
+                      start;">用户注册成功后，Maslow客户端将给予每个用户一个用户账号及相应的密码（"Maslow账户"），该用户账号和密码由用户负责保管；用户应当对以其用户账号进行的所有活动和事件负法律责任。</p><p
+                      style="text-align:
+                      start;">用户可使用Maslow账户登录Maslow客户端及相关交易网站而无需另行注册，如需发起交易可在各相关网站开设与Maslow账户相关联的交易账户，交易规则以各相关网站公示或提示为准，用户的交易行为应遵守上述交易规则。</p><p
+                      style="text-align:
+                      start;">除非另有其它明示规定，Maslow客户端所展示的新产品、新功能、新服务，均受到本协议之规范。</p><p
+                      style="text-align:
+                      start;">Maslow客户端仅作为网络环境下用户或者关联网站发布信息的场所，鉴于网络服务的特殊性，用户同意Maslow客户端及其运营商有权不经事先通知，随时变更、中断或终止部分或全部的网络服务。</p><p
+                      style="text-align:
+                      start;">Maslow客户端需要定期或不定期地进行检修或者维护，如因此类情况而造成网络服务在合理时间内的中断，Maslow客户端及其运营商无需为此承担任何责任。Maslow客户端及其运营商保留不经事先通知为维修保养、升级或其它目的暂停本服务任何部分的权利。</p><p
+                      style="text-align:
+                      start;">Maslow客户端及其运营商有权于任何时间暂时或永久修改或终止服务（或其任何部分），而无论其通知与否，Maslow客户端及其运营商对用户和任何第三人均无需承担任何责任。</p><p
+                      style="text-align:
+                      start;">用户确认知悉，Maslow客户端及其运营商仅为用户提供信息中介服务及交易环境，基于交易行为发生的相关的资金管理及划付服务均由具有法定资质的第三方机构提供，Maslow客户端及其运营商对用户以完成交易为目的的资金管理及划付的指令及最终的结果、时效性不承担任何责任。针对冒用他人账户的行为，Maslow客户端及其运营商保留对冒用者追究责任的权利。</p><p
+                      style="text-align:
+                      start;">Maslow账户的所有权归Maslow客户端所有，用户完成注册申请手续后，获得Maslow账户的使用权。用户同意Maslow客户端及其运营商基于自行之考虑，有权对符合以下条件任一条的Maslow账户做回收处理，Maslow的服务同时相应终止，且Maslow有权立即关闭或删除该Maslow账户及其中所有相关信息及文件：</p><p
+                      style="text-align:
+                      start;">（1）未通过实名认证的Maslow账户；<br>（2）连续12个月未登录的Maslow账户；<br>（3）Maslow账户中不存在未到期的有效业务超过12个月；<br>（4）Maslow客户端及其运营商有合理理由认为用户的行为已经违反本协议的文字及精神及公平正义、公序良俗等社会公益价值。</p><p
+                      style="text-align:
+                      start;"><strong>二、注册资料</strong></p><ol><li
+                      style="text-align: start;">注册时需提供的个人注册资料</li></ol><p
+                      style="text-align:
+                      start;">（1）在申请Maslow会员账号时，您向Maslow提供的是及时、详细及准确的个人资料；<br>（2）所有由您提供的个人资料将被Maslow用来作为识别您和其他用户的依据；<br>（3）如果您所提供的个人注册资料与事实不符，或已变更而未及时更新，或有任何误导之嫌，导致Maslow无法为您提供或进一步提供产品和服务，我们将不承担任何责任。</p><ol><li
+                      style="text-align: start;">修改注册资料</li></ol><p
+                      style="text-align:
+                      start;">您可以在任何时候，通过Maslow客户端提供的会员服务或我们公布的其他途径，更新或修改您申请注册时所提供的资料。</p><p
+                      style="text-align:
+                      start;"><strong>三、关于账号和密码</strong></p><p
+                      style="text-align:
+                      start;">此处指的是您注册成功的账号及密码。您对于您的账号及密码的保管以及使用该账号和密码所进行的一切行动负有完全的责任。请不要将账号、密码转让或出借给他人使用。因为您的保管疏忽或其他任何个人行为导致您的账号或密码遭他人非法使用及因此所衍生的任何后果，我们不承担任何责任。</p><p
+                      style="text-align:
+                      start;"><strong>四、您的权利</strong></p><ol><li
+                      style="text-align:
+                      start;">您可以根据本协议以及Maslow客户端及其运营商不时更新和公布的其他规则使用Maslow提供的产品和服务。</li><li
+                      style="text-align:
+                      start;">您有权在使用Maslow提供的产品和服务期间监督Maslow及Maslow的工作人员是否按照Maslow客户端及其运营商所公布的标准向您提供产品和服务，也可以随时向Maslow提出有关的意见和建议。</li><li
+                      style="text-align:
+                      start;">如果您不同意本协议条款，或对Maslow客户端及其运营商后来更新的条款有异议，或对提供的产品和服务不满意，您可以选择停止使用Maslow的产品和服务。如果您选择停止使用Maslow的产品和服务，则Maslow即不再对您承担任何义务和责任。</li></ol><p
+                      style="text-align:
+                      start;"><strong>五、您的义务</strong></p><ol><li
+                      style="text-align:
+                      start;">您同意按照Maslow客户端及其运营商不时发布、变更和修改的本协议条款及其他规则接受并使用Maslow的产品和服务，您不得通过不正当的手段或其他不公平的手段使用Maslow的产品和服务或参与Maslow活动。为确保公平，Maslow客户端及其运营商有权判定您的行为是否正当，并对判定为通过不正当的手段或其他不公平的手段使用Maslow的产品和服务或参与Maslow活动的您采取身份认证、冻结账户、取消活动资格等措施，您应积极配合。</li><li
+                      style="text-align:
+                      start;">您不得干扰Maslow正常地提供产品和服务，包括但不限于：</li></ol><p
+                      style="text-align:
+                      start;">（1）攻击、侵入Maslow的网站服务器或使网站服务器过载；<br>（2）破解、修改Maslow提供的客户端程序；<br>（3）攻击、侵入Maslow的服务器或服务器端程序或使服务器过载；<br>（4）制作、使用、发布、传播任何形式的妨碍平台公平性的辅助工具或程序；<br>（5）利用程序的漏洞和错误（Bug）破坏平台的正常运行或传播该漏洞或错误（Bug）；<br>（6）不合理地干扰或阻碍他人使用Maslow所提供的产品和服务。</p><ol><li
+                      style="text-align:
+                      start;">您必须保管好自己的账号和密码，由于您的原因导致账号和密码泄密而造成的后果均将由您自行承担。</li><li
+                      style="text-align:
+                      start;">您仅能以一个单独的个人的身份使用Maslow所提供的产品和服务，您不能利用Maslow所提供的产品和服务从事商业目的的活动，也不能利用Maslow的产品和服务进行销售或其他商业目的的活动。</li><li
+                      style="text-align:
+                      start;">您需对自己账号中的所有活动和事件负责。您须遵守有关互联网信息发布的有关法律、法规及通常适用的互联网一般道德和礼仪的规范，您将自行承担您所发布的信息内容的责任。特别的，您不得发布下列内容：</li></ol><p
+                      style="text-align:
+                      start;">（1）违反所在地法律法规的；<br>（2）危害公共安全或泄露机密信息的；<br>（3）损害国家或地区荣誉和利益的；<br>（4）煽动种族仇恨、种族歧视，破坏社会团结的；<br>（5）宣扬邪教和封建迷信的；<br>（6）散布谣言，扰乱社会秩序，破坏社会稳定的；<br>（7）散布淫秽、色情、赌博、暴力、凶杀、恐怖或者教唆犯罪的；<br>（8）侮辱或者诽谤他人，侵害他人合法权益的；<br>（9）含有虚假、有害、胁迫、侵害他人隐私、骚扰、侵害、中伤、粗俗、猥亵、或其它道德上令人反感的内容；<br>（10）含有所在地法律、法规所限制或禁止的其它内容的；<br>（11）侵犯任何第三者的知识产权，版权或公众/私人权利的；<br>（12）违反公序良俗的。</p><ol><li
+                      style="text-align:
+                      start;">您的会员账号不得包含本协议第五条第5款所禁止发布的内容。</li><li
+                      style="text-align:
+                      start;">不得为任何非法目的而使用Maslow服务系统。</li></ol><p
+                      style="text-align:
+                      start;"><strong>六、风险提示与免责声明</strong></p><ol><li
+                      style="text-align:
+                      start;">Maslow客户端提供的信息和服务中不含有任何明示、暗示的，对任何用户、任何交易的真实性、准确性、可靠性、有效性、完整性等的任何保证和承诺，用户需根据自身风险承受能力，衡量Maslow客户端披露的内容的真实性、可靠性、有效性、完整性，用户因其选择使用Maslow客户端提供的服务、参与的交易等而产生的直接或间接损失均由用户自己承担，包括但不限于资金损失、利润损失、营业中断等。基于互联网的特殊性，无法保证Maslow客户端的服务不会中断，对于包括但不限于Maslow客户端及相关第三方的设备、系统故障或缺陷、病毒、黑客攻击、网络故障、网络中断、地震、台风、水灾、海啸、雷电、火灾、瘟疫、流行病、战争、恐怖主义、敌对行为、暴动、罢工、交通中断、停止供应主要服务、电力中断、经济形势严重恶化或其它类似事件（"意外事件"）而造成服务中断或因此给用户造成的损失，由用户自己承担，与Maslow无关，Maslow不承担任何法律责任。Maslow客户端提供的内容可能涉及或链接到由第三方所有、控制或者运营的其他网站（"第三方网站"）。Maslow客户端不能保证也没有义务保证第三方网站上的信息的真实性和有效性。您确认按照第三方网站的注册协议而非本注册协议使用第三方网站，第三方网站的内容、产品、广告和其他任何信息均由您自行判断并承担风险。如果由于意外事件致使Maslow客户端或其运营方未能履行本协议或履行本协议不符合规定，不构成Maslow客户端或其运营方的违约。</li><li
+                      style="text-align:
+                      start;">Maslow客户端的模拟炒股平台旨在为您提供模拟交易服务，其服务是无偿的，Maslow不保证比赛中涉及信息的准确性和完整性，比赛中涉及的信息内容不由Maslow实际控制，Maslow对其合法性概不负责，亦不承担任何法律责任，合作伙伴的比赛内容亦不代表Maslow的观点或意见。</li><li
+                      style="text-align:
+                      start;">Maslow向您推送的您的模拟交易记录，不构成投资建议。您查看或依据这些内容所进行的任何行为造成的风险和结果都自行负责，与Maslow无关，Maslow不承担任何法律责任。</li><li
+                      style="text-align:
+                      start;">Maslow中由您创建的投资组合，以及创建者对其投资组合进行的任何行为（如，持仓、调仓），并不代表创建者实际持有相应证券或在实际中进行了操作，该等行为也不构成Maslow的投资建议。若您参考投资组合进行实盘交易，应充分考虑并自行承担投资风险，您查看或依据这些内容所进行的任何行为造成的风险和结果都自行负责，与Maslow无关，Maslow不承担任何法律责任。</li><li
+                      style="text-align:
+                      start;">Maslow仅为用户提供信息中介平台服务，不曾也不应被视为向您推荐了任何投资组合，且Maslow从未对任何投资组合进行任何形式的担保。创建者就投资组合的创建、调整、以及其所发表的关于投资组合的任何言论，仅代表其个人行为，Maslow无需为此承担任何责任。</li><li
+                      style="text-align:
+                      start;">Maslow对Maslow客户端中内容的准确性、完整性、及时性或用途的适用性不作担保。Maslow客户端中所有文章、数据不构成任何投资建议，您查看或依据这些内容所进行的任何行为造成的风险和结果都自行负责，与Maslow无关，Maslow不承担任何法律责任。</li><li
+                      style="text-align:
+                      start;">因您的网络信号问题、手机问题，或因证券交易所、卫星传输线路、电信部门及网络服务提供商等任何原因，造成的行情信息和交易的错误、延迟、停顿或中断的风险，或导致您在Maslow客户端丢失有关的信息、记录等，Maslow不承担法律责任。</li><li
+                      style="text-align:
+                      start;">Maslow需要定期或不定期地进行停机维护，因此类情况而造成的正常服务中断，Maslow将尽可能事先进行通告，同时保留在不事先通知您的情况下随时中断或终止部分或全部网络服务的权利，对于所有服务的中断或终止而造成的任何损失，无需对您或任何第三方承担任何责任。Maslow将尽力避免服务中断或将中断时间限制在最短时间内。如因不可抗力或其他无法控制的原因，使Maslow系统崩溃或无法正常使用，Maslow不承担责任。</li><li
+                      style="text-align:
+                      start;">Maslow有判定您行为是否符合Maslow客户端服务条款要求的权利，如果您违背了服务条款的规定，Maslow有中断对您提供网络服务的权利，且不承担由此产生的损失。</li><li
+                      style="text-align:
+                      start;">您在使用Maslow客户端时，必须注意交易密码的保密，防止您的身份信息被他人仿冒。凡密码正确情况下所进行的一切操作行为，Maslow均视为您本人的操作，您须对操作的内容和后果负责。Maslow对您使用Maslow客户端存在任何风险及由此造成的损失不承担任何法律责任。</li><li
+                      style="text-align:
+                      start;">您在Maslow客户端中进行的实盘交易，实际是由相应证券公司提供相关交易服务。Maslow作为平台提供方，未对该服务做任何明示或默示的担保，对您在实盘交易中的任何风险和损失不承担任何法律责任。</li><li
+                      style="text-align:
+                      start;">Maslow客户端的社区服务中可能存在有来自任何其他人的包括威胁性的、诽谤性的、令人反感的或非法的内容或行为或对他人权利的侵犯（包括知识产权）的风险，您须承担以上风险，对因此产生的直接、间接、惩罚性的损害，Maslow不承担任何法律责任。</li></ol><p
+                      style="text-align: start;"><strong>七、隐私条款</strong></p><p
+                      style="text-align:
+                      start;">Maslow有义务就用户提供的及自行合法收集的用户信息采用合理的、必要的手段及措施进行保护，以更充分的了解用户需求、协助用户完成交易。</p><p
+                      style="text-align:
+                      start;">Maslow有权利就用户提供的及自行合法收集的用户信息进行合法的使用（包括以不伤害用户隐私权为前提的商业上的使用），且在如下任一情况下，Maslow可能会披露您的信息：</p><p
+                      style="text-align:
+                      start;">（1）事先获得用户的授权；<br>（2）用户使用共享功能；<br>（3）根据法律、法规、法律程序的要求或政府主管部门的强制性要求；<br>（4）以学术研究或公共利益为目的；<br>（5）为维护Maslow的合法权益，例如查找、预防、处理欺诈或安全方面的问题；<br>（6）为维护Maslow客户端其他用户的合法权益，即在用户违反Maslow客户端及相关交易网站的规则及交易协议约定情形下，Maslow客户端有权将用户的信息进行黑名单披露并共享给与Maslow客户端及相关交易网站有合作关系的第三方；<br>（7）符合相关服务条款或使用协议的规定。</p><p
+                      style="text-align:
+                      start;">Maslow采用行业标准惯例以保护用户的个人信息和资料，鉴于技术限制，不能确保用户的全部私人通讯及其他个人资料不会通过不明的途径泄露出去。</p><p
+                      style="text-align:
+                      start;">针对本条款约定情形下的信息使用及披露有可能给用户造成的损失，Maslow客户端及其运营商和相关交易网站不承担任何责任。</p><p
+                      style="text-align:
+                      start;"><strong>八、知识产权</strong></p><ol><li
+                      style="text-align:
+                      start;">Maslow客户端内容受知识产权法律法规及各国际版权公约的保护。用户承诺不以任何形式复制、模仿、传播、出版、公布、展示Maslow客户端内容，包括但不限于电子的、机械的、复印的、录音录像的方式和形式等。</li><li
+                      style="text-align:
+                      start;">用户未经授权不得将Maslow客户端包含的资料等任何内容发布到任何其他网站或者服务器。任何未经授权对Maslow客户端内容的使用均属于违法行为。</li><li
+                      style="text-align:
+                      start;">用户保证，其发布在Maslow客户端上的任何信息和内容都没有侵犯任何第三方的知识产权，也不存在可能导致侵犯第三方知识产权的情形。若任何第三方因用户发布的信息和内容提出权属异议或引起任何纠纷，用户自行承担责任，与Maslow客户端无关。</li><li
+                      style="text-align:
+                      start;">用户同意，其发布上传到Maslow客户端上可公开获取区域的任何内容，用户同意Maslow客户端有权将内容用于其他合法用途，包括但不限于部分或者全部地复制、修改、改编、翻译、组装、分拆、推广、分发、广播、表演、演绎、出版。</li></ol><p
+                      style="text-align: start;"><strong>九、适用法律</strong></p><p
+                      style="text-align:
+                      start;">本协议的解释、效力及适用以新西兰法律为依据。如果本协议的任何内容与法律相抵触，应以法律规定为准。</p><p
+                      style="text-align:
+                      start;"><strong>十、个别条款的效力</strong></p><p
+                      style="text-align:
+                      start;">本协议所定的任何条款的一部或全部无效者，不影响其它条款的效力。</p><p
+                      style="text-align:
+                      start;"><strong>十一、修改和解释权</strong></p><ol><li
+                      style="text-align:
+                      start;">基于对Maslow本身、用户及市场状况不断变化的考虑，Maslow保留随时修改、新增、删除本协议及Maslow客户端各协议、规则等条款的权利，修改、新增、删除协议条款时。若您不同意Maslow所修改、新增、删除的内容，可停止使用Maslow所提供的服务。若您继续使用Maslow提供的服务，则视同您同意并接受协议条款修改、新增、删除后之一切内容，且不得因此而要求任何补偿或赔偿。Maslow保留对协议条款、产品和服务的最终解释权。</li><li
+                      style="text-align:
+                      start;">Maslow提醒您正确全面了解证券交易业务的风险，如果您继续使用，即表明您已经完全了解可能存在的全部风险，风险提示：</li></ol><p
+                      style="text-align:
+                      start;">（1）证券交易行情和模拟交易信息的传递涉及到无线移动网络和互联网络，用户所在的位置、使用的机型不同，网络/通信线路/服务系统繁忙或故障等原因均可能会造成行情的延迟、停顿或中断的风险；同时，由于互联网上黑客恶意攻击的存在导致Maslow互联网服务器有可能出现某些故障；互联网上其他不可预测的因素，也有可能会导致行情信息和证券信息出现错误、延迟或中断等情况，在此情况下，建议您采用您所开户的证券的电话委托系统进行行情查询。</p><p
+                      style="text-align:
+                      start;">（2）Maslow对Maslow客户端中内容的准确性、完整性、及时性或用途的适用性不作担保。Maslow客户端中的所有文章、数据不构成任何投资建议，用户查看或依据这些内容进行的任何行为造成的风险和结果需用户自行承担责任。</p><p
+                      style="text-align:
+                      start;">（3）Maslow客户端及其运营商不会对各用户的最低收益作出任何承诺。</p><p
+                      style="text-align:
+                      start;">（4）网络本身并非绝对安全可靠。您在使用Maslow客户端时，必须注意交易密码的保密，防止您的身份信息被他人仿冒。凡密码正确情况下所进行的一切操作行为，Maslow均视为您本人的操作，您须对操作的内容和后果负责。Maslow对用户使用客户端存在任何风险及由此造成的损失不承担任何法律责任。</p><p
+                      style="text-align:
+                      start;">（5）Maslow提供的免费量化智能预警提醒，止盈止损提示，只作为参考，Maslow官方对提醒的正确性不做任何保证。</p><p
+                      style="text-align: start;"><strong>十二、其他</strong></p><p
+                      style="text-align:
+                      start;">本协议自用户签署并成功注册为Maslow客户端用户之日起生效，除非Maslow客户端或其运营商终止本协议或者用户丧失Maslow客户端用户资格，否则本协议始终有效。出于运行和交易安全的需要，Maslow客户端及其运营商可以暂时停止提供或者限制本服务部分功能，或提供新的功能，在任何功能减少、增加或者变化时，只要用户仍然使用Maslow客户端，表示用户仍然同意本协议或者变更后的协议。</p><p
+                      style="text-align:
+                      start;">本协议终止并不免除用户根据本协议或其他有关协议、规则已经发生的行为或达成的交易项下所应承担的义务和责任。</p><p
+                      style="text-align:
+                      start;">Maslow客户端及其运营商未行使或执行本服务协议任何权利或规定，不构成对前述权利之放弃。</p><p
+                      style="text-align: start;">Maslow客户端及其运营商对本协议享有最终的解释权。</p>
+                    fileUrl: ''
+                time: 1795155325
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: App/授权登录
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-539370422-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

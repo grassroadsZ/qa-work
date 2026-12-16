@@ -1,0 +1,434 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/ras/messages/unread-count:
+    post:
+      summary: 新增：未读消息数量
+      deprecated: false
+      description: 已实现。只查ctx渠道，不接收目标渠道或消息接收人。 本版由Web通过HTTP轮询获取，不使用Push或渠道WebSocket；401停止轮询。
+      operationId: GetAppRasPortalUnreadCount
+      tags:
+        - AppRas/消息中心
+        - 消息中心
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: false
+          example: ''
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: 空请求
+              type: object
+              properties: {}
+              additionalProperties: false
+              description: 空请求
+              x-apifox-orders: []
+            examples: {}
+      responses:
+        '200':
+          description: 成功响应
+          content:
+            application/json:
+              schema:
+                title: 统一HTTP响应包装
+                type: object
+                properties:
+                  code:
+                    title: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    description: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    type: integer
+                    format: int64
+                    examples:
+                      - 200
+                  msg:
+                    title: 中文结果说明
+                    description: 中文结果说明
+                    type: string
+                    examples:
+                      - 成功
+                  data:
+                    title: 业务响应数据：未读计数
+                    type: object
+                    properties:
+                      unreadCount:
+                        title: 当前接收方未读消息数
+                        description: 当前接收方未读消息数
+                        type: integer
+                        format: int64
+                        examples:
+                          - 0
+                      snapshotId:
+                        title: 查询时当前接收方最大消息ID
+                        description: 查询时当前接收方最大消息ID
+                        type: integer
+                        format: int64
+                        examples:
+                          - 0
+                    required:
+                      - unreadCount
+                      - snapshotId
+                    additionalProperties: false
+                    description: 业务响应数据：未读计数
+                    x-apifox-orders:
+                      - unreadCount
+                      - snapshotId
+                  time:
+                    title: 服务器响应时间；Unix秒，0表示尚未发生
+                    description: 服务器响应时间；Unix秒，0表示尚未发生
+                    type: integer
+                    format: int64
+                    minimum: 0
+                    examples:
+                      - 0
+                  traceId:
+                    title: 可选请求追踪号，与日志关联
+                    description: 可选请求追踪号，与日志关联
+                    type: string
+                    examples:
+                      - ''
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                additionalProperties: false
+                description: 统一HTTP响应包装
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数或业务校验失败；不泄露内部错误
+          content:
+            application/json:
+              schema:
+                title: 统一HTTP响应包装
+                type: object
+                properties:
+                  code:
+                    title: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    description: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    type: integer
+                    format: int64
+                    examples:
+                      - 400
+                  msg:
+                    title: 中文结果说明
+                    description: 中文结果说明
+                    type: string
+                    examples:
+                      - 参数或业务校验失败
+                  data:
+                    title: 业务响应数据：失败时为空的业务数据
+                    type: object
+                    description: 业务响应数据：失败时为空的业务数据
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    title: 服务器响应时间；Unix秒，0表示尚未发生
+                    description: 服务器响应时间；Unix秒，0表示尚未发生
+                    type: integer
+                    format: int64
+                    minimum: 0
+                    examples:
+                      - 0
+                  traceId:
+                    title: 可选请求追踪号，与日志关联
+                    description: 可选请求追踪号，与日志关联
+                    type: string
+                    examples:
+                      - ''
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                additionalProperties: false
+                description: 统一HTTP响应包装
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或会话失效；不泄露内部错误
+          content:
+            application/json:
+              schema:
+                title: 统一HTTP响应包装
+                type: object
+                properties:
+                  code:
+                    title: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    description: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    type: integer
+                    format: int64
+                    examples:
+                      - 401
+                  msg:
+                    title: 中文结果说明
+                    description: 中文结果说明
+                    type: string
+                    examples:
+                      - 未登录或会话失效
+                  data:
+                    title: 业务响应数据：失败时为空的业务数据
+                    type: object
+                    description: 业务响应数据：失败时为空的业务数据
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    title: 服务器响应时间；Unix秒，0表示尚未发生
+                    description: 服务器响应时间；Unix秒，0表示尚未发生
+                    type: integer
+                    format: int64
+                    minimum: 0
+                    examples:
+                      - 0
+                  traceId:
+                    title: 可选请求追踪号，与日志关联
+                    description: 可选请求追踪号，与日志关联
+                    type: string
+                    examples:
+                      - ''
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                additionalProperties: false
+                description: 统一HTTP响应包装
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 身份或数据范围无权访问；不泄露内部错误
+          content:
+            application/json:
+              schema:
+                title: 统一HTTP响应包装
+                type: object
+                properties:
+                  code:
+                    title: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    description: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    type: integer
+                    format: int64
+                    examples:
+                      - 403
+                  msg:
+                    title: 中文结果说明
+                    description: 中文结果说明
+                    type: string
+                    examples:
+                      - 身份或数据范围无权访问
+                  data:
+                    title: 业务响应数据：失败时为空的业务数据
+                    type: object
+                    description: 业务响应数据：失败时为空的业务数据
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    title: 服务器响应时间；Unix秒，0表示尚未发生
+                    description: 服务器响应时间；Unix秒，0表示尚未发生
+                    type: integer
+                    format: int64
+                    minimum: 0
+                    examples:
+                      - 0
+                  traceId:
+                    title: 可选请求追踪号，与日志关联
+                    description: 可选请求追踪号，与日志关联
+                    type: string
+                    examples:
+                      - ''
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                additionalProperties: false
+                description: 统一HTTP响应包装
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '429':
+          description: 请求过于频繁；不泄露内部错误
+          content:
+            application/json:
+              schema:
+                title: 统一HTTP响应包装
+                type: object
+                properties:
+                  code:
+                    title: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    description: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    type: integer
+                    format: int64
+                    examples:
+                      - 429
+                  msg:
+                    title: 中文结果说明
+                    description: 中文结果说明
+                    type: string
+                    examples:
+                      - 请求过于频繁
+                  data:
+                    title: 业务响应数据：失败时为空的业务数据
+                    type: object
+                    description: 业务响应数据：失败时为空的业务数据
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    title: 服务器响应时间；Unix秒，0表示尚未发生
+                    description: 服务器响应时间；Unix秒，0表示尚未发生
+                    type: integer
+                    format: int64
+                    minimum: 0
+                    examples:
+                      - 0
+                  traceId:
+                    title: 可选请求追踪号，与日志关联
+                    description: 可选请求追踪号，与日志关联
+                    type: string
+                    examples:
+                      - ''
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                additionalProperties: false
+                description: 统一HTTP响应包装
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 依赖暂时不可用；不泄露内部错误
+          content:
+            application/json:
+              schema:
+                title: 统一HTTP响应包装
+                type: object
+                properties:
+                  code:
+                    title: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    description: 响应码；成功200，失败按实际HTTP或已登记业务码
+                    type: integer
+                    format: int64
+                    examples:
+                      - 503
+                  msg:
+                    title: 中文结果说明
+                    description: 中文结果说明
+                    type: string
+                    examples:
+                      - 依赖暂时不可用
+                  data:
+                    title: 业务响应数据：失败时为空的业务数据
+                    type: object
+                    description: 业务响应数据：失败时为空的业务数据
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    title: 服务器响应时间；Unix秒，0表示尚未发生
+                    description: 服务器响应时间；Unix秒，0表示尚未发生
+                    type: integer
+                    format: int64
+                    minimum: 0
+                    examples:
+                      - 0
+                  traceId:
+                    title: 可选请求追踪号，与日志关联
+                    description: 可选请求追踪号，与日志关联
+                    type: string
+                    examples:
+                      - ''
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                additionalProperties: false
+                description: 统一HTTP响应包装
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-design-status: implemented
+      x-change-type: 新增
+      x-owner: RAS渠道Service
+      x-apifox-folder: AppRas/消息中心
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-531748554-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

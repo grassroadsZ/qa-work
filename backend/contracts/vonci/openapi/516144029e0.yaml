@@ -1,0 +1,144 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/third/apps/delete:
+    post:
+      summary: 删除三方应用
+      deprecated: false
+      description: 权限位：POST:/api/v1/admin/third/apps/delete。执行软删除，已授权关系不在该接口中物理清理。
+      operationId: deleteAppAdminThirdApp
+      tags:
+        - AppAdmin/三方应用管理
+        - 三方应用管理
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAppAdminThirdAppReq'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteAppAdminThirdAppResp'
+          headers: {}
+          x-apifox-name: ''
+        default:
+          description: 错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/三方应用管理
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516144029-run
+components:
+  schemas:
+    DeleteAppAdminThirdAppReq:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 三方应用表 ID。
+          examples:
+            - 1
+      x-apifox-orders:
+        - id
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    DeleteAppAdminThirdAppResp:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 已删除的三方应用表 ID。
+      x-apifox-orders:
+        - id
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ErrorEnvelope:
+      type: object
+      title: 统一失败响应
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: 业务码。参数校验失败、编码错配维度、阈值顺序不合法等返回 400；未登录返回 401；缺少 role.apis 权限位返回 403。
+        msg:
+          type: string
+          description: 失败原因的中文文案。数据库原始错误不会透出到这里，只进服务端日志。
+        data:
+          type: object
+          description: 失败时为空。
+          x-apifox-orders: []
+          properties: {}
+          x-apifox-ignore-properties: []
+          nullable: true
+        time:
+          type: integer
+          format: int64
+          description: 服务器响应时间，秒级 Unix 时间戳。
+      required:
+        - code
+        - msg
+        - time
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+        - time
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

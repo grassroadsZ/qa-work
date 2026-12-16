@@ -1,0 +1,145 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/session/login:
+    post:
+      summary: 登录
+      deprecated: false
+      description: 无需登录
+      tags:
+        - Admin/通用接口/登录
+        - Admin/通用接口/登录
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录接口返回的 authorization，前面加上 Bearer 和一个空格
+          required: false
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+            title: 登录令牌
+        - name: Language
+          in: header
+          description: 语言
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+            title: 语言
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  title: 用户名
+                password:
+                  type: string
+                  title: 密码
+                googleCode:
+                  type: string
+                  title: 谷歌验证码
+                captchaId:
+                  type: string
+                  title: 验证码 ID
+                captcha:
+                  type: string
+                  title: 验证码
+              required:
+                - username
+                - password
+                - captchaId
+                - captcha
+              x-apifox-orders:
+                - username
+                - password
+                - googleCode
+                - captchaId
+                - captcha
+            example:
+              username: superman
+              password: '666666'
+              googleCode: '666666'
+              captchaId: '666666'
+              captcha: '666666'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应消息
+                    examples:
+                      - success
+                  data:
+                    type: object
+                    properties:
+                      authorization:
+                        type: string
+                        title: 登录令牌
+                      tokenType:
+                        type: string
+                        title: 令牌类型
+                        examples:
+                          - Bearer
+                      expiresAt:
+                        type: integer
+                        title: 过期时间，unix 秒
+                      administratorId:
+                        type: integer
+                        title: 管理员 ID
+                      roleId:
+                        type: integer
+                        title: 角色 ID
+                    x-apifox-orders:
+                      - authorization
+                      - tokenType
+                      - expiresAt
+                      - administratorId
+                      - roleId
+                  time:
+                    type: integer
+                    title: 服务器时间
+                required:
+                  - code
+                  - msg
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/通用接口/登录
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-535797981-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

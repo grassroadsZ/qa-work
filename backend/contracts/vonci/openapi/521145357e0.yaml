@@ -1,0 +1,132 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/ipos/gears:
+    post:
+      summary: 认购档位
+      deprecated: false
+      description: ''
+      tags:
+        - AppCounter/ipo
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: Bearer $TOKEN
+          schema:
+            type: string
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ipoNo:
+                  type: string
+              required:
+                - ipoNo
+            example:
+              ipoNo: IPO-TEST-20260924125035
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  list:
+                    - id: 1
+                      gearNo: GEAR-001
+                      ipoNo: IPO-TEST-20260924125035
+                      gearLevel: 1
+                      minSubscribeAmount: '7500.00000000'
+                      maxSubscribeAmount: '75000.00000000'
+                      minSubscribeQuantity: '100.00000000'
+                      maxSubscribeQuantity: '1000.00000000'
+                      financingMultiple: '0.00000000'
+                      status: 1
+                      remark: ''
+                      subscribeAmount: '12120.00000000'
+                    - id: 2
+                      gearNo: GEAR-002
+                      ipoNo: IPO-TEST-20260924125035
+                      gearLevel: 2
+                      minSubscribeAmount: '82500.00000000'
+                      maxSubscribeAmount: '375000.00000000'
+                      minSubscribeQuantity: '1100.00000000'
+                      maxSubscribeQuantity: '5000.00000000'
+                      financingMultiple: '0.00000000'
+                      status: 1
+                      remark: ''
+                      subscribeAmount: '133320.00000000'
+                    - id: 3
+                      gearNo: GEAR-003
+                      ipoNo: IPO-TEST-20260924125035
+                      gearLevel: 3
+                      minSubscribeAmount: '382500.00000000'
+                      maxSubscribeAmount: '99999999.00000000'
+                      minSubscribeQuantity: '5100.00000000'
+                      maxSubscribeQuantity: '999999.00000000'
+                      financingMultiple: '0.00000000'
+                      status: 1
+                      remark: ''
+                      subscribeAmount: '618120.00000000'
+                time: 1790754947
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppCounter/ipo
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-521145357-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

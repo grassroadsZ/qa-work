@@ -16,6 +16,9 @@
     </div>
 
     <UAlert v-if="hits.length" color="success" title="检索命中（带出处）" class="mb-4" variant="subtle">
+      <template #actions>
+        <UButton color="neutral" variant="ghost" size="xs" @click="hits = []; query = ''">清空</UButton>
+      </template>
       <template #description>
         <p v-for="(h, i) in hits" :key="i" class="my-1">
           {{ h.paragraph }}
@@ -32,8 +35,8 @@
         <p>旧口径：{{ c.existing_claim }} <UBadge size="sm">{{ c.existing_source }}</UBadge></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <UInput v-model="rulings[c.id]" style="flex:1;min-width:220px" placeholder="裁决结论，如：以新口径为准，资金不足拒绝下单不做部分冻结" />
-          <UButton color="primary" variant="solid" @click="rule(c)">裁决生成草案</UButton>
-          <UButton color="neutral" variant="outline" @click="dismiss(c)">忽略</UButton>
+          <UButton color="primary" variant="solid" :loading="actingConflict === c.id" :disabled="!!actingConflict" @click="rule(c)">裁决生成草案</UButton>
+          <UButton color="neutral" variant="outline" :disabled="!!actingConflict" @click="dismiss(c)">忽略</UButton>
         </div>
       </div>
     </UCard>
@@ -53,7 +56,7 @@
     </div>
 
     <div class="page-card overflow-x-auto">
-      <UTable :empty="keyword ? '没有匹配的知识条目，换个关键词试试' : '暂无知识条目，点上方「人工编写知识」添加，或从接口库提取码值'"
+      <UTable :loading="loading" :empty="keyword ? '没有匹配的知识条目，换个关键词试试' : '暂无知识条目，点上方「人工编写知识」添加，或从接口库提取码值'"
               :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
@@ -96,7 +99,7 @@
 <script setup>
 import { ref, computed, h, onMounted, onUnmounted } from 'vue'
 import { badge, space } from '../render'
-import { message, errText } from '../ui'
+import { message, confirm, errText } from '../ui'
 import { api } from '../api'
 import DraftCard from './DraftCard.vue'
 import ListPager from '../components/ListPager.vue'
@@ -107,8 +110,9 @@ const keyword = ref(''), page = ref(1), pageSize = ref(50), total = ref(0), allT
 let kwTimer = null
 function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(() => { page.value = 1; load() }, 300) }
 const detail = ref(null), show = ref(false), showForm = ref(false), busy = ref(false), extracting = ref(false)
+const loading = ref(true), actingConflict = ref(null)
 let unmounted = false
-onUnmounted(() => { unmounted = true })
+onUnmounted(() => { unmounted = true; clearTimeout(kwTimer) })
 const form = ref({}), rulings = ref({}), refreshKey = ref(0)
 const pendingConflicts = computed(() => conflicts.value.filter(c => c.status === 'pending'))
 const statusOptions = [
@@ -131,14 +135,17 @@ const columns = [
 ]
 async function load() {
   if (!props.pid) return
-  const kb = await api.knowledge(props.pid, {
-    status: statusFilter.value === 'all' ? '' : statusFilter.value,
-    keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
-  rows.value = kb.items; conflictLines.value = kb.conflict_lines; sourceLabels.value = kb.source_labels
-  total.value = kb.total; allTotal.value = kb.all_total; page.value = kb.page
-  conflicts.value = await api.conflicts(props.pid)
-  pendingDrafts.value = await api.drafts(props.pid, 'knowledge', 'pending')
-  refreshKey.value++
+  loading.value = true
+  try {
+    const kb = await api.knowledge(props.pid, {
+      status: statusFilter.value === 'all' ? '' : statusFilter.value,
+      keyword: keyword.value.trim(), page: page.value, page_size: pageSize.value })
+    rows.value = kb.items; conflictLines.value = kb.conflict_lines; sourceLabels.value = kb.source_labels
+    total.value = kb.total; allTotal.value = kb.all_total; page.value = kb.page
+    conflicts.value = await api.conflicts(props.pid)
+    pendingDrafts.value = await api.drafts(props.pid, 'knowledge', 'pending')
+    refreshKey.value++
+  } finally { loading.value = false }
 }
 async function search() {
   hits.value = query.value ? await api.searchKnowledge(props.pid, query.value) : []
@@ -170,13 +177,23 @@ async function extract() {
   extracting.value = false
 }
 async function rule(c) {
+  if (actingConflict.value) return
   if (!rulings.value[c.id]) return message.warning('先写裁决结论')
+  actingConflict.value = c.id
   try {
     await api.ruleConflict(c.id, rulings.value[c.id])
     message.success('裁决草案已生成，采纳后旧条目 deprecated'); await load()
   } catch (e) { message.error(errText(e)) }
+  finally { actingConflict.value = null }
 }
-async function dismiss(c) { await api.dismissConflict(c.id); await load() }
+async function dismiss(c) {
+  if (actingConflict.value) return
+  try { await confirm(`确认忽略冲突「${c.topic}」？忽略后将不再在待确认列表显示。`, '忽略冲突') } catch { return }
+  actingConflict.value = c.id
+  try { await api.dismissConflict(c.id); message.info('已忽略该冲突'); await load() }
+  catch (e) { message.error(errText(e)) }
+  finally { actingConflict.value = null }
+}
 onMounted(load)
 </script>
 <style scoped>

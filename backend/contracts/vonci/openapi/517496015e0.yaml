@@ -1,0 +1,400 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appadmin/customers/info:
+    post:
+      summary: 客户详情
+      deprecated: false
+      description: >-
+        body userNo；返回 basic（profile/registerLogin/channelInvite）+
+        openAccount。时间戳毫秒。已注销用户（customerStatus=3）可查，profile.cancelledAt 为注销时间（0
+        未注销）。详见 app-admin-customers.md §4。
+      tags:
+        - AppAdmin/客户管理
+        - AppAdmin/客户管理
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录 token，引用全局变量 appAdminToken
+          required: false
+          example: '{{appAdminToken}}'
+          schema:
+            type: string
+            default: '{{appAdminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userNo:
+                  type: string
+                  title: VONCI UID
+              required:
+                - userNo
+              x-apifox-orders:
+                - userNo
+            example:
+              userNo: '2592861881'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    title: 客户详情
+                    properties:
+                      basic:
+                        type: object
+                        title: 基本信息
+                        properties:
+                          profile:
+                            type: object
+                            properties:
+                              userNo:
+                                type: string
+                                title: VONCI UID
+                              nickname:
+                                type: string
+                                title: 昵称
+                              realName:
+                                type: string
+                                title: 姓名脱敏
+                              accountNo:
+                                type: string
+                                title: 证券账户
+                              idCardType:
+                                type: string
+                                title: 证件类型
+                              idCardNo:
+                                type: string
+                                title: 证件号脱敏
+                              age:
+                                type: integer
+                                title: 年龄
+                              gender:
+                                type: string
+                                title: 性别
+                              nationality:
+                                type: string
+                                title: 国籍/签发国
+                              residenceCountry:
+                                type: string
+                                title: 居住国，同签发国
+                              birthday:
+                                type: string
+                                title: 出生日期
+                              mobile:
+                                type: string
+                                title: 手机脱敏
+                              email:
+                                type: string
+                                title: 邮箱脱敏
+                              countryCode:
+                                type: string
+                                title: 区号
+                              customerStatus:
+                                type: integer
+                                title: 1 启用 2 禁用 3 已注销
+                              remark:
+                                type: string
+                                title: 内部备注
+                              cancelledAt:
+                                type: integer
+                                title: 平台注销时间 Unix 毫秒，0 表示未注销
+                            required:
+                              - userNo
+                              - nickname
+                              - realName
+                              - accountNo
+                              - idCardType
+                              - idCardNo
+                              - age
+                              - gender
+                              - nationality
+                              - residenceCountry
+                              - birthday
+                              - mobile
+                              - email
+                              - countryCode
+                              - customerStatus
+                              - remark
+                              - cancelledAt
+                            x-apifox-orders:
+                              - userNo
+                              - nickname
+                              - realName
+                              - accountNo
+                              - idCardType
+                              - idCardNo
+                              - age
+                              - gender
+                              - nationality
+                              - residenceCountry
+                              - birthday
+                              - mobile
+                              - email
+                              - countryCode
+                              - customerStatus
+                              - remark
+                              - cancelledAt
+                          registerLogin:
+                            type: object
+                            properties:
+                              registerTime:
+                                type: integer
+                                title: 注册时间 Unix 毫秒
+                              registerSource:
+                                type: string
+                                title: 注册来源，占位 --
+                              deviceModel:
+                                type: string
+                                title: 设备型号
+                              deviceName:
+                                type: string
+                                title: 设备名称
+                              deviceId:
+                                type: string
+                                title: 设备 ID
+                              loginLocation:
+                                type: string
+                                title: 登录地 ip2region
+                              loginAppVersion:
+                                type: string
+                                title: 登录 App 版本
+                              lastLoginTime:
+                                type: integer
+                                title: 最近登录 Unix 毫秒
+                            required:
+                              - registerTime
+                              - registerSource
+                              - deviceModel
+                              - deviceName
+                              - deviceId
+                              - loginLocation
+                              - loginAppVersion
+                              - lastLoginTime
+                            x-apifox-orders:
+                              - registerTime
+                              - registerSource
+                              - deviceModel
+                              - deviceName
+                              - deviceId
+                              - loginLocation
+                              - loginAppVersion
+                              - lastLoginTime
+                          channelInvite:
+                            type: object
+                            properties:
+                              channelType:
+                                type: string
+                                title: official / third_party
+                              channelName:
+                                type: string
+                                title: 渠道名称
+                              channelId:
+                                type: integer
+                                title: RAS 渠道 ID
+                              channelCode:
+                                type: string
+                                title: 渠道号
+                              accountManager:
+                                type: string
+                                title: 客户经理，暂无则 --
+                              inviteCode:
+                                type: string
+                                title: 邀请码
+                              inviteCount:
+                                type: integer
+                                title: 邀请人数
+                            required:
+                              - channelType
+                              - channelName
+                              - channelId
+                              - channelCode
+                              - accountManager
+                              - inviteCode
+                              - inviteCount
+                            x-apifox-orders:
+                              - channelType
+                              - channelName
+                              - channelId
+                              - channelCode
+                              - accountManager
+                              - inviteCode
+                              - inviteCount
+                        x-apifox-orders:
+                          - profile
+                          - registerLogin
+                          - channelInvite
+                      openAccount:
+                        type: object
+                        properties:
+                          customerNo:
+                            type: string
+                            title: 柜台客户编号，暂无为空
+                          accountNo:
+                            type: string
+                            title: 证券账户
+                          realName:
+                            type: string
+                            title: 姓名
+                          nationality:
+                            type: string
+                            title: 国籍
+                          idCardType:
+                            type: string
+                            title: 证件类型
+                          idCardNo:
+                            type: string
+                            title: 证件号
+                          accountType:
+                            type: string
+                            title: 现金账户/保证金账户
+                          openAccountStatus:
+                            type: integer
+                            title: 1 未开户 2 已开户
+                          feePackages:
+                            type: array
+                            title: 港美套餐
+                            items:
+                              type: object
+                              properties:
+                                market:
+                                  type: string
+                                  title: hk/us
+                                name:
+                                  type: string
+                                  title: 套餐名
+                              required:
+                                - market
+                                - name
+                              x-apifox-orders:
+                                - market
+                                - name
+                          appliedTime:
+                            type: integer
+                            title: 申请开户毫秒
+                          openedTime:
+                            type: integer
+                            title: 开户通过毫秒
+                          rejectReason:
+                            type: string
+                            title: 拒绝原因
+                        required:
+                          - customerNo
+                          - accountNo
+                          - realName
+                          - nationality
+                          - idCardType
+                          - idCardNo
+                          - accountType
+                          - openAccountStatus
+                          - feePackages
+                          - appliedTime
+                          - openedTime
+                          - rejectReason
+                        x-apifox-orders:
+                          - customerNo
+                          - accountNo
+                          - realName
+                          - nationality
+                          - idCardType
+                          - idCardNo
+                          - accountType
+                          - openAccountStatus
+                          - feePackages
+                          - appliedTime
+                          - openedTime
+                          - rejectReason
+                    x-apifox-orders:
+                      - basic
+                      - openAccount
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  basic:
+                    profile:
+                      userNo: '2592861881'
+                      nickname: 用户A
+                      customerStatus: 1
+                      cancelledAt: 0
+                    registerLogin:
+                      registerTime: 1710000000000
+                      registerSource: '--'
+                    channelInvite:
+                      channelName: 官方 App
+                      inviteCount: 0
+                  openAccount:
+                    openAccountStatus: 2
+                    feePackages:
+                      - market: hk
+                        name: ''
+                      - market: us
+                        name: ''
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/客户管理
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-517496015-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -104,17 +104,32 @@ def _add_msg(db, conv, role, content, draft_id=None, agent_run_id=None, referenc
 
 
 def _ai_error_msg(db, conv, exc):
-    """Agent 调用异常兜底：堆栈进日志，对话里回人话系统消息，不 500。"""
-    logger.exception("模型调用失败 conversation=%s", conv.id)
+    """后台 job 异常兜底：按异常类别（Git 落盘 / 模型超时 / 网关 / 其他）分流提示，不误导排查。"""
+    logger.exception("对话后台处理失败 conversation=%s", conv.id)
     db.rollback()
+    if isinstance(exc, git_repo.GitRepoError):
+        return _add_msg(db, conv, "system",
+                        f"资产落盘失败（Git 操作异常）：{str(exc)[:300]}\n"
+                        "请检查资产仓库目录权限、磁盘空间或是否存在残留的 .git/index.lock，"
+                        "排查后点「重试」即可（本次消息与计划已保留）。")
+    if isinstance(exc, ai.ModelTimeoutError):
+        return _add_msg(db, conv, "system",
+                        f"模型响应超时：{exc}\n本次消息与已落盘内容已保留，点「重试」即可；"
+                        "如频繁超时可在设置页切换更快的模型或检查网关网络。")
     if isinstance(exc, ai.ModelGatewayError):
         return _add_msg(db, conv, "system",
                         f"模型调用失败：{exc}\n本次消息已保留，点「重试」或重新发送即可。")
     detail = f"{type(exc).__name__}: {exc}"[:300]
+    looks_like_model = any(k in detail.lower() for k in (
+        "api", "openai", "model", "token", "connection", "timeout", "auth", "401", "403", "429", "502", "503"))
+    if looks_like_model:
+        return _add_msg(db, conv, "system",
+                        f"模型调用失败：{detail}\n"
+                        "请检查设置页的网关地址、API Key 与模型名是否可用（可用测试连接验证），"
+                        "修正后点「重试」或重新发送即可；本次消息已保留，完整堆栈见后端日志。")
     return _add_msg(db, conv, "system",
-                    f"模型调用失败：{detail}\n"
-                    "请检查设置页的网关地址、API Key 与模型名是否可用（可用测试连接验证），"
-                    "修正后点「重试」或重新发送即可；本次消息已保留，完整堆栈见后端日志。")
+                    f"处理失败：{detail}\n"
+                    "本次消息与已落盘内容已保留，可点「重试」或查看后端日志定位原因。")
 
 
 def _record_run(db, conv, agent_name, tool_calls, started):
@@ -135,6 +150,32 @@ def _latest_job(db, cid):
             .order_by(models.ConversationJob.id.desc()).first())
 
 
+_job_progress: dict[int, dict] = {}
+_conv_active_job: dict[int, int] = {}
+
+
+def _set_job_progress(job_id: int | None, step_index: int, detail: str):
+    if job_id is not None:
+        _job_progress[job_id] = {"step_index": step_index, "detail": detail}
+
+
+def _set_conv_progress(cid: int, step_index: int, detail: str):
+    jid = _conv_active_job.get(cid)
+    if jid is not None:
+        _set_job_progress(jid, step_index, detail)
+
+
+def _strip_replacement_chars(obj):
+    """清理模型偶发输出的 UTF-8 替换字符 \ufffd，避免计划卡与草案末尾出现乱码。"""
+    if isinstance(obj, str):
+        return obj.replace("�", "")
+    if isinstance(obj, list):
+        return [_strip_replacement_chars(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _strip_replacement_chars(v) for k, v in obj.items()}
+    return obj
+
+
 def _job_out(job):
     started = job.started_at or job.created_at
     finished = job.finished_at or datetime.now(timezone.utc)
@@ -144,6 +185,7 @@ def _job_out(job):
         finished = finished.replace(tzinfo=timezone.utc)
     return {"id": job.id, "kind": job.kind, "status": job.status,
             "error": job.error or "", "retryable": job.status in ("failed", "cancelled"),
+            "progress": _job_progress.get(job.id),
             "elapsed_ms": int((finished - started).total_seconds() * 1000) if started else 0,
             "created_at": job.created_at.isoformat() if job.created_at else None,
             "finished_at": job.finished_at.isoformat() if job.finished_at else None}
@@ -161,18 +203,26 @@ async def _run_job(job_id: int):
     if job_id in _running_jobs:
         return
     _running_jobs.add(job_id)
+    active_cid = None
     try:
         with SessionLocal() as db:
             job = db.get(models.ConversationJob, job_id)
             if not job or job.status != "running":
                 return
             conv = db.get(models.Conversation, job.conversation_id)
+            active_cid = conv.id
+            _conv_active_job[active_cid] = job_id
             payload = json.loads(job.payload_json or "{}")
             kind = job.kind
 
             async def work():
                 if kind == "confirm_plan":
                     await _generate(db, conv, _project(db, conv.project_id))
+                elif kind == "rp_generate_draft":
+                    from . import requirement_points as rp_router
+                    await rp_router.execute_rp_generate_draft(
+                        db, conv, payload["rp_id"],
+                        progress_cb=lambda idx, msg: _set_job_progress(job_id, idx, msg))
                 else:
                     await _handle_message(
                         db, conv, payload.get("content", ""),
@@ -215,6 +265,9 @@ async def _run_job(job_id: int):
         raise
     finally:
         _running_jobs.discard(job_id)
+        _job_progress.pop(job_id, None)
+        if active_cid is not None and _conv_active_job.get(active_cid) == job_id:
+            _conv_active_job.pop(active_cid, None)
 
 
 def _launch_job(job_id: int, cid: int | None = None):
@@ -482,7 +535,9 @@ def patch_conversation(cid: int, body: schemas.ConversationPatch, db: Session = 
 
 async def _make_plan(db, conv, project, intent, ctx):
     started = time.time()
+    _set_conv_progress(conv.id, 2, "正在调用大模型进行需求评审与拆点，请稍候…")
     plan, tool_calls = await ai.make_plan(Path(project.asset_repo_path), intent, ctx)
+    plan = _strip_replacement_chars(plan)
     conv.intent, conv.pending_plan_json = intent, json.dumps(plan, ensure_ascii=False)
     conv.stage = "awaiting_plan_confirm"
     db.commit()
@@ -518,7 +573,7 @@ async def _make_plan(db, conv, project, intent, ctx):
 
 
 def _apply_answers(plan, answers):
-    """把逐条回答合并进计划疑问清单。status: answered/default_accepted/deferred。"""
+    """把逐条回答合并进计划疑问清单。高严重项只接受人工回答（answered）或显式待确认（deferred），禁止 AI 默认口径绕过。"""
     by_id = {q["id"]: q for q in (plan.get("review") or {}).get("questions") or []}
     for a in answers or []:
         q = by_id.get(a.id if hasattr(a, "id") else a.get("id"))
@@ -526,10 +581,12 @@ def _apply_answers(plan, answers):
             continue
         status = a.status if hasattr(a, "status") else a.get("status", "answered")
         answer = (a.answer if hasattr(a, "answer") else a.get("answer", "")).strip()
-        if status == "default_accepted":
-            q["status"], q["answer"] = "default_accepted", answer or q.get("suggested_default", "")
-        elif status == "deferred":
+        if status == "deferred":
             q["status"], q["answer"] = "deferred", answer
+        elif status == "default_accepted":
+            # 高严重项不允许采纳默认口径；中/低严重项若已填入文本则作为参考填充，仍不自动进知识库
+            if q.get("severity") != "high" and (answer or q.get("suggested_default", "")):
+                q["status"], q["answer"] = "default_accepted", answer or q.get("suggested_default", "")
         elif answer:
             q["status"], q["answer"] = "answered", answer
     return plan
@@ -556,14 +613,27 @@ async def _persist_requirement_points(db, conv, project, plan):
     conclusions = plan.get("clarification_conclusions") or []
     by_point = _clarifications_by_point(points, conclusions)
     reserved, rels = set(), []
+    _set_conv_progress(conv.id, 1, f"正在落盘 {len(points)} 个需求点到 Git 仓库…")
     async with git_repo.repo_lock(str(repo)):
+        existing_by_key = {
+            (ep.get("title", "").strip(), ep.get("requirement") or ""): ep["id"]
+            for ep in rp_svc.scan_requirement_points(repo)
+            if ep.get("status") != "deprecated"
+        }
         for r in points:
             if r.get("id") and rp_svc.get_requirement_point(repo, r["id"]):
+                continue
+            req_ref = r.get("requirement") or plan.get("requirement_file") or ""
+            matched_id = existing_by_key.get((r.get("title", "").strip(), req_ref))
+            if matched_id:
+                # 重试幂等：磁盘已有同名同源需求点（如上次 git commit 中断残留），直接复用编号不重复建档
+                r["id"] = matched_id
+                rels.append(f"{rp_svc.DIR}/{matched_id}.md")
                 continue
             r["id"] = rp_svc.next_id(repo, reserved)
             reserved.add(r["id"])
             data = {**r, "status": "active", "version": 1, "knowledge": [],
-                    "requirement": r.get("requirement") or plan.get("requirement_file") or "",
+                    "requirement": req_ref,
                     # 澄清结论全文已写回需求文档+知识草案，RP 只挂与本点相关的
                     "clarifications": "\n".join(
                         f"- {c}" for c in by_point.get(id(r), []))}
@@ -586,20 +656,27 @@ async def _writeback_clarifications(db, conv, project, plan, force):
     if plan.get("intent") != "functional_case" or not questions or plan.get("clarification_written"):
         return []
     plan["clarification_written"] = True
-    conclusions, lines = [], []
+    conclusions, unresolved, lines = [], [], []
     for q in questions:
-        if q["status"] in ("answered", "default_accepted"):
-            tag = "采纳建议默认" if q["status"] == "default_accepted" else "回答"
+        if q["status"] == "answered" and (q.get("answer") or "").strip():
+            # 只有人工明确回答的口径才作为正式澄清结论并沉淀知识草案
             conclusions.append(f"{q['question']} → {q['answer']}")
-            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - {tag}：{q['answer']}")
+            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 人工确认：{q['answer']}")
+        elif q["status"] == "default_accepted" and q.get("severity") != "high" and (q.get("answer") or "").strip():
+            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 参考思路（未入知识库）：{q['answer']}")
+            unresolved.append(f"{q['id']} {q['question']}（暂按参考：{q['answer']}，待确认）")
         elif q["status"] == "deferred":
-            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 暂不处理（留痕）{q['answer']}")
+            note = f"：{q['answer']}" if q.get("answer") else ""
+            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 待业务确认（TBD，留痕）{note}")
+            unresolved.append(f"{q['id']} {q['question']}（待业务确认）")
         elif force:
-            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 未回答，带疑问继续（强制跳过留痕）")
+            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 待业务确认（带疑问继续，强制跳过留痕）")
+            unresolved.append(f"{q['id']} {q['question']}（带疑问继续，待确认）")
         else:
-            # 未 force 时只有中/低严重疑问能带到生成阶段，不误写成强制跳过
-            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 未回答（不阻断生成，留痕待后续澄清）")
+            lines.append(f"- {q['id']} [{q['severity']}] {q['question']}\n  - 待业务确认（TBD，不阻断生成）")
+            unresolved.append(f"{q['id']} {q['question']}（待确认）")
     plan["clarification_conclusions"] = conclusions
+    plan["unresolved_questions"] = unresolved
     msgs = []
     req_file = plan.get("requirement_file")
     if req_file:
@@ -633,15 +710,22 @@ async def _writeback_clarifications(db, conv, project, plan, force):
 
 async def _generate(db, conv, project):
     plan = json.loads(conv.pending_plan_json)
+    _set_conv_progress(conv.id, 0, "正在将澄清记录写回需求文档并生成知识草案…")
     msgs = await _writeback_clarifications(db, conv, project, plan, bool(plan.get("force_continue")))
     msgs += await _persist_requirement_points(db, conv, project, plan)
     conv.pending_plan_json = json.dumps(plan, ensure_ascii=False)
     db.commit()
     started = time.time()
-    payloads, tool_calls = await ai.generate_payloads(Path(project.asset_repo_path), plan)
+    total_items = len(plan.get("items") or [])
+    _set_conv_progress(conv.id, 2, f"正在调用大模型生成功能用例草案（共 {total_items or '若干'} 项）…")
+    payloads, tool_calls = await ai.generate_payloads(
+        Path(project.asset_repo_path), plan,
+        progress_cb=lambda idx, msg: _set_conv_progress(conv.id, idx, msg))
+    payloads = _strip_replacement_chars(payloads)
     run = _record_run(db, conv, "writer", tool_calls, started)
     created = []
-    for payload in payloads:
+    for idx, payload in enumerate(payloads, 1):
+        _set_conv_progress(conv.id, 3, f"正在执行门禁校验与审稿（第 {idx}/{len(payloads)} 条）…")
         draft = await draft_svc.create_draft(db, project, plan["intent"], payload,
                                              conversation_id=conv.id, heal=True)
         created.append(draft)

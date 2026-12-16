@@ -1,0 +1,678 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/open/info:
+    post:
+      summary: 开户记录详情
+      deprecated: false
+      description: >-
+        只读。reviewStage：1 一审详情（审核时间取 first_check_at）；2 二审（取 second_check_at）。返回
+        collectInfo、rejectPageList 与四模块 modules。不做通过/驳回。cancelledAt
+        为用户平台注销时间（毫秒，0 未注销）。权限位 POST:/api/v1/admin/open/info。
+      tags:
+        - AppAdmin/开户
+        - AppAdmin/开户
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录 token，引用全局变量 appAdminToken
+          required: false
+          example: '{{appAdminToken}}'
+          schema:
+            type: string
+            default: '{{appAdminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  title: 工单 id
+                reviewStage:
+                  type: integer
+                  title: 1 一审 2 二审，默认 1
+              x-apifox-orders:
+                - id
+                - reviewStage
+            example:
+              id: 1
+              reviewStage: 1
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    properties:
+                      info:
+                        type: object
+                        title: 开户记录
+                        properties:
+                          id:
+                            type: integer
+                            title: 工单 id
+                          userCode:
+                            type: string
+                            title: 用户编号
+                          accountNo:
+                            type: string
+                            title: 柜台账户号，未开户为空
+                          openStatus:
+                            type: integer
+                            title: 2填写中 7待一审 8一审驳回 9待二审 10二审驳回 12已开户 14一审拒绝 15二审拒绝
+                          countryCode:
+                            type: string
+                            title: 区号
+                          legalizeType:
+                            type: integer
+                            title: 固定 0
+                          type:
+                            type: integer
+                            title: 1现金 2保证金
+                          userType:
+                            type: integer
+                            title: 固定 0
+                          realName:
+                            type: string
+                            title: 中文姓名（列表脱敏）
+                          englishName:
+                            type: string
+                            title: 英文姓名（列表脱敏）
+                          idCard:
+                            type: string
+                            title: 证件号
+                          mobile:
+                            type: string
+                            title: 手机
+                          email:
+                            type: string
+                            title: 邮箱
+                          openTime:
+                            type: integer
+                            title: 开户时间（毫秒）= second_check_at，未开户为 0
+                          createTime:
+                            type: integer
+                            title: 申请开户时间（毫秒）= 工单 created_at
+                          updateTime:
+                            type: integer
+                            title: 更新时间（毫秒）
+                          firstCheckTime:
+                            type: integer
+                            title: 一审时间（毫秒）
+                          secondCheckTime:
+                            type: integer
+                            title: 二审时间（毫秒）
+                          registerTime:
+                            type: integer
+                            title: 用户注册时间（毫秒，来自 user.created_at）
+                          firstChecker:
+                            type: string
+                            title: 一审审核人；无人工时固定 Sumsub
+                          openDurationDays:
+                            type: integer
+                            title: 详情页开户时长（天）
+                          collectInfo:
+                            type: object
+                            title: 用户提交资料
+                            properties:
+                              id:
+                                type: integer
+                                title: 工单 id
+                              accountId:
+                                type: integer
+                                title: 工单 id
+                              realName:
+                                type: string
+                                title: 姓名
+                              firstName:
+                                type: string
+                                title: 名
+                              lastName:
+                                type: string
+                                title: 姓
+                              idCard:
+                                type: string
+                                title: 证件号
+                              birthday:
+                                type: string
+                                title: 生日
+                              nationality:
+                                type: string
+                                title: 国籍
+                              mobile:
+                                type: string
+                                title: 手机
+                              email:
+                                type: string
+                                title: 邮箱
+                              address:
+                                type: string
+                                title: 地址
+                              workStatus:
+                                type: string
+                                title: 工作状态
+                              income:
+                                type: string
+                                title: 收入
+                              netAsset:
+                                type: string
+                                title: 净资产，金额为 string
+                              fundSource:
+                                type: string
+                                title: 资金来源
+                              investObj:
+                                type: string
+                                title: 投资目的
+                              riskLevel:
+                                type: string
+                                title: 风险等级
+                              cardFrontUrl:
+                                type: string
+                                title: 证件正面
+                              cardBackedUrl:
+                                type: string
+                                title: 证件背面
+                              signature:
+                                type: string
+                                title: 签名图
+                              createTime:
+                                type: integer
+                                title: 创建时间（毫秒）
+                              updateTime:
+                                type: integer
+                                title: 更新时间（毫秒）
+                              faceUrl:
+                                type: string
+                                title: 人脸/视频
+                              bankCardNo:
+                                type: string
+                                title: 银行卡号
+                              sex:
+                                type: integer
+                                title: 性别
+                              isBeneficialOwner:
+                                type: string
+                                title: 是否实益拥有人
+                              countryCode:
+                                type: string
+                                title: 区号
+                            x-apifox-orders:
+                              - id
+                              - accountId
+                              - realName
+                              - firstName
+                              - lastName
+                              - idCard
+                              - birthday
+                              - nationality
+                              - mobile
+                              - email
+                              - address
+                              - workStatus
+                              - income
+                              - netAsset
+                              - fundSource
+                              - investObj
+                              - riskLevel
+                              - cardFrontUrl
+                              - cardBackedUrl
+                              - signature
+                              - createTime
+                              - updateTime
+                              - faceUrl
+                              - bankCardNo
+                              - sex
+                              - isBeneficialOwner
+                              - countryCode
+                          rejectPageList:
+                            type: array
+                            title: 驳回页，无则为 []
+                            items:
+                              type: object
+                              title: 驳回页
+                              properties:
+                                pageCode:
+                                  type: string
+                                  title: 页码
+                                status:
+                                  type: integer
+                                  title: 页状态
+                                reasonText:
+                                  type: string
+                                  title: 驳回原文
+                              x-apifox-orders:
+                                - pageCode
+                                - status
+                                - reasonText
+                          router:
+                            type: string
+                            title: 固定 2
+                          nationality:
+                            type: string
+                            title: 证件签发国家/地区码
+                          source:
+                            type: integer
+                            title: 1用户自助(Sumsub) 2后台人工录入与审核
+                          appliedTime:
+                            type: integer
+                            title: applied_at（毫秒），0 则同 createTime
+                          modules:
+                            type: object
+                            title: 详情四模块
+                            properties:
+                              application:
+                                type: object
+                                title: 申请信息
+                                properties:
+                                  userCode:
+                                    type: string
+                                    title: VONCI UID
+                                  registerMobile:
+                                    type: string
+                                    title: 注册手机（脱敏）
+                                  registerEmail:
+                                    type: string
+                                    title: 申请邮箱（脱敏，工单/page 采集，非 app_user 注册邮箱）
+                                  nickname:
+                                    type: string
+                                    title: 昵称
+                                  accountType:
+                                    type: integer
+                                    title: 1现金 2保证金
+                                  firstAppliedTime:
+                                    type: integer
+                                    title: 首次申请时间（毫秒）
+                                  openDurationDays:
+                                    type: integer
+                                    title: 开户时长（天，按 PRD 公式）
+                                  auditTimeMs:
+                                    type: integer
+                                    title: 本阶段审核时间（毫秒）
+                                x-apifox-orders:
+                                  - userCode
+                                  - registerMobile
+                                  - registerEmail
+                                  - nickname
+                                  - accountType
+                                  - firstAppliedTime
+                                  - openDurationDays
+                                  - auditTimeMs
+                              personal:
+                                type: object
+                                title: 个人及基础信息
+                                properties:
+                                  identity:
+                                    type: object
+                                    title: 身份
+                                    properties:
+                                      issuingCountry:
+                                        type: string
+                                        title: 签发国
+                                      displayName:
+                                        type: string
+                                        title: 姓名（含拼音，脱敏）
+                                      idCardNo:
+                                        type: string
+                                        title: 证件号（脱敏）
+                                      birthday:
+                                        type: string
+                                        title: 生日
+                                      idCardType:
+                                        type: string
+                                        title: 证件类型
+                                      idAddress:
+                                        type: string
+                                        title: 证件地址
+                                      gender:
+                                        type: string
+                                        title: 性别
+                                      age:
+                                        type: integer
+                                        title: 年龄
+                                      cardFrontUrl:
+                                        type: string
+                                        title: 证件正面 URL，无则 --
+                                      cardBackUrl:
+                                        type: string
+                                        title: 证件反面 URL
+                                      faceUrl:
+                                        type: string
+                                        title: 人脸 URL
+                                      signatureUrl:
+                                        type: string
+                                        title: 签名 URL
+                                    x-apifox-orders:
+                                      - issuingCountry
+                                      - displayName
+                                      - idCardNo
+                                      - birthday
+                                      - idCardType
+                                      - idAddress
+                                      - gender
+                                      - age
+                                      - cardFrontUrl
+                                      - cardBackUrl
+                                      - faceUrl
+                                      - signatureUrl
+                                  contact:
+                                    type: object
+                                    title: 通讯（工单）
+                                    properties:
+                                      mobile:
+                                        type: string
+                                        title: 手机（脱敏）
+                                      residenceCountry:
+                                        type: string
+                                        title: 居住国
+                                      taxCountry:
+                                        type: string
+                                        title: 纳税国
+                                      taxNumber:
+                                        type: string
+                                        title: 纳税编号
+                                      email:
+                                        type: string
+                                        title: 邮箱（脱敏）
+                                    x-apifox-orders:
+                                      - mobile
+                                      - residenceCountry
+                                      - taxCountry
+                                      - taxNumber
+                                      - email
+                                  occupation:
+                                    type: object
+                                    title: 职业
+                                    properties:
+                                      education:
+                                        type: string
+                                        title: 学历
+                                      employmentNature:
+                                        type: string
+                                        title: 职业性质
+                                    x-apifox-orders:
+                                      - education
+                                      - employmentNature
+                                x-apifox-orders:
+                                  - identity
+                                  - contact
+                                  - occupation
+                              finance:
+                                type: object
+                                title: 财务及投资
+                                properties:
+                                  fundSources:
+                                    type: string
+                                    title: 资金来源（展示文案）
+                                  netWorth:
+                                    type: string
+                                    title: 财富净值
+                                  annualIncome:
+                                    type: string
+                                    title: 年收入
+                                  investmentPurpose:
+                                    type: string
+                                    title: 投资目的
+                                  riskTolerance:
+                                    type: string
+                                    title: 风险承受能力
+                                  tradeFrequency:
+                                    type: string
+                                    title: 每月交易次数
+                                  stockExp:
+                                    type: string
+                                    title: 股票经验
+                                  warrantExp:
+                                    type: string
+                                    title: 认股证经验
+                                  structuredExp:
+                                    type: string
+                                    title: 结构性产品经验
+                                  futuresExp:
+                                    type: string
+                                    title: 期货期权经验
+                                  fxGoldExp:
+                                    type: string
+                                    title: 外币黄金经验
+                                  derivativesTrade:
+                                    type: string
+                                    title: 衍生品买卖
+                                  hasDerivativeExp:
+                                    type: string
+                                    title: 是否有衍生品经验
+                                x-apifox-orders:
+                                  - fundSources
+                                  - netWorth
+                                  - annualIncome
+                                  - investmentPurpose
+                                  - riskTolerance
+                                  - tradeFrequency
+                                  - stockExp
+                                  - warrantExp
+                                  - structuredExp
+                                  - futuresExp
+                                  - fxGoldExp
+                                  - derivativesTrade
+                                  - hasDerivativeExp
+                              compliance:
+                                type: object
+                                title: 合规
+                                properties:
+                                  items:
+                                    type: array
+                                    title: 已勾选项
+                                    items:
+                                      type: object
+                                      title: 合规勾选项
+                                      properties:
+                                        key:
+                                          type: string
+                                          title: 字段键
+                                        label:
+                                          type: string
+                                          title: 展示文案
+                                        checked:
+                                          type: boolean
+                                          title: 是否勾选
+                                      x-apifox-orders:
+                                        - key
+                                        - label
+                                        - checked
+                                x-apifox-orders:
+                                  - items
+                            x-apifox-orders:
+                              - application
+                              - personal
+                              - finance
+                              - compliance
+                          cancelledAt:
+                            type: integer
+                            title: 用户平台注销时间（毫秒），0 表示未注销；取自开户单 cancelled_at，无开户单恒为 0
+                        x-apifox-orders:
+                          - id
+                          - userCode
+                          - accountNo
+                          - openStatus
+                          - countryCode
+                          - legalizeType
+                          - type
+                          - userType
+                          - realName
+                          - englishName
+                          - idCard
+                          - mobile
+                          - email
+                          - openTime
+                          - createTime
+                          - updateTime
+                          - firstCheckTime
+                          - secondCheckTime
+                          - registerTime
+                          - firstChecker
+                          - openDurationDays
+                          - collectInfo
+                          - rejectPageList
+                          - router
+                          - nationality
+                          - source
+                          - appliedTime
+                          - modules
+                          - cancelledAt
+                    required:
+                      - info
+                    x-apifox-orders:
+                      - info
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  info:
+                    id: 1
+                    userCode: '2592861881'
+                    accountNo: ''
+                    openStatus: 7
+                    countryCode: '86'
+                    legalizeType: 0
+                    type: 1
+                    userType: 0
+                    realName: 张*
+                    englishName: Z***n
+                    idCard: ''
+                    mobile: 138****0001
+                    email: t***@example.com
+                    openTime: 0
+                    createTime: 1735689600000
+                    updateTime: 1735689600000
+                    firstCheckTime: 0
+                    secondCheckTime: 0
+                    registerTime: 1789213004177
+                    firstChecker: Sumsub
+                    openDurationDays: 0
+                    collectInfo:
+                      id: 1
+                      accountId: 1
+                      realName: 张三
+                      firstName: ''
+                      lastName: ''
+                      idCard: ''
+                      birthday: ''
+                      nationality: CN
+                      mobile: '13800000001'
+                      email: test1@example.com
+                      address: ''
+                      workStatus: ''
+                      income: ''
+                      netAsset: ''
+                      fundSource: ''
+                      investObj: ''
+                      riskLevel: ''
+                      cardFrontUrl: ''
+                      cardBackedUrl: ''
+                      signature: ''
+                      createTime: 1735689600000
+                      updateTime: 1735689600000
+                      faceUrl: ''
+                      bankCardNo: ''
+                      sex: 0
+                      isBeneficialOwner: ''
+                      countryCode: '86'
+                    rejectPageList: []
+                    router: '2'
+                    nationality: CN
+                    source: 1
+                    appliedTime: 1735689600000
+                    modules:
+                      application:
+                        userCode: '2592861881'
+                        registerMobile: 138****0001
+                        registerEmail: ''
+                        nickname: User 001
+                        accountType: 1
+                        firstAppliedTime: 1735689600000
+                        openDurationDays: 1
+                        auditTimeMs: 1735693200000
+                      personal:
+                        identity:
+                          displayName: 张三 / Zhang San
+                          idCardNo: 110****1234
+                        contact:
+                          mobile: 138****0001
+                          email: t***@example.com
+                        occupation:
+                          education: 本科
+                          employmentNature: 受雇
+                      finance:
+                        fundSources: 薪金
+                        netWorth: 50万-100万
+                      compliance:
+                        items:
+                          - key: agreeTerms
+                            label: 已阅读并同意条款
+                            checked: true
+                    cancelledAt: 0
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/开户
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518480151-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

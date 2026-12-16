@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+import logging
 import re
 from pathlib import Path
 
@@ -11,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from . import ai, cases, contract, gates, git_repo, impacts as impact_svc, knowledge
+
+logger = logging.getLogger(__name__)
 
 
 _KIND_DIR = {"functional_case": ("FC", "functional-cases"),
@@ -312,8 +315,13 @@ def settings_model():
 
 
 async def _run_review(db, repo, draft):
-    """reviewer 独立审稿：失败重试 1 次，再失败标 failed 不阻塞采纳。"""
+    """reviewer 独立审稿：按设计方案仅对功能用例/接口用例调用对应 reviewer；知识/函数草案走门禁校验直接完成。"""
+    if draft.kind not in ("functional_case", "api_case"):
+        draft.review_status = "done"
+        db.commit()
+        return
     payload = json.loads(draft.payload_json)
+    last_err = ""
     for attempt in (1, 2):
         try:
             findings = await ai.review_draft(repo, draft.kind, payload)
@@ -324,9 +332,14 @@ async def _run_review(db, repo, draft):
             draft.review_status = "done"
             db.commit()
             return
-        except Exception:
+        except Exception as exc:
+            last_err = f"{type(exc).__name__}: {exc}"[:300]
+            logger.warning("审稿失败 draft=%s attempt=%s: %s", draft.id, attempt, last_err)
             if attempt == 2:
                 draft.review_status = "failed"
+                gate = json.loads(draft.gate_result_json or "{}")
+                gate["review_error"] = last_err
+                draft.gate_result_json = json.dumps(gate, ensure_ascii=False)
                 db.commit()
 
 
@@ -339,13 +352,16 @@ def _render_safe(draft) -> str:
 
 
 def draft_out(db: Session, draft: models.Draft, with_versions=True) -> dict:
+    gate_data = json.loads(draft.gate_result_json or "{}")
     out = {"id": draft.id, "project_id": draft.project_id, "conversation_id": draft.conversation_id,
            "kind": draft.kind, "target_asset_id": draft.target_asset_id,
            "payload": json.loads(draft.payload_json),
            "payload_text": _render_safe(draft),
-           "gate_result": json.loads(draft.gate_result_json or "{}"),
+           "gate_result": gate_data,
            "diff": json.loads(draft.diff_json) if draft.diff_json else None,
-           "review_status": draft.review_status, "status": draft.status,
+           "review_status": draft.review_status,
+           "review_error": gate_data.get("review_error") or "",
+           "status": draft.status,
            "version": draft.version, "parent_draft_id": draft.parent_draft_id,
            "model_name": draft.model_name, "adopted_commit_hash": draft.adopted_commit_hash,
            "findings": [{"id": f.id, "category": f.category, "target": f.target,

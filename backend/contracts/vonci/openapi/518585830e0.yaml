@@ -1,0 +1,266 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /basic.v1/spread/table/code/list:
+    get:
+      summary: 港股最小变动单位表
+      deprecated: false
+      description: 既有兼容接口。当前没有请求参数，固定返回 HKEX 港股的价格区间与最小变动单位。rows 与 table 内容相同，均需兼容处理。
+      operationId: GetSpreadTableCodeList
+      tags:
+        - MarketData/基础行情
+        - 基础行情
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: 港股最小变动单位表查询结果。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                description: 港股最小变动单位表查询成功响应。当前接口没有业务失败分支。
+                properties:
+                  code:
+                    type: integer
+                    title: 业务状态码。当前 Handler 成功固定为 1。
+                    description: 业务状态码。当前 Handler 成功固定为 1。
+                    enum:
+                      - 1
+                    examples:
+                      - 1
+                  msg:
+                    type: string
+                    title: 响应消息。当前 Handler 成功固定为“操作成功”。
+                    description: 响应消息。当前 Handler 成功固定为“操作成功”。
+                    enum:
+                      - 操作成功
+                    examples:
+                      - 操作成功
+                  data:
+                    type: object
+                    title: 接口业务数据。
+                    description: 接口业务数据。
+                    properties:
+                      list:
+                        type: array
+                        title: 最小变动单位表列表
+                        description: 当前固定返回一个 HKEX 港股最小变动单位表。
+                        items:
+                          type: object
+                          title: 最小变动单位表
+                          description: 一个市场的最小变动单位表。当前固定只有港股 HKEX。
+                          properties:
+                            code:
+                              type: string
+                              title: 市场代码，当前固定为 HKEX。
+                              description: 市场代码，当前固定为 HKEX。
+                              enum:
+                                - HKEX
+                              examples:
+                                - HKEX
+                            name:
+                              type: string
+                              title: 最小变动单位表名称。
+                              description: 最小变动单位表名称。
+                              examples:
+                                - 港股最小变动单位
+                            rows:
+                              type: array
+                              title: 区间列表
+                              description: 最小变动单位区间列表。
+                              items:
+                                type: object
+                                title: 港股最小变动单位区间
+                                description: 一个港股价格区间及对应的最小价格变动单位。
+                                properties:
+                                  priceRange:
+                                    type: string
+                                    title: 价格区间展示文本。
+                                    description: 价格区间展示文本。
+                                    examples:
+                                      - 0.01~0.25
+                                  tickSize:
+                                    type: string
+                                    title: 最小变动单位展示文本。
+                                    description: 最小变动单位展示文本。
+                                    examples:
+                                      - '0.001'
+                                  min:
+                                    type: number
+                                    title: 区间下限，含该价格。
+                                    description: 区间下限，含该价格。
+                                    examples:
+                                      - 0.01
+                                    nullable: true
+                                  max:
+                                    type: number
+                                    title: 区间上限。最高价格区间没有上限时为 null 或字段缺失。
+                                    description: 区间上限。最高价格区间没有上限时为 null 或字段缺失。
+                                    examples:
+                                      - 0.25
+                                    nullable: true
+                                  spread:
+                                    type: number
+                                    title: 该价格区间实际使用的最小变动单位。
+                                    description: 该价格区间实际使用的最小变动单位。
+                                    examples:
+                                      - 0.001
+                                required:
+                                  - priceRange
+                                  - tickSize
+                                  - min
+                                  - spread
+                                x-apifox-orders:
+                                  - priceRange
+                                  - tickSize
+                                  - min
+                                  - max
+                                  - spread
+                            table:
+                              type: array
+                              title: 兼容表格字段
+                              description: 与 rows 内容相同的兼容字段。
+                              items:
+                                type: object
+                                title: 港股最小变动单位区间
+                                description: 一个港股价格区间及对应的最小价格变动单位。
+                                properties:
+                                  priceRange:
+                                    type: string
+                                    title: 价格区间展示文本。
+                                    description: 价格区间展示文本。
+                                    examples:
+                                      - 0.01~0.25
+                                  tickSize:
+                                    type: string
+                                    title: 最小变动单位展示文本。
+                                    description: 最小变动单位展示文本。
+                                    examples:
+                                      - '0.001'
+                                  min:
+                                    type: number
+                                    title: 区间下限，含该价格。
+                                    description: 区间下限，含该价格。
+                                    examples:
+                                      - 0.01
+                                    nullable: true
+                                  max:
+                                    type: number
+                                    title: 区间上限。最高价格区间没有上限时为 null 或字段缺失。
+                                    description: 区间上限。最高价格区间没有上限时为 null 或字段缺失。
+                                    examples:
+                                      - 0.25
+                                    nullable: true
+                                  spread:
+                                    type: number
+                                    title: 该价格区间实际使用的最小变动单位。
+                                    description: 该价格区间实际使用的最小变动单位。
+                                    examples:
+                                      - 0.001
+                                required:
+                                  - priceRange
+                                  - tickSize
+                                  - min
+                                  - spread
+                                x-apifox-orders:
+                                  - priceRange
+                                  - tickSize
+                                  - min
+                                  - max
+                                  - spread
+                          required:
+                            - code
+                            - name
+                            - rows
+                            - table
+                          x-apifox-orders:
+                            - code
+                            - name
+                            - rows
+                            - table
+                        minItems: 1
+                        maxItems: 1
+                    required:
+                      - list
+                    x-apifox-orders:
+                      - list
+                required:
+                  - code
+                  - msg
+                  - data
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+              example:
+                code: 1
+                msg: 操作成功
+                data:
+                  list:
+                    - code: HKEX
+                      name: 港股最小变动单位
+                      rows:
+                        - priceRange: 0.01~0.25
+                          tickSize: '0.001'
+                          min: 0.01
+                          max: 0.25
+                          spread: 0.001
+                      table:
+                        - priceRange: 0.01~0.25
+                          tickSize: '0.001'
+                          min: 0.01
+                          max: 0.25
+                          spread: 0.001
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: MarketData/基础行情
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518585830-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

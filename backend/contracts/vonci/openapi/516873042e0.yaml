@@ -1,0 +1,212 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/help/info:
+    post:
+      summary: 问题详情
+      deprecated: false
+      description: 公网可读，不缓存；每次访问 grpc 累加 hit_num。
+      tags:
+        - AppSystem/帮助中心
+        - AppSystem/帮助中心
+      parameters:
+        - name: Accept-Language
+          in: header
+          description: 多语言偏好：zh-CN（简体）/ tc（繁体）/ en（英文）。帮助中心等内容接口按此返回对应语言；未传默认 zh-CN
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+            default: zh-CN
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  title: 问题 id
+              required:
+                - id
+              x-apifox-orders:
+                - id
+            example:
+              id: 1
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    title: 问题详情
+                    properties:
+                      id:
+                        type: integer
+                        title: 问题 id
+                      typeId:
+                        type: integer
+                        title: 分类 id
+                      hitNum:
+                        type: integer
+                        title: 点击数
+                      sort:
+                        type: integer
+                        title: 排序
+                      createTime:
+                        type: integer
+                        title: 创建时间（秒）
+                      updateTime:
+                        type: integer
+                        title: 更新时间（秒）
+                      title:
+                        type: string
+                        title: 标题，按 Accept-Language 返回
+                      abstract:
+                        type: string
+                        title: 摘要
+                      content:
+                        type: string
+                        title: 正文 HTML
+                      questionTypeInfo:
+                        type: object
+                        title: 问题分类
+                        properties:
+                          id:
+                            type: integer
+                            title: 分类 id
+                          type:
+                            type: integer
+                            title: 1普通问题 2热门问题 3相关问题
+                          sort:
+                            type: integer
+                            title: 排序
+                          icon:
+                            type: string
+                            title: 图标 URL
+                          status:
+                            type: integer
+                            title: 1启用 2禁用
+                          createTime:
+                            type: integer
+                            title: 创建时间（秒）
+                          updateTime:
+                            type: integer
+                            title: 更新时间（秒）
+                          name:
+                            type: string
+                            title: 分类名称，按 Accept-Language 返回对应语言
+                        x-apifox-orders:
+                          - id
+                          - type
+                          - sort
+                          - icon
+                          - status
+                          - createTime
+                          - updateTime
+                          - name
+                    x-apifox-orders:
+                      - id
+                      - typeId
+                      - hitNum
+                      - sort
+                      - createTime
+                      - updateTime
+                      - title
+                      - abstract
+                      - content
+                      - questionTypeInfo
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  id: 1
+                  typeId: 1
+                  hitNum: 0
+                  sort: 1
+                  createTime: 1710000000
+                  updateTime: 1710000000
+                  title: 如何开户
+                  abstract: 摘要
+                  content: <p>正文</p>
+                  questionTypeInfo:
+                    id: 1
+                    type: 1
+                    sort: 1
+                    icon: ''
+                    status: 1
+                    createTime: 1710000000
+                    updateTime: 1710000000
+                    name: 常见问题
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppSystem/帮助中心
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516873042-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

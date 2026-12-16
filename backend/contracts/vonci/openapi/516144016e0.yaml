@@ -1,0 +1,405 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/withdraw/info:
+    post:
+      summary: 查询链上提现详情
+      deprecated: false
+      description: ''
+      tags:
+        - AppAdmin/出入金
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 提现详情请求
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  title: 出金订单主键ID；与orderId二选一
+                orderId:
+                  type: string
+                  title: 出金业务流水号；与id二选一
+              x-apifox-orders:
+                - id
+                - orderId
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一成功响应
+                properties:
+                  code:
+                    type: integer
+                    title: 业务响应码
+                  msg:
+                    type: string
+                    title: 响应文案
+                  data:
+                    type: object
+                    title: 提现详情业务数据
+                    properties:
+                      withdraw:
+                        type: object
+                        title: 链上提现详情
+                        properties:
+                          id:
+                            type: integer
+                            format: int64
+                            title: 出金订单主键ID
+                          serialNo:
+                            type: string
+                            title: 出金业务流水号
+                          userNo:
+                            type: string
+                            title: 用户编号
+                          withdrawType:
+                            type: integer
+                            format: int32
+                            title: 出金类型
+                          channelPayment:
+                            type: string
+                            title: 业务渠道编码
+                          channel:
+                            type: string
+                            title: 子渠道编码
+                          fromRelation:
+                            type: string
+                            title: 来源关联单号
+                          currency:
+                            type: string
+                            title: 出金记账币种
+                          fromCurrency:
+                            type: string
+                            title: 扣款币种编码
+                          fromChain:
+                            type: string
+                            title: 扣款链编码
+                          toCoin:
+                            type: string
+                            title: 提币目标币种编码
+                          toChain:
+                            type: string
+                            title: 提币目标链编码
+                          amount:
+                            type: string
+                            title: 申请出金金额
+                          chargeFee:
+                            type: string
+                            title: 出金手续费
+                          realAmount:
+                            type: string
+                            title: 实际到账金额
+                          rate:
+                            type: string
+                            title: 汇率
+                          exchangeAmount:
+                            type: string
+                            title: 兑换后金额
+                          status:
+                            type: integer
+                            format: int32
+                            title: 出金主状态
+                          statusText:
+                            type: string
+                            title: 出金主状态文案
+                          auditStatus:
+                            type: integer
+                            format: int32
+                            title: 审核子状态
+                          auditStatusText:
+                            type: string
+                            title: 审核子状态文案
+                          auditOperatorId:
+                            type: integer
+                            format: int64
+                            title: 审核人ID
+                          auditOperatorName:
+                            type: string
+                            title: 审核人名称；优先管理员昵称，昵称为空时返回登录名
+                          auditTime:
+                            type: integer
+                            format: int64
+                            title: 审核时间，Unix秒
+                          chainBizStatus:
+                            type: integer
+                            format: int32
+                            title: 链上渠道执行状态
+                          chainBizStatusText:
+                            type: string
+                            title: 链上渠道执行状态文案
+                          receiveAddress:
+                            type: string
+                            title: 用户收款钱包地址
+                          fromAddress:
+                            type: string
+                            title: 平台转出钱包地址
+                          walletCoinId:
+                            type: string
+                            title: 钱包托管币种ID
+                          walletAmount:
+                            type: string
+                            title: 钱包侧提交金额
+                          walletFee:
+                            type: string
+                            title: 钱包渠道手续费
+                          walletOrderNo:
+                            type: string
+                            title: 钱包平台订单号
+                          txHash:
+                            type: string
+                            title: 链上交易哈希
+                          nonce:
+                            type: string
+                            title: 钱包内部交易ID
+                          txTime:
+                            type: integer
+                            format: int64
+                            title: 链上交易时间，Unix秒
+                          lastDepositTime:
+                            type: integer
+                            format: int64
+                            title: 上一笔入金时间，Unix秒
+                          lastDepositSerialNo:
+                            type: string
+                            title: 上一笔入金订单号
+                          cardId:
+                            type: integer
+                            format: int64
+                            title: 用户银行卡ID
+                          systemCardId:
+                            type: integer
+                            format: int64
+                            title: 平台出金银行卡ID
+                          bankCode:
+                            type: string
+                            title: 收款银行编码
+                          successTime:
+                            type: integer
+                            format: int64
+                            title: 打款成功时间，Unix秒
+                          rejectReason:
+                            type: string
+                            title: 驳回原因
+                          remark:
+                            type: string
+                            title: 备注
+                          createdAt:
+                            type: integer
+                            format: int64
+                            title: 创建时间，Unix秒
+                          updatedAt:
+                            type: integer
+                            format: int64
+                            title: 更新时间，Unix秒
+                          accountNo:
+                            type: string
+                            title: 资产账户编号
+                          feeCurrency:
+                            type: string
+                            title: 手续费币种
+                          realName:
+                            type: string
+                            title: 用户实名
+                        x-apifox-orders:
+                          - id
+                          - serialNo
+                          - userNo
+                          - withdrawType
+                          - channelPayment
+                          - channel
+                          - fromRelation
+                          - currency
+                          - fromCurrency
+                          - fromChain
+                          - toCoin
+                          - toChain
+                          - amount
+                          - chargeFee
+                          - realAmount
+                          - rate
+                          - exchangeAmount
+                          - status
+                          - statusText
+                          - auditStatus
+                          - auditStatusText
+                          - auditOperatorId
+                          - auditOperatorName
+                          - auditTime
+                          - chainBizStatus
+                          - chainBizStatusText
+                          - receiveAddress
+                          - fromAddress
+                          - walletCoinId
+                          - walletAmount
+                          - walletFee
+                          - walletOrderNo
+                          - txHash
+                          - nonce
+                          - txTime
+                          - lastDepositTime
+                          - lastDepositSerialNo
+                          - cardId
+                          - systemCardId
+                          - bankCode
+                          - successTime
+                          - rejectReason
+                          - remark
+                          - createdAt
+                          - updatedAt
+                          - accountNo
+                          - feeCurrency
+                          - realName
+                    x-apifox-orders:
+                      - withdraw
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数或业务错误
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 参数或业务错误响应
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码
+                  msg:
+                    type: string
+                    title: 错误文案
+                  data:
+                    title: 空业务数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 未登录响应
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码
+                  msg:
+                    type: string
+                    title: 错误文案
+                  data:
+                    title: 空业务数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 无权限响应
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码
+                  msg:
+                    type: string
+                    title: 错误文案
+                  data:
+                    title: 空业务数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/出入金
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516144016-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

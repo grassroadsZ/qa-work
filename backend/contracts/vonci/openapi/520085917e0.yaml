@@ -1,0 +1,444 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/exchange-rates/detail:
+    post:
+      summary: 汇率查询（新增）
+      deprecated: false
+      description: >-
+        需要权限位
+        POST:/api/v1/admin/asset/exchange-rates/detail。按滑点配置口径返回原始汇率、滑点倍率和实际参与资金计算的汇率。deposit_type
+        / exchange_type / withdraw_type 由 app-counter 按 bizType
+        与币种方向推断，无需传入；bizType=0 时三者均为 0，只命中 biz_type=0 的配置。
+      tags:
+        - AppAdmin/出入金/资金/汇率
+        - 管理端/资金/汇率
+      parameters:
+        - name: Authorization
+          in: header
+          description: 格式：Bearer <token>。
+          required: true
+          example: ''
+          schema:
+            type: string
+            title: 管理端 Bearer 登录令牌。
+        - name: Language
+          in: header
+          description: ''
+          required: false
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetAppAdminAssetExchangeRateRequest'
+            examples:
+              deposit:
+                value:
+                  fromCurrency: USDT
+                  toCurrency: HKD
+                  bizType: 1
+                  channelPayment: nnw
+                summary: 入金（虚拟币入金，nnw 渠道）
+              exchange:
+                value:
+                  fromCurrency: USD
+                  toCurrency: HKD
+                  bizType: 2
+                summary: 兑换（通用配置）
+              withdraw:
+                value:
+                  fromCurrency: HKD
+                  toCurrency: USDT
+                  bizType: 3
+                  channelPayment: TRON
+                summary: 出金（TRON 链）
+              none:
+                value:
+                  fromCurrency: USD
+                  toCurrency: HKD
+                  bizType: 0
+                summary: 无场景（不取场景滑点）
+      responses:
+        '200':
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一成功响应：code 为业务码 200；msg 为结果说明；data 为业务数据；time 为服务器 Unix 秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务码；200 表示成功。
+                  msg:
+                    type: string
+                    title: 业务结果说明。
+                  data:
+                    type: object
+                    title: 汇率查询结果，汇率与资金链路实际参与计算的一致。
+                    properties:
+                      fromCurrency:
+                        type: string
+                        title: 兑出币种编码，已转大写。
+                      toCurrency:
+                        type: string
+                        title: 兑入币种编码，已转大写。
+                      bizType:
+                        type: integer
+                        format: int32
+                        title: 业务场景：0 无场景，1 入金，2 兑换，3 出金。
+                      channelPayment:
+                        type: string
+                        title: 实际用于查询滑点的渠道编码，已去除首尾空格；为空表示只取通用配置。
+                      rate:
+                        type: string
+                        title: 实际参与资金计算的汇率：原始汇率 × 滑点倍率，保留 8 位小数的定点字符串；禁止转为浮点数计算。
+                      baseRate:
+                        type: string
+                        title: 原始汇率（不含滑点），8 位小数的定点字符串。
+                      slippageRate:
+                        type: string
+                        title: 滑点倍率，定点字符串；1 表示不加滑点或未命中配置。
+                      updatedAt:
+                        type: integer
+                        format: int64
+                        title: 原始汇率更新时间，Unix 秒。
+                    required:
+                      - fromCurrency
+                      - toCurrency
+                      - bizType
+                      - channelPayment
+                      - rate
+                      - baseRate
+                      - slippageRate
+                      - updatedAt
+                    x-apifox-orders:
+                      - fromCurrency
+                      - toCurrency
+                      - bizType
+                      - channelPayment
+                      - rate
+                      - baseRate
+                      - slippageRate
+                      - updatedAt
+                    x-apifox-ignore-properties: []
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  fromCurrency: HKD
+                  toCurrency: USDT
+                  bizType: 3
+                  channelPayment: TRON
+                  rate: '0.12564103'
+                  baseRate: '0.12820513'
+                  slippageRate: '0.98'
+                  updatedAt: 1785150000
+                time: 1785150000
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: >-
+            参数错误：缺少必填字段；币种为空、相同或超过 16 个字符；bizType 不在 0～3；channelPayment 超过 32
+            个字符；汇率或滑点配置无效；账户服务返回的业务错误（如该币种方向未配置汇率）。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码，固定 400。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+              example:
+                code: 400
+                msg: bizType 只能为 0（无场景）、1（入金）、2（兑换）、3（出金）
+                data: null
+                time: 1785150000
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或登录令牌无效。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码，固定 401。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+              example:
+                code: 401
+                msg: 未登录
+                data: null
+                time: 1785150000
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 非管理端身份，或当前角色没有该接口权限位。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码，固定 403。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+              example:
+                code: 403
+                msg: 无权限
+                data: null
+                time: 1785150000
+          headers: {}
+          x-apifox-name: ''
+        '500':
+          description: 下游服务尚未发布对应 RPC（Unimplemented）等未预期错误，msg 为兜底文案。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码，固定 500。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+              example:
+                code: 500
+                msg: 服务内部错误
+                data: null
+                time: 1785150000
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 下游服务暂时不可用或调用超时，msg 为兜底文案。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码，固定 503。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+              example:
+                code: 503
+                msg: 服务暂时不可用
+                data: null
+                time: 1785150000
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/出入金/资金/汇率
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-520085917-run
+components:
+  schemas:
+    GetAppAdminAssetExchangeRateRequest:
+      type: object
+      title: 汇率查询条件，场景与渠道口径与汇率滑点配置一致。
+      properties:
+        fromCurrency:
+          type: string
+          title: 兑出币种编码，去除首尾空格后转大写，长度不超过 16。
+        toCurrency:
+          type: string
+          title: 兑入币种编码，去除首尾空格后转大写，长度不超过 16；不能与兑出币种相同。
+        bizType:
+          type: integer
+          format: int32
+          enum:
+            - 0
+            - 1
+            - 2
+            - 3
+          title: >-
+            业务场景，与滑点配置 biz_type 一致：0 无场景（不取场景滑点，只命中 biz_type=0 的配置），1 入金，2 兑换，3
+            出金；0 需显式传，其他值返回参数错误。
+        channelPayment:
+          type: string
+          title: >-
+            渠道编码，对应滑点配置 channel_payment，去除首尾空格，长度不超过
+            32；传入时优先命中该渠道配置，未配置退回通用配置；不传只取通用配置。
+      required:
+        - fromCurrency
+        - toCurrency
+        - bizType
+      x-apifox-orders:
+        - fromCurrency
+        - toCurrency
+        - bizType
+        - channelPayment
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

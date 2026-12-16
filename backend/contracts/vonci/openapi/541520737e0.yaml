@@ -1,0 +1,180 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appsystem/invite/rebate-risk/update:
+    post:
+      summary: 登记用户返佣暂缓决定
+      deprecated: false
+      description: ''
+      operationId: SetAdminAppRebateHold
+      tags:
+        - 邀请与返佣二期/admin/邀请好友返佣/风控
+        - 邀请好友返佣/风控
+      parameters:
+        - name: Authorization
+          in: header
+          description: APP 管理员 Bearer 登录令牌；环境变量 {{token}}
+          required: true
+          example: '{{token}}'
+          schema:
+            type: string
+            default: '{{token}}'
+        - name: Accept-Language
+          in: header
+          description: 响应文案语言；环境变量 {{lang}}，缺省使用服务端默认语言
+          required: false
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 返佣暂缓决定请求
+              required:
+                - userNo
+                - action
+                - decisionNo
+              properties:
+                userNo:
+                  type: string
+                  maxLength: 64
+                  description: 被操作的用户业务编号。
+                  title: 用户编号
+                action:
+                  type: string
+                  enum:
+                    - HOLD
+                    - RELEASE
+                  description: HOLD 设置暂缓，RELEASE 解除暂缓。
+                  title: 风控动作
+                decisionNo:
+                  type: string
+                  maxLength: 64
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$
+                  description: 风控决定单号，同号重试须复用原动作。
+                  title: 决定单号
+              description: 设置或解除用户返佣暂缓的 JSON 请求参数。
+              x-apifox-orders:
+                - userNo
+                - action
+                - decisionNo
+            examples:
+              default:
+                value:
+                  userNo: U-100
+                  action: HOLD
+                  decisionNo: RISK-001
+                summary: 正常请求
+      responses:
+        '200':
+          description: 决定已保存
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一成功响应 {code,msg,data,time}
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    description: 固定为 200。
+                    title: 响应状态码
+                  msg:
+                    type: string
+                    description: 中文结果说明。
+                    title: 结果说明
+                  data:
+                    type: object
+                    title: 返佣暂缓决定结果
+                    required:
+                      - userNo
+                      - held
+                      - decisionNo
+                      - changedAt
+                    properties:
+                      userNo:
+                        type: string
+                        description: 用户业务编号。
+                        title: 用户编号
+                      held:
+                        type: boolean
+                        description: 该决定应用后的用户暂缓状态。
+                        title: 返佣暂缓状态
+                      decisionNo:
+                        type: string
+                        description: 首次保存的风控决定单号。
+                        title: 决定单号
+                      changedAt:
+                        type: integer
+                        format: int64
+                        description: 首次保存决定的 Unix 毫秒。
+                        title: 决定生效时间
+                    description: 本次接口的业务数据。
+                    x-apifox-orders:
+                      - userNo
+                      - held
+                      - decisionNo
+                      - changedAt
+                  time:
+                    type: integer
+                    format: int64
+                    description: 服务器 Unix 秒。
+                    title: 服务器时间
+                description: HTTP 200 成功时的统一响应包装。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 邀请与返佣二期/admin/邀请好友返佣/风控
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-541520737-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

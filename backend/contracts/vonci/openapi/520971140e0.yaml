@@ -1,0 +1,285 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/asset/exchanges/quote:
+    post:
+      summary: 兑换试算
+      deprecated: false
+      description: >-
+        兑换试算。鉴权：用户态鉴权，需已完成开户。兑换页展示手续费、汇率与预计兑入金额，前端只展示本接口返回的金额；计算口径与兑换提交完全一致：汇率 =
+        牌价 × 滑点（USDT 兑换法币取 bizType=1，USD 与 HKD 互换取 bizType=2，保留 8
+        位）；手续费按当前账户的换汇手续费规则以兑出币种计收，按规则取整后再套最低、最高收费，最终保留 4 位；预计兑入金额 =（兑出金额 −
+        手续费）× 汇率，保留 8
+        位。只读，不校验可取余额与待审核兑换，不落单、不冻结；兑换提交时按最新配置重新计算，以兑换提交返回的金额为准。未开户返回 HTTP 200 +
+        code=1301。限频：同一用户每秒最多 10 次，超出返回 400「请求过于频繁，请稍后再试」，兑换试算与出金试算分别计数。
+      operationId: QuoteAppAssetExchange
+      tags:
+        - AppAsset/兑换
+        - 兑换
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: QuoteAppAssetExchangeReq
+              properties:
+                fromCurrency:
+                  type: string
+                  description: 换出币种编码：USD、HKD 或 USDT。
+                  x-go-field: FromCurrency
+                  x-proto-field-number: 1
+                  examples:
+                    - USDT
+                toCurrency:
+                  type: string
+                  description: 换入币种编码：USD 或 HKD；USD 与 HKD 互换，USDT 只能兑换为 USD 或 HKD。
+                  x-go-field: ToCurrency
+                  x-proto-field-number: 2
+                  examples:
+                    - USD
+                amount:
+                  type: string
+                  description: 换出金额，正数定点字符串，最多 8 位小数。
+                  x-go-field: Amount
+                  x-proto-field-number: 3
+                  examples:
+                    - '100'
+              required:
+                - fromCurrency
+                - toCurrency
+                - amount
+              x-apifox-orders:
+                - fromCurrency
+                - toCurrency
+                - amount
+              examples:
+                - fromCurrency: USDT
+                  toCurrency: USD
+                  amount: '100'
+            example:
+              fromCurrency: USDT
+              toCurrency: USD
+              amount: '100'
+      responses:
+        '200':
+          description: 请求成功
+          content:
+            application/json:
+              schema:
+                type: object
+                description: QuoteAppAssetExchangeResp
+                properties:
+                  fromCurrency:
+                    type: string
+                    description: 兑出币种编码。
+                    x-go-field: FromCurrency
+                    x-proto-field-number: 1
+                    examples:
+                      - USDT
+                  toCurrency:
+                    type: string
+                    description: 兑入币种编码。
+                    x-go-field: ToCurrency
+                    x-proto-field-number: 2
+                    examples:
+                      - USD
+                  fromAmount:
+                    type: string
+                    description: 兑出金额，保持定点字符串。
+                    x-go-field: FromAmount
+                    x-proto-field-number: 3
+                    examples:
+                      - '100'
+                  fee:
+                    type: string
+                    description: 兑换手续费，从兑出金额中扣除，保持定点字符串。
+                    x-go-field: Fee
+                    x-proto-field-number: 4
+                    examples:
+                      - '1'
+                  feeCurrency:
+                    type: string
+                    description: 手续费币种，即兑出币种。
+                    x-go-field: FeeCurrency
+                    x-proto-field-number: 5
+                    examples:
+                      - USDT
+                  rate:
+                    type: string
+                    description: 兑换汇率（牌价乘以滑点），保持定点字符串。
+                    x-go-field: Rate
+                    x-proto-field-number: 6
+                    examples:
+                      - '0.99'
+                  toAmount:
+                    type: string
+                    description: 预计兑入金额，等于（兑出金额 − 手续费）× 汇率，保持定点字符串。
+                    x-go-field: ToAmount
+                    x-proto-field-number: 7
+                    examples:
+                      - '98.01'
+                x-apifox-orders:
+                  - fromCurrency
+                  - toCurrency
+                  - fromAmount
+                  - fee
+                  - feeCurrency
+                  - rate
+                  - toAmount
+                examples:
+                  - fromCurrency: USDT
+                    toCurrency: USD
+                    fromAmount: '100'
+                    fee: '1'
+                    feeCurrency: USDT
+                    rate: '0.99'
+                    toAmount: '98.01'
+              example:
+                fromCurrency: USDT
+                toCurrency: USD
+                fromAmount: '100'
+                fee: '1'
+                feeCurrency: USDT
+                rate: '0.99'
+                toAmount: '98.01'
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数错误或业务校验失败
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: >-
+                      错误提示文案：兑换方向不支持（如「toCurrency 仅支持 USD/HKD
+                      法币」）、币种缺失或金额格式错误（如「amount 必须大于
+                      0」）、兑出金额不足以覆盖手续费（「扣除手续费后的兑换金额必须大于 0」）；同一用户每秒调用超过 10
+                      次时为「请求过于频繁，请稍后再试」。
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: toCurrency 仅支持 USD/HKD 法币
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或身份无效
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: unauthenticated
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权限访问
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: permission denied
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 柜台或下游服务不可用，汇率、滑点或手续费规则查询失败
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案，固定为「服务暂时不可用」。
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 服务暂时不可用
+              example:
+                message: 服务暂时不可用
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/兑换
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-520971140-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

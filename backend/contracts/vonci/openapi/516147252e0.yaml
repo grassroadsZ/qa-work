@@ -1,0 +1,202 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/asset/transfer/opt:
+    post:
+      summary: 提交用户资金转入或转出
+      deprecated: false
+      description: >-
+        签名字段：accountNo、action、appId、instrument、merchantIssueAccountNo、orderNo、quantity、symbol、t、timestamp，空值不参与拼接。本地订单按
+        userNo + orderNo 幂等。
+      operationId: optAppAssetTransfer
+      tags:
+        - AppAsset/资金划转
+        - 资金划转
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppAssetTransferOptReq'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppAssetTransferResultResp'
+          headers: {}
+          x-apifox-name: ''
+        default:
+          description: 错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/资金划转
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516147252-run
+components:
+  schemas:
+    AppAssetTransferOptReq:
+      type: object
+      required:
+        - appId
+        - timestamp
+        - sign
+        - t
+        - merchantIssueAccountNo
+        - accountNo
+        - orderNo
+        - quantity
+        - symbol
+        - action
+      properties:
+        appId:
+          type: string
+          description: 商户 AppId。
+        timestamp:
+          type: integer
+          format: int64
+          description: Unix 时间戳，秒或毫秒。
+        sign:
+          type: string
+          description: HMAC-SHA256 参数签名。
+        t:
+          type: string
+          enum:
+            - cash
+            - virtual
+          description: 划转类型：cash 法币资金，virtual 虚拟币。
+        merchantIssueAccountNo:
+          type: string
+          description: 商户绑定资产账户编号。
+        accountNo:
+          type: string
+          description: 用户资产账户编号。
+        orderNo:
+          type: string
+          description: 外部幂等订单号，资金写操作必填。
+        quantity:
+          type: string
+          description: 划转金额，十进制定点字符串。
+        instrument:
+          type: string
+          description: 证券唯一标识，资金类划转不使用。
+        symbol:
+          type: string
+          description: 币种编码。
+        action:
+          type: string
+          enum:
+            - in
+            - out
+          description: 划转动作：in 转入用户，out 转出用户。
+      x-apifox-orders:
+        - appId
+        - timestamp
+        - sign
+        - t
+        - merchantIssueAccountNo
+        - accountNo
+        - orderNo
+        - quantity
+        - instrument
+        - symbol
+        - action
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAssetTransferResultResp:
+      type: object
+      properties:
+        status:
+          type: string
+          description: 订单状态数字字符串：0待处理 1处理中 2成功 3失败 4撤销。
+        statusTx:
+          type: string
+          description: 订单状态文本：waiting/processing/success/failed/canceled，失败时可能返回失败原因。
+      x-apifox-orders:
+        - status
+        - statusTx
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ErrorEnvelope:
+      type: object
+      title: 统一失败响应
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: 业务码。参数校验失败、编码错配维度、阈值顺序不合法等返回 400；未登录返回 401；缺少 role.apis 权限位返回 403。
+        msg:
+          type: string
+          description: 失败原因的中文文案。数据库原始错误不会透出到这里，只进服务端日志。
+        data:
+          type: object
+          description: 失败时为空。
+          x-apifox-orders: []
+          properties: {}
+          x-apifox-ignore-properties: []
+          nullable: true
+        time:
+          type: integer
+          format: int64
+          description: 服务器响应时间，秒级 Unix 时间戳。
+      required:
+        - code
+        - msg
+        - time
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+        - time
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

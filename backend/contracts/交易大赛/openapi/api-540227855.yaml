@@ -1,0 +1,93 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/proxy/adi/delete/app/version:
+    post:
+      summary: 删除热更/APK版本
+      deprecated: false
+      description: 删除热更/APK版本
+      tags:
+        - Admin/系统配置/App版本包
+        - Admin/系统配置/App版本包
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: false
+          example: '{{Authorization}}'
+          schema:
+            type: string
+            default: '{{Authorization}}'
+        - name: Language
+          in: header
+          description: ''
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  title: 版本 id
+              x-apifox-orders:
+                - id
+            example:
+              id: 1
+      responses:
+        '200':
+          x-apifox-ordering: 0
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                  msg:
+                    type: string
+                    title: 响应消息
+                  data:
+                    type: 'null'
+                    title: 响应信息
+                  time:
+                    type: integer
+                    title: 服务器时间
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data: null
+                time: 0
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/系统配置/App版本包
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-540227855-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

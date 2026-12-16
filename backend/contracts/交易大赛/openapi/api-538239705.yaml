@@ -1,0 +1,509 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/user/notifications:
+    post:
+      summary: 消息列表
+      deprecated: false
+      description: >-
+        只查询登录 UID 的消息。可不传请求体或传空对象 {}，默认查询第一页、每页 20 条。group 和 groupType 可组合筛选；非零
+        groupType 必须已登记且属于指定 group。两个游标字段必须同时提供或同时省略。展示语言从 Language
+        请求头读取，缺译文时标题和正文整组回退基础语言。成功空页的 data.list 为 []，不会是 null。
+      operationId: listNotifications
+      tags:
+        - App/apis/用户消息中心
+        - 用户消息中心
+      parameters:
+        - name: Language
+          in: header
+          description: 列表和详情使用的展示语言；如 en-US 映射为 en。未提供或无法识别时依次尝试 Accept-Language 和 zh-CN。
+          required: false
+          example: en-US
+          schema:
+            type: string
+            examples:
+              - en-US
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationListRequest'
+            examples:
+              default:
+                value: {}
+                summary: 默认第一页
+                description: 不传请求体也可获得相同结果。
+              filtered:
+                value:
+                  group: 2
+                  groupType: 201
+                  limit: 20
+                summary: 筛选交易消息
+                description: 只查交易页签下的订单/成交状态通知；展示语言通过 Language 请求头传入。
+              nextPage:
+                value:
+                  cursorCreatedAt: 1794960000
+                  cursorId: 15
+                  limit: 20
+                summary: 继续翻页
+                description: 把上一页的 nextCursorAt、nextCursorId 原样传回；只有 hasMore=true 时继续请求。
+      responses:
+        '200':
+          description: >-
+            成功时业务码 200；非法筛选为业务码 400，数据库查询失败为业务码 500，均可能使用 HTTP 200。查到零条消息仍是
+            code=200、list=[]；code=500 表示真实查询错误，需要核查数据库连接和表结构。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/NotificationPageResponse'
+                  - $ref: '#/components/schemas/BusinessErrorResponse'
+              examples:
+                success:
+                  summary: 第一页通知
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      list:
+                        - id: 15
+                          createdAt: 1794960000
+                          group: 2
+                          groupType: 201
+                          type: 2
+                          contentType: 0
+                          status: 1
+                          language: zh-CN
+                          title: 订单状态更新
+                          content: 请查看订单详情
+                          showTopBanner: false
+                          showPopup: false
+                          showMarquee: false
+                          showExternalNotification: false
+                      nextCursorAt: 1794960000
+                      nextCursorId: 15
+                      hasMore: false
+                    time: 1794960001
+                empty:
+                  summary: 没有消息
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      list: []
+                      nextCursorAt: 0
+                      nextCursorId: 0
+                      hasMore: false
+                    time: 1794960001
+                databaseError:
+                  summary: 数据库查询失败
+                  value:
+                    code: 500
+                    msg: 查询消息失败
+                    data: null
+                    time: 1794960001
+                invalidGroup:
+                  summary: 分类不匹配
+                  value:
+                    code: 400
+                    msg: 消息列表参数无效
+                    data: null
+                    time: 1794960001
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: JWT 中间件拒绝匿名或失效 Token。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - error
+                properties:
+                  error:
+                    type: string
+                    description: 认证失败原因。
+                x-apifox-orders:
+                  - error
+                x-apifox-ignore-properties: []
+              example:
+                error: invalid or expired user token
+          headers: {}
+          x-apifox-name: Unauthorized
+      security: []
+      x-apifox-folder: App/apis/用户消息中心
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-538239705-run
+components:
+  schemas:
+    NotificationListRequest:
+      type: object
+      description: 消息列表筛选和游标。全部字段可选；不传请求体或传 {} 使用默认第一页。
+      properties:
+        group:
+          type: integer
+          format: int32
+          enum:
+            - 0
+            - 1
+            - 2
+            - 3
+            - 4
+            - 5
+            - 6
+            - 7
+            - 8
+          default: 0
+          description: 一级消息类别：0 全部、1 赛事、2 交易、3 奖金、4 自动跟单、5 风控、6 关系变更、7 申请审核、8 返佣；省略按 0 处理。
+          examples:
+            - 2
+        groupType:
+          type: integer
+          format: int32
+          enum:
+            - 0
+            - 101
+            - 102
+            - 201
+            - 202
+            - 301
+            - 401
+            - 402
+            - 501
+            - 601
+            - 602
+            - 701
+            - 702
+            - 801
+          default: 0
+          description: >-
+            二级事件编号；0 或省略不筛选。101 报名结果；102 本人确认参赛后的本期开赛；201 订单/成交变化；202 交易信号；301
+            奖金到账；401 跟单执行；402 跟单状态；501 风控停止；601/602 跟单关系新增/停止；701/702
+            申请/资料审核；801 返佣到账。须与 group 匹配。
+          examples:
+            - 201
+        cursorCreatedAt:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 翻页时填上一页 nextCursorAt（Unix 秒）；须与 cursorId 同时提供，第一页省略。
+          examples:
+            - 1794960000
+        cursorId:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 翻页时填上一页 nextCursorId（消息主键）；须与 cursorCreatedAt 同时提供，第一页省略。
+          examples:
+            - 15
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+          description: 单页最多返回的消息条数；省略默认 20，显式填写须为 1～100。
+          examples:
+            - 20
+      x-apifox-orders:
+        - group
+        - groupType
+        - cursorCreatedAt
+        - cursorId
+        - limit
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    BusinessErrorResponse:
+      allOf:
+        - &ref_0
+          $ref: '#/components/schemas/ResponseMeta'
+        - type: object
+          required:
+            - data
+          properties:
+            code:
+              type: integer
+              format: int32
+              enum:
+                - 400
+                - 404
+                - 500
+              description: 业务错误码。
+            data:
+              type: object
+              description: 失败时固定为 null。
+              x-apifox-orders: []
+              properties: {}
+              x-apifox-ignore-properties: []
+              nullable: true
+          x-apifox-orders:
+            - code
+            - data
+          x-apifox-ignore-properties: []
+      description: HTTP 200 中的业务失败响应。
+      x-apifox-folder: ''
+    ResponseMeta:
+      type: object
+      required:
+        - code
+        - msg
+        - time
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: 响应体业务码；200 成功，400 参数错误，404 消息不存在，500 服务端失败。HTTP 状态通常仍是 200。
+          examples:
+            - 200
+        msg:
+          type: string
+          description: 本次请求的结果说明；失败时为对应错误信息。
+          examples:
+            - 成功
+        time:
+          type: integer
+          format: int64
+          description: 服务端生成响应的 Unix 秒时间戳。
+          examples:
+            - 1794960000
+      x-apifox-orders:
+        - code
+        - msg
+        - time
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    NotificationPageResponse:
+      allOf:
+        - *ref_0
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/NotificationPage'
+          x-apifox-orders:
+            - data
+          x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    NotificationPage:
+      type: object
+      required:
+        - list
+        - nextCursorAt
+        - nextCursorId
+        - hasMore
+      properties:
+        list:
+          type: array
+          description: 当前页消息数组；没有消息时固定返回 []，绝不返回 null。
+          items:
+            $ref: '#/components/schemas/NotificationItem'
+          examples:
+            - []
+        nextCursorAt:
+          type: integer
+          format: int64
+          description: 最后一条消息的 createdAt；空页为 0。仅 hasMore=true 时用于下次请求。
+          examples:
+            - 1794960000
+        nextCursorId:
+          type: integer
+          format: int64
+          description: 最后一条消息的 id；空页为 0。仅 hasMore=true 时用于下次请求。
+          examples:
+            - 15
+        hasMore:
+          type: boolean
+          description: 是否还有下一页；false 时不用再传游标，即使游标值非 0。
+          examples:
+            - false
+      x-apifox-orders:
+        - list
+        - nextCursorAt
+        - nextCursorId
+        - hasMore
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    NotificationItem:
+      type: object
+      required:
+        - id
+        - createdAt
+        - group
+        - groupType
+        - type
+        - contentType
+        - status
+        - language
+        - title
+        - content
+        - showTopBanner
+        - showPopup
+        - showMarquee
+        - showExternalNotification
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 站内消息主键；打开详情和标记已读时传给路径参数 id，不是订单号。
+          examples:
+            - 15
+        createdAt:
+          type: integer
+          format: int64
+          description: 消息生成时间，Unix 秒；与 id 一起组成翻页游标。
+          examples:
+            - 1794960000
+        group:
+          type: integer
+          format: int32
+          enum:
+            - 1
+            - 2
+            - 3
+            - 4
+            - 5
+            - 6
+            - 7
+            - 8
+          description: 一级消息类别：1 赛事、2 交易、3 奖金、4 自动跟单、5 风控、6 关系变更、7 申请审核、8 返佣。
+          examples:
+            - 2
+        groupType:
+          type: integer
+          format: int32
+          enum:
+            - 101
+            - 102
+            - 201
+            - 202
+            - 301
+            - 401
+            - 402
+            - 501
+            - 601
+            - 602
+            - 701
+            - 702
+            - 801
+          description: >-
+            二级业务事件与一级类别固定对应：101 赛事报名结果、102 本人确认参赛后的本期开赛、201 订单/成交变化、202 交易信号、301
+            奖金到账、401 自动跟单执行、402 自动跟单状态、501 跟单风控停止、601/602 跟单关系新增/停止、701/702
+            申请/资料审核、801 返佣到账。
+          examples:
+            - 201
+        type:
+          type: integer
+          format: int32
+          enum:
+            - 1
+            - 2
+            - 3
+            - 4
+            - 5
+            - 6
+            - 7
+          description: 通知家族，由 groupType 固定映射：1 一般通知、2 订单、3 信号、4 结算、5 跟单、6 风控、7 审核。
+          examples:
+            - 2
+        contentType:
+          type: integer
+          format: int32
+          enum:
+            - 0
+          description: 正文呈现方式；0 表示纯文本，不作为 HTML 渲染。
+          examples:
+            - 0
+        status:
+          type: integer
+          format: int32
+          enum:
+            - 1
+            - 2
+          description: 阅读状态：1 未读、2 已读；获取详情不会自动改为已读。
+          examples:
+            - 1
+        language:
+          type: string
+          enum:
+            - zh-CN
+            - zh-HK
+            - en
+            - ja
+            - ko
+            - es
+            - pt-BR
+            - fr
+            - de
+            - ar
+          description: >-
+            本次 title/content 使用的规范语言码；请求 Language/Accept-Language
+            没有对应译文时回退消息基础语言。
+          examples:
+            - zh-CN
+        title:
+          type: string
+          description: 当前 language 对应的消息标题。
+          examples:
+            - 订单状态更新
+        content:
+          type: string
+          description: 当前 language 对应的已脱敏消息正文；纯文本，客户端不得按 HTML 执行。
+          examples:
+            - 请查看订单详情
+        showTopBanner:
+          type: boolean
+          description: 是否提示 APP 顶部横幅；false 表示不显示。
+          examples:
+            - false
+        showPopup:
+          type: boolean
+          description: 是否提示 APP 弹窗；false 表示不显示。
+          examples:
+            - false
+        showMarquee:
+          type: boolean
+          description: 是否提示 APP 跑马灯；false 表示不显示。
+          examples:
+            - false
+        showExternalNotification:
+          type: boolean
+          description: 后续系统通知的展示意图；当前不触发手机原生通知。
+          examples:
+            - false
+      x-apifox-orders:
+        - id
+        - createdAt
+        - group
+        - groupType
+        - type
+        - contentType
+        - status
+        - language
+        - title
+        - content
+        - showTopBanner
+        - showPopup
+        - showMarquee
+        - showExternalNotification
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

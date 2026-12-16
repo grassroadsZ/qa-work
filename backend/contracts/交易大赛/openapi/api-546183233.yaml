@@ -1,0 +1,102 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/public/dev/competition/prize-settlement/run:
+    get:
+      summary: 手动执行赛事榜单结算-顺序四
+      deprecated: false
+      description: >-
+        查询启用且进行中的赛事；当前时间未超过赛事结束时间加24小时时，读取该赛事当前赛期收益榜全部数据，按收益率降序、回撤升序、用户ID升序重新编号，并按赛事ID和用户ID新增或更新
+        competition_prize。接口不限制 WinnerCount，不删除历史用户，不覆盖奖金和支付字段。仅 env=dev 注册。
+      operationId: runCompetitionPrizeSettlement
+      tags:
+        - App/apis/赛事手动触发任务
+        - 开发任务
+      parameters:
+        - name: Language
+          in: header
+          description: 响应文案语种；本开发接口新增失败文案未登记国际化时保持简体中文。
+          required: false
+          example: ''
+          schema:
+            type: string
+            examples:
+              - zh-CN
+        - name: lang
+          in: header
+          description: 兼容语种请求头，Language 为空时生效。
+          required: false
+          example: ''
+          schema:
+            type: string
+            examples:
+              - zh-CN
+        - name: X-Request-ID
+          in: header
+          description: 请求追踪号；缺失或非法时服务端自动生成，不是幂等键。
+          required: false
+          example: ''
+          schema:
+            type: string
+            maxLength: 128
+            examples:
+              - prize-settlement-001
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      responses:
+        '200':
+          description: HTTP 始终返回200；通过响应体 code 区分成功和任务失败。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties: {}
+                  - type: object
+                    properties: {}
+              examples:
+                success:
+                  summary: 任务执行完成
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      task: competition_prize_settlement
+                    time: 1796688000
+                failure:
+                  summary: 任务执行失败
+                  value:
+                    code: 500
+                    msg: 榜单结算失败
+                    data: null
+                    time: 1796688000
+          headers: {}
+          x-apifox-name: ''
+        '404':
+          description: 当前部署环境不是 dev，路由未注册。
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: App/apis/赛事手动触发任务
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-546183233-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

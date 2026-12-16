@@ -1,0 +1,996 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /quote.v2/security/info:
+    get:
+      summary: 证券详情
+      deprecated: false
+      description: "查询单个普通股票、ETF 或指数的行情与证券资料。推荐使用 symbol.market，由服务端证券目录解析 securityType；迁移期兼容 market.securityType.symbol 和 market|securityType|symbol。响应字段裁剪规则见 docs/API_QUOTE_V2_SECURITY_INFO_FIELD_REMOVAL.md。\n\n\ntradingStatus\t含义\n0\t等待开盘\n1\t盘前\n2\t交易中\n3\t盘后\n4\t已收盘\n5\t开盘竞价\n6\t午间休市\n7\t收盘竞价\n8\t停牌\n9\t熔断\n10\t退市"
+      operationId: GetQuoteSecurityInfoV2
+      tags:
+        - MarketData/行情查询
+        - 行情查询
+      parameters:
+        - name: instrument
+          in: query
+          description: >-
+            单个精确标的，推荐格式为 symbol.market，例如
+            AAPL.US、BRK.B.US、00700.HKEX。服务端从最后一个点切分并解析 securityType；输入别名
+            HK/SH/SZ 会规范成 HKEX/SSE/SZSE。迁移期兼容 market.securityType.symbol 和
+            market|securityType|symbol。
+          required: true
+          example: AAPL.US
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: 成功时 data 为证券详情；格式错误时仍为 HTTP 200、code=0、data=null。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    title: 证券详情成功响应
+                    required:
+                      - code
+                      - msg
+                      - data
+                    properties:
+                      code:
+                        type: integer
+                        description: 成功状态码，固定为 1。
+                        enum:
+                          - 1
+                        title: 成功状态码，固定为 1。
+                      msg:
+                        type: string
+                        description: 成功消息，固定为操作成功。
+                        enum:
+                          - 操作成功
+                        title: 成功消息，固定为操作成功。
+                      data:
+                        allOf:
+                          - type: object
+                            title: 证券行情与资料
+                            description: 行情接口返回的稳定证券字段。不同供应商可能附带额外的历史兼容字段。
+                            properties:
+                              name:
+                                type: string
+                                description: 证券名称。
+                                title: 证券名称。
+                                examples:
+                                  - Apple Inc.
+                              amount:
+                                type: number
+                                description: 成交额。
+                                title: 成交额。
+                                examples:
+                                  - 22740000
+                              chg:
+                                type: number
+                                description: 涨跌额。
+                                title: 涨跌额。
+                                examples:
+                                  - 1.8
+                              close:
+                                type: number
+                                description: 前收盘价。
+                                title: 前收盘价。
+                                examples:
+                                  - 187.7
+                              currency:
+                                type: string
+                                description: 计价币种。
+                                title: 计价币种。
+                                examples:
+                                  - USD
+                              gain:
+                                type: number
+                                description: 涨跌幅比例；0.01 表示 1%。
+                                title: 涨跌幅比例；0.01 表示 1%。
+                                examples:
+                                  - 0.0096
+                              high:
+                                type: number
+                                description: 当日最高价。
+                                title: 当日最高价。
+                                examples:
+                                  - 190.1
+                              latestPrice:
+                                type: number
+                                description: 最新价。
+                                title: 最新价。
+                                examples:
+                                  - 189.5
+                              latestTime:
+                                type: integer
+                                format: int64
+                                description: 最新行情 Unix 秒时间。
+                                title: 最新行情 Unix 秒时间。
+                                examples:
+                                  - 1789693200
+                              lotSize:
+                                type: integer
+                                description: 每手股数。
+                                title: 每手股数。
+                                examples:
+                                  - 1
+                              low:
+                                type: number
+                                description: 当日最低价。
+                                title: 当日最低价。
+                                examples:
+                                  - 187.9
+                              market:
+                                type: string
+                                description: 市场代码。
+                                title: 市场代码。
+                                examples:
+                                  - US
+                              open:
+                                type: number
+                                description: 当日开盘价。
+                                title: 当日开盘价。
+                                examples:
+                                  - 188.2
+                              precision:
+                                type: integer
+                                description: 价格小数精度。
+                                title: 价格小数精度。
+                                examples:
+                                  - 2
+                              tag:
+                                type: string
+                                description: 交易所或行情标签。
+                                title: 交易所或行情标签。
+                                examples:
+                                  - NASDAQ
+                              securityStatus:
+                                type: integer
+                                description: 证券状态代码。
+                                title: 证券状态代码。
+                                examples:
+                                  - 1
+                              securityType:
+                                type: string
+                                description: 证券类型：1 普通股票，41/42 ETF，80 指数。
+                                title: 证券类型：1 普通股票，41/42 ETF，80 指数。
+                                examples:
+                                  - '1'
+                              symbol:
+                                type: string
+                                description: 证券代码。
+                                title: 证券代码。
+                                examples:
+                                  - AAPL
+                              volume:
+                                type: integer
+                                description: 成交量。
+                                title: 成交量。
+                                examples:
+                                  - 120000
+                              peTtm:
+                                type: number
+                                description: 滚动市盈率。
+                                title: 滚动市盈率。
+                                examples:
+                                  - 28.4
+                              peStatic:
+                                type: number
+                                description: 静态市盈率。
+                                title: 静态市盈率。
+                                examples:
+                                  - 27.9
+                              pb:
+                                type: number
+                                description: 市净率。
+                                title: 市净率。
+                                examples:
+                                  - 35.2
+                              dividend:
+                                type: number
+                                description: 股息数值。
+                                title: 股息数值。
+                                examples:
+                                  - 0
+                              amplitude:
+                                type: number
+                                description: 振幅比例。
+                                title: 振幅比例。
+                                examples:
+                                  - 0.012
+                              marketValue:
+                                type: number
+                                description: 总市值。
+                                title: 总市值。
+                                examples:
+                                  - 2900000000000
+                              totalShares:
+                                type: integer
+                                description: 总股本。
+                                title: 总股本。
+                                examples:
+                                  - 15000000000
+                              industryPlate:
+                                type: string
+                                description: 所属行业板块。
+                                title: 所属行业板块。
+                                examples:
+                                  - Technology
+                              companyProfile:
+                                type: string
+                                description: 公司简介。
+                                title: 公司简介。
+                                examples:
+                                  - Consumer electronics company
+                              high52w:
+                                type: number
+                                description: 52 周最高价。
+                                title: 52 周最高价。
+                                examples:
+                                  - 199.6
+                              low52w:
+                                type: number
+                                description: 52 周最低价。
+                                title: 52 周最低价。
+                                examples:
+                                  - 124.2
+                              peLyr:
+                                type: number
+                                description: 上一年度市盈率。
+                                title: 上一年度市盈率。
+                                examples:
+                                  - 27.1
+                              turnover:
+                                type: number
+                                description: 换手率。
+                                title: 换手率。
+                                examples:
+                                  - 0.008
+                              floatShare:
+                                type: integer
+                                description: 流通股本。
+                                title: 流通股本。
+                                examples:
+                                  - 14800000000
+                              priceUpLimited:
+                                type: number
+                                description: 涨停价；无涨停限制时通常为 0。
+                                title: 涨停价；无涨停限制时通常为 0。
+                                examples:
+                                  - 0
+                              priceDownLimited:
+                                type: number
+                                description: 跌停价；无跌停限制时通常为 0。
+                                title: 跌停价；无跌停限制时通常为 0。
+                                examples:
+                                  - 0
+                              ptsTtm:
+                                type: number
+                                description: 滚动市销率。
+                                title: 滚动市销率。
+                                examples:
+                                  - 7.2
+                              ptsStatic:
+                                type: number
+                                description: 静态市销率。
+                                title: 静态市销率。
+                                examples:
+                                  - 7.1
+                              pcTtm:
+                                type: number
+                                description: 滚动市现率。
+                                title: 滚动市现率。
+                                examples:
+                                  - 24.2
+                              pcStatic:
+                                type: number
+                                description: 静态市现率。
+                                title: 静态市现率。
+                                examples:
+                                  - 23.9
+                              VWAP:
+                                type: number
+                                description: 成交量加权平均价。
+                                title: 成交量加权平均价。
+                                examples:
+                                  - 188.9
+                              noProfit:
+                                type: string
+                                description: 未盈利标识兼容字段。
+                                title: 未盈利标识兼容字段。
+                                examples:
+                                  - ''
+                              spreadTableCode:
+                                type: string
+                                description: 最小变动单位表代码。
+                                title: 最小变动单位表代码。
+                                examples:
+                                  - HKEX
+                              marketCategory:
+                                type: string
+                                description: 市场分类兼容字段。
+                                title: 市场分类兼容字段。
+                                examples:
+                                  - ''
+                              warrantInfo:
+                                type: object
+                                description: 权证扩展信息；普通证券通常为 null。
+                                additionalProperties:
+                                  type: string
+                                title: 权证扩展信息；普通证券通常为 null。
+                                x-apifox-orders: []
+                                nullable: true
+                              biddingInfo:
+                                type: object
+                                title: 集合竞价行情
+                                description: 集合竞价行情。
+                                properties:
+                                  biddingPrice:
+                                    type: number
+                                    description: 竞价价格。
+                                    title: 竞价价格。
+                                    examples:
+                                      - 189.5
+                                  biddingGain:
+                                    type: number
+                                    description: 竞价涨跌幅比例；0.01 表示 1%。
+                                    title: 竞价涨跌幅比例；0.01 表示 1%。
+                                    examples:
+                                      - 0.01
+                                  biddingChg:
+                                    type: number
+                                    description: 竞价涨跌额。
+                                    title: 竞价涨跌额。
+                                    examples:
+                                      - 1.8
+                                  biddingHigh:
+                                    type: number
+                                    description: 竞价最高价。
+                                    title: 竞价最高价。
+                                    examples:
+                                      - 190.1
+                                  biddingLow:
+                                    type: number
+                                    description: 竞价最低价。
+                                    title: 竞价最低价。
+                                    examples:
+                                      - 187.9
+                                  biddingVolume:
+                                    type: integer
+                                    description: 竞价成交量。
+                                    title: 竞价成交量。
+                                    examples:
+                                      - 12000
+                                  biddingAmount:
+                                    type: number
+                                    description: 竞价成交额。
+                                    title: 竞价成交额。
+                                    examples:
+                                      - 2274000
+                                  biddingTime:
+                                    type: integer
+                                    format: int64
+                                    description: 竞价行情 Unix 秒时间。
+                                    title: 竞价行情 Unix 秒时间。
+                                    examples:
+                                      - 1789693200
+                                x-apifox-orders:
+                                  - biddingPrice
+                                  - biddingGain
+                                  - biddingChg
+                                  - biddingHigh
+                                  - biddingLow
+                                  - biddingVolume
+                                  - biddingAmount
+                                  - biddingTime
+                              futureInfo:
+                                type: object
+                                description: 期货扩展信息；普通证券通常为 null。
+                                additionalProperties:
+                                  type: string
+                                title: 期货扩展信息；普通证券通常为 null。
+                                x-apifox-orders: []
+                                nullable: true
+                              tradeSession:
+                                type: string
+                                description: 当前美股交易时段代码。
+                                title: 当前美股交易时段代码。
+                                examples:
+                                  - regular
+                              tradeSessionName:
+                                type: string
+                                description: 当前美股交易时段中文名称。
+                                title: 当前美股交易时段中文名称。
+                                examples:
+                                  - 盘中
+                              tradeSessionStart:
+                                type: string
+                                description: 当前交易时段开始时间。
+                                title: 当前交易时段开始时间。
+                                examples:
+                                  - '09:30:00'
+                              tradeSessionEnd:
+                                type: string
+                                description: 当前交易时段结束时间。
+                                title: 当前交易时段结束时间。
+                                examples:
+                                  - '16:00:00'
+                              isOutsideRth:
+                                type: boolean
+                                description: 当前是否处于常规交易时段之外。
+                                title: 当前是否处于常规交易时段之外。
+                                examples:
+                                  - false
+                              sessionQuotes:
+                                type: object
+                                title: 美股三个时段行情
+                                description: 美股盘前、盘中和盘后行情。
+                                properties:
+                                  pre:
+                                    type: object
+                                    title: 美股分时段行情
+                                    description: 盘前行情。
+                                    properties:
+                                      session:
+                                        type: string
+                                        description: 时段代码：pre、regular 或 post。
+                                        title: 时段代码：pre、regular 或 post。
+                                        examples:
+                                          - regular
+                                      name:
+                                        type: string
+                                        description: 时段中文名称。
+                                        title: 时段中文名称。
+                                        examples:
+                                          - 盘中
+                                      price:
+                                        type: number
+                                        description: 时段最新价。
+                                        title: 时段最新价。
+                                        examples:
+                                          - 189.5
+                                        nullable: true
+                                      basePrice:
+                                        type: number
+                                        description: 计算涨跌的基准价。
+                                        title: 计算涨跌的基准价。
+                                        examples:
+                                          - 187.7
+                                        nullable: true
+                                      chg:
+                                        type: number
+                                        description: 时段涨跌额。
+                                        title: 时段涨跌额。
+                                        examples:
+                                          - 1.8
+                                        nullable: true
+                                      gain:
+                                        type: number
+                                        description: 时段涨跌幅比例。
+                                        title: 时段涨跌幅比例。
+                                        examples:
+                                          - 0.0096
+                                        nullable: true
+                                      time:
+                                        type: integer
+                                        format: int64
+                                        description: 时段行情 Unix 秒时间。
+                                        title: 时段行情 Unix 秒时间。
+                                        examples:
+                                          - 1789693200
+                                        nullable: true
+                                      volume:
+                                        type: integer
+                                        format: int64
+                                        description: 时段成交量。
+                                        title: 时段成交量。
+                                        examples:
+                                          - 120000
+                                        nullable: true
+                                      amount:
+                                        type: number
+                                        description: 时段成交额。
+                                        title: 时段成交额。
+                                        examples:
+                                          - 22740000
+                                        nullable: true
+                                      high:
+                                        type: number
+                                        description: 时段最高价。
+                                        title: 时段最高价。
+                                        examples:
+                                          - 190.1
+                                        nullable: true
+                                      low:
+                                        type: number
+                                        description: 时段最低价。
+                                        title: 时段最低价。
+                                        examples:
+                                          - 187.9
+                                        nullable: true
+                                    x-apifox-orders:
+                                      - session
+                                      - name
+                                      - price
+                                      - basePrice
+                                      - chg
+                                      - gain
+                                      - time
+                                      - volume
+                                      - amount
+                                      - high
+                                      - low
+                                  regular:
+                                    type: object
+                                    title: 美股分时段行情
+                                    description: 盘中行情。
+                                    properties:
+                                      session:
+                                        type: string
+                                        description: 时段代码：pre、regular 或 post。
+                                        title: 时段代码：pre、regular 或 post。
+                                        examples:
+                                          - regular
+                                      name:
+                                        type: string
+                                        description: 时段中文名称。
+                                        title: 时段中文名称。
+                                        examples:
+                                          - 盘中
+                                      price:
+                                        type: number
+                                        description: 时段最新价。
+                                        title: 时段最新价。
+                                        examples:
+                                          - 189.5
+                                        nullable: true
+                                      basePrice:
+                                        type: number
+                                        description: 计算涨跌的基准价。
+                                        title: 计算涨跌的基准价。
+                                        examples:
+                                          - 187.7
+                                        nullable: true
+                                      chg:
+                                        type: number
+                                        description: 时段涨跌额。
+                                        title: 时段涨跌额。
+                                        examples:
+                                          - 1.8
+                                        nullable: true
+                                      gain:
+                                        type: number
+                                        description: 时段涨跌幅比例。
+                                        title: 时段涨跌幅比例。
+                                        examples:
+                                          - 0.0096
+                                        nullable: true
+                                      time:
+                                        type: integer
+                                        format: int64
+                                        description: 时段行情 Unix 秒时间。
+                                        title: 时段行情 Unix 秒时间。
+                                        examples:
+                                          - 1789693200
+                                        nullable: true
+                                      volume:
+                                        type: integer
+                                        format: int64
+                                        description: 时段成交量。
+                                        title: 时段成交量。
+                                        examples:
+                                          - 120000
+                                        nullable: true
+                                      amount:
+                                        type: number
+                                        description: 时段成交额。
+                                        title: 时段成交额。
+                                        examples:
+                                          - 22740000
+                                        nullable: true
+                                      high:
+                                        type: number
+                                        description: 时段最高价。
+                                        title: 时段最高价。
+                                        examples:
+                                          - 190.1
+                                        nullable: true
+                                      low:
+                                        type: number
+                                        description: 时段最低价。
+                                        title: 时段最低价。
+                                        examples:
+                                          - 187.9
+                                        nullable: true
+                                    x-apifox-orders:
+                                      - session
+                                      - name
+                                      - price
+                                      - basePrice
+                                      - chg
+                                      - gain
+                                      - time
+                                      - volume
+                                      - amount
+                                      - high
+                                      - low
+                                  post:
+                                    type: object
+                                    title: 美股分时段行情
+                                    description: 盘后行情。
+                                    properties:
+                                      session:
+                                        type: string
+                                        description: 时段代码：pre、regular 或 post。
+                                        title: 时段代码：pre、regular 或 post。
+                                        examples:
+                                          - regular
+                                      name:
+                                        type: string
+                                        description: 时段中文名称。
+                                        title: 时段中文名称。
+                                        examples:
+                                          - 盘中
+                                      price:
+                                        type: number
+                                        description: 时段最新价。
+                                        title: 时段最新价。
+                                        examples:
+                                          - 189.5
+                                        nullable: true
+                                      basePrice:
+                                        type: number
+                                        description: 计算涨跌的基准价。
+                                        title: 计算涨跌的基准价。
+                                        examples:
+                                          - 187.7
+                                        nullable: true
+                                      chg:
+                                        type: number
+                                        description: 时段涨跌额。
+                                        title: 时段涨跌额。
+                                        examples:
+                                          - 1.8
+                                        nullable: true
+                                      gain:
+                                        type: number
+                                        description: 时段涨跌幅比例。
+                                        title: 时段涨跌幅比例。
+                                        examples:
+                                          - 0.0096
+                                        nullable: true
+                                      time:
+                                        type: integer
+                                        format: int64
+                                        description: 时段行情 Unix 秒时间。
+                                        title: 时段行情 Unix 秒时间。
+                                        examples:
+                                          - 1789693200
+                                        nullable: true
+                                      volume:
+                                        type: integer
+                                        format: int64
+                                        description: 时段成交量。
+                                        title: 时段成交量。
+                                        examples:
+                                          - 120000
+                                        nullable: true
+                                      amount:
+                                        type: number
+                                        description: 时段成交额。
+                                        title: 时段成交额。
+                                        examples:
+                                          - 22740000
+                                        nullable: true
+                                      high:
+                                        type: number
+                                        description: 时段最高价。
+                                        title: 时段最高价。
+                                        examples:
+                                          - 190.1
+                                        nullable: true
+                                      low:
+                                        type: number
+                                        description: 时段最低价。
+                                        title: 时段最低价。
+                                        examples:
+                                          - 187.9
+                                        nullable: true
+                                    x-apifox-orders:
+                                      - session
+                                      - name
+                                      - price
+                                      - basePrice
+                                      - chg
+                                      - gain
+                                      - time
+                                      - volume
+                                      - amount
+                                      - high
+                                      - low
+                                x-apifox-orders:
+                                  - pre
+                                  - regular
+                                  - post
+                              tradingStatus:
+                                type: integer
+                                description: 归一后的交易状态代码。
+                                title: 归一后的交易状态代码。
+                                examples:
+                                  - 2
+                              tradingStatusName:
+                                type: string
+                                description: 归一后的交易状态名称。
+                                title: 归一后的交易状态名称。
+                                examples:
+                                  - 交易中
+                              tradingStatusTime:
+                                type: integer
+                                format: int64
+                                description: 交易状态参考时间，Unix 毫秒。
+                                title: 交易状态参考时间，Unix 毫秒。
+                                examples:
+                                  - 1789693200000
+                              tradingStatusTimeText:
+                                type: string
+                                description: 交易状态展示时间。
+                                title: 交易状态展示时间。
+                                examples:
+                                  - 09-22 09:30:00
+                              tradingStatusTimeSuffix:
+                                type: string
+                                description: 交易状态时间后缀。
+                                title: 交易状态时间后缀。
+                                examples:
+                                  - EDT
+                              tradingStatusTimeZone:
+                                type: string
+                                description: 交易状态 IANA 时区。
+                                title: 交易状态 IANA 时区。
+                                examples:
+                                  - America/New_York
+                              tradingStatusInfo:
+                                type: object
+                                title: 证券交易状态详情
+                                description: 完整交易状态详情。
+                                properties:
+                                  status:
+                                    type: integer
+                                    description: 交易状态代码。
+                                    title: 交易状态代码。
+                                    examples:
+                                      - 2
+                                  statusName:
+                                    type: string
+                                    description: 交易状态中文名称。
+                                    title: 交易状态中文名称。
+                                    examples:
+                                      - 交易中
+                                  time:
+                                    type: integer
+                                    format: int64
+                                    description: 状态参考时间，Unix 毫秒。
+                                    title: 状态参考时间，Unix 毫秒。
+                                    examples:
+                                      - 1789693200000
+                                  timeText:
+                                    type: string
+                                    description: 按市场时区格式化的状态时间。
+                                    title: 按市场时区格式化的状态时间。
+                                    examples:
+                                      - 09-22 09:30:00
+                                  timeSuffix:
+                                    type: string
+                                    description: 时间展示后缀，例如 EDT 或 CST。
+                                    title: 时间展示后缀，例如 EDT 或 CST。
+                                    examples:
+                                      - EDT
+                                  timeZone:
+                                    type: string
+                                    description: 市场 IANA 时区。
+                                    title: 市场 IANA 时区。
+                                    examples:
+                                      - America/New_York
+                                  timezone:
+                                    type: string
+                                    description: 兼容时区后缀字段。
+                                    title: 兼容时区后缀字段。
+                                    examples:
+                                      - EDT
+                                x-apifox-orders:
+                                  - status
+                                  - statusName
+                                  - time
+                                  - timeText
+                                  - timeSuffix
+                                  - timeZone
+                                  - timezone
+                            additionalProperties: true
+                            x-apifox-orders:
+                              - name
+                              - amount
+                              - chg
+                              - close
+                              - currency
+                              - gain
+                              - high
+                              - latestPrice
+                              - latestTime
+                              - lotSize
+                              - low
+                              - market
+                              - open
+                              - precision
+                              - tag
+                              - securityStatus
+                              - securityType
+                              - symbol
+                              - volume
+                              - peTtm
+                              - peStatic
+                              - pb
+                              - dividend
+                              - amplitude
+                              - marketValue
+                              - totalShares
+                              - industryPlate
+                              - companyProfile
+                              - high52w
+                              - low52w
+                              - peLyr
+                              - turnover
+                              - floatShare
+                              - priceUpLimited
+                              - priceDownLimited
+                              - ptsTtm
+                              - ptsStatic
+                              - pcTtm
+                              - pcStatic
+                              - VWAP
+                              - noProfit
+                              - spreadTableCode
+                              - marketCategory
+                              - warrantInfo
+                              - biddingInfo
+                              - futureInfo
+                              - tradeSession
+                              - tradeSessionName
+                              - tradeSessionStart
+                              - tradeSessionEnd
+                              - isOutsideRth
+                              - sessionQuotes
+                              - tradingStatus
+                              - tradingStatusName
+                              - tradingStatusTime
+                              - tradingStatusTimeText
+                              - tradingStatusTimeSuffix
+                              - tradingStatusTimeZone
+                              - tradingStatusInfo
+                          - type: object
+                            description: 证券详情在通用证券字段基础上使用已裁剪的价格类型结构。
+                            properties:
+                              priceTypeList:
+                                type: array
+                                description: 证券详情可用价格类型列表；子项不含 outsideRthSupported。
+                                items:
+                                  type: object
+                                  title: 证券详情价格类型
+                                  description: >-
+                                    证券详情接口保留的价格类型字段；outsideRthSupported 已按 APP
+                                    使用情况裁剪。
+                                  properties:
+                                    priceType:
+                                      type: integer
+                                      description: 价格类型代码。
+                                      title: 价格类型代码。
+                                      examples:
+                                        - 1
+                                    expireTypeList:
+                                      type: array
+                                      description: 该价格类型支持的有效期代码。
+                                      items:
+                                        type: integer
+                                        description: 有效期代码。
+                                      title: 该价格类型支持的有效期代码。
+                                      examples:
+                                        - - 1
+                                          - 2
+                                  x-apifox-orders:
+                                    - priceType
+                                    - expireTypeList
+                                title: 证券详情可用价格类型列表；子项不含 outsideRthSupported。
+                            x-apifox-orders:
+                              - priceTypeList
+                        description: 已裁剪 APP 不使用字段的证券详情。
+                        title: 已裁剪 APP 不使用字段的证券详情。
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+                  - type: object
+                    title: 标准行情业务失败响应
+                    description: 标准行情接口参数或上游业务失败时仍返回 HTTP 200。
+                    required:
+                      - code
+                      - msg
+                      - data
+                    properties:
+                      code:
+                        type: integer
+                        description: 业务失败状态码，固定为 0。
+                        enum:
+                          - 0
+                        title: 业务失败状态码，固定为 0。
+                        examples:
+                          - 0
+                      msg:
+                        type: string
+                        description: 面向调用方的失败原因。
+                        title: 面向调用方的失败原因。
+                        examples:
+                          - 'invalid instrument: US.AAPL'
+                      data:
+                        type: object
+                        description: 业务失败时固定为 null。
+                        title: 业务失败时固定为 null。
+                        x-apifox-orders: []
+                        examples:
+                          - null
+                        nullable: true
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: MarketData/行情查询
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518918180-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

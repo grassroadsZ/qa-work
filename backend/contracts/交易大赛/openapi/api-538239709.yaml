@@ -1,0 +1,169 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/user/notifications/{id}/read:
+    patch:
+      summary: 单条消息标记已读
+      deprecated: false
+      description: 只更新当前 UID 的消息；重复调用保持已读。不存在或不属于本人返回业务码 404。无请求体。
+      operationId: markNotificationRead
+      tags:
+        - App/apis/用户消息中心
+        - 用户消息中心
+      parameters:
+        - name: id
+          in: path
+          description: 本人消息主键，取自消息列表的 id；不能传业务订单 ID。
+          required: true
+          example: 15
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            examples:
+              - 15
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      responses:
+        '200':
+          description: 成功时业务码 200；ID 无效为业务码 400，不存在为业务码 404，数据库失败为业务码 500。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ReadResponse'
+                  - $ref: '#/components/schemas/BusinessErrorResponse'
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  read: true
+                time: 1794960000
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: JWT 中间件拒绝匿名或失效 Token。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - error
+                properties:
+                  error:
+                    type: string
+                    description: 认证失败原因。
+                x-apifox-orders:
+                  - error
+                x-apifox-ignore-properties: []
+              example:
+                error: invalid or expired user token
+          headers: {}
+          x-apifox-name: Unauthorized
+      security: []
+      x-apifox-folder: App/apis/用户消息中心
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-538239709-run
+components:
+  schemas:
+    BusinessErrorResponse:
+      allOf:
+        - &ref_0
+          $ref: '#/components/schemas/ResponseMeta'
+        - type: object
+          required:
+            - data
+          properties:
+            code:
+              type: integer
+              format: int32
+              enum:
+                - 400
+                - 404
+                - 500
+              description: 业务错误码。
+            data:
+              type: object
+              description: 失败时固定为 null。
+              x-apifox-orders: []
+              properties: {}
+              x-apifox-ignore-properties: []
+              nullable: true
+          x-apifox-orders:
+            - code
+            - data
+          x-apifox-ignore-properties: []
+      description: HTTP 200 中的业务失败响应。
+      x-apifox-folder: ''
+    ResponseMeta:
+      type: object
+      required:
+        - code
+        - msg
+        - time
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: 响应体业务码；200 成功，400 参数错误，404 消息不存在，500 服务端失败。HTTP 状态通常仍是 200。
+          examples:
+            - 200
+        msg:
+          type: string
+          description: 本次请求的结果说明；失败时为对应错误信息。
+          examples:
+            - 成功
+        time:
+          type: integer
+          format: int64
+          description: 服务端生成响应的 Unix 秒时间戳。
+          examples:
+            - 1794960000
+      x-apifox-orders:
+        - code
+        - msg
+        - time
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ReadResponse:
+      allOf:
+        - *ref_0
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              type: object
+              required:
+                - read
+              properties:
+                read:
+                  type: boolean
+                  description: true 表示指定消息现在是已读状态；重复标记也返回 true。
+                  examples:
+                    - true
+              x-apifox-orders:
+                - read
+              x-apifox-ignore-properties: []
+          x-apifox-orders:
+            - data
+          x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

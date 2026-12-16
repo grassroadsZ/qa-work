@@ -1,0 +1,194 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/stocks:
+    get:
+      summary: 选择股票与搜索
+      deprecated: false
+      description: >-
+        对应选股弹窗；服务端自动选择当前赛事，仅查询该赛事、指定市场中已启用的股票。没有当前赛事时返回空列表，按股票代码和 ID
+        升序。切换市场或搜索词时重置页码。
+
+
+        响应示例使用演示数据，按当前代码结构整理；非真实交易结果。
+
+
+        客户端无需传 `competitionId`；服务端统一选择 ID
+        最新、已启用且进行中的赛事。选股、持仓、订单、成交列表没有当前赛事时返回空列表；预览返回业务码
+        400；下单还需校验该赛事实际起止时间。详情按本人记录 ID 查询所属赛事，同一 requestId 重试始终关联原订单。响应中保留
+        competitionId 表示实际归属赛事。
+
+
+        ### 返回字段与 UI 对应
+
+
+        | 返回字段 | 中文名称 | UI 对应位置与使用方式 |
+
+        | --- | --- | --- |
+
+        | `data.list` | 本页列表 | 列表数据源；[] 时展示当前筛选条件下的空状态。 |
+
+        | `data.pageNum` | 当前页码 | 分页器当前页；切换筛选条件时重新请求第 1 页。 |
+
+        | `data.pageSize` | 每页条数 | 分页器每页数量或滚动加载批次大小。 |
+
+        | `data.total` | 总记录数 | 列表总条数；字符串，例如 "1" 表示共 1 条。 |
+
+        | `data.list[].stockName` | 股票名称 | 股票行主标题及交易表单名称。 |
+
+        | `data.list[].stockCode` | 股票代码 | 股票行副标题及交易表单代码；00700 保留前导零。 |
+
+        | `data.list[].marketName` | 市场名称 | 股票行的“美股/港股”标签，可直接展示。 |
+
+        | `data.list[].currency` | 交易币种 | 价格、金额旁显示 USD/美元或 HKD/港币。 |
+
+        | `data.list[].id` | 股票池记录 ID | 选股记录标识；不是持仓或订单 ID，一般不直接展示。 |
+      operationId: stocks
+      tags:
+        - App/apis/快捷交易
+        - 01 选择股票
+      parameters:
+        - name: market
+          in: query
+          description: 市场：US=美股；HK=港股。
+          required: false
+          example: ''
+          schema:
+            type: string
+            description: 市场：US=美股；HK=港股。
+            enum:
+              - US
+              - HK
+            default: US
+            examples:
+              - US
+        - name: keyword
+          in: query
+          description: 股票名称或代码包含匹配，不区分英文大小写；最多 128 个字符，去首尾空格，空值表示全部。
+          required: false
+          example: ''
+          schema:
+            type: string
+            description: 股票名称或代码包含匹配，不区分英文大小写；最多 128 个字符，去首尾空格，空值表示全部。
+            maxLength: 128
+            examples:
+              - AAPL
+        - name: pageNum
+          in: query
+          description: 页码，从 1 开始，最大 1000000。
+          required: false
+          example: 0
+          schema:
+            type: integer
+            description: 页码，从 1 开始，最大 1000000。
+            default: 1
+            minimum: 1
+            maximum: 1000000
+            examples:
+              - 1
+        - name: pageSize
+          in: query
+          description: 每页条数，范围 1～100。
+          required: false
+          example: 0
+          schema:
+            type: integer
+            description: 每页条数，范围 1～100。
+            default: 20
+            minimum: 1
+            maximum: 100
+            examples:
+              - 20
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      responses:
+        '200':
+          description: 成功时 code=200；业务参数错误、无权限、无记录或幂等冲突也可能使用 HTTP 200，需检查 code。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties: {}
+                  - type: object
+                    properties: {}
+              examples:
+                success:
+                  summary: 选股列表成功
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      pageNum: 1
+                      pageSize: 20
+                      total: '1'
+                      list:
+                        - id: 3
+                          competitionId: 1
+                          market: US
+                          marketName: 美股
+                          stockCode: AAPL
+                          stockName: 苹果
+                          currency: USD
+                    time: 1794794400
+                empty:
+                  summary: 无匹配股票
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      pageNum: 1
+                      pageSize: 20
+                      total: '0'
+                      list: []
+                    time: 1794794400
+                invalidQuery:
+                  summary: 选股参数错误
+                  value:
+                    code: 400
+                    msg: 股票列表查询参数错误
+                    data: null
+                    time: 1794794400
+          headers: {}
+          x-apifox-name: ''
+        '500':
+          description: 服务端或数据库异常。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              examples:
+                serverError:
+                  summary: 服务端查询异常
+                  value:
+                    code: 500
+                    msg: 股票列表查询失败，请稍后重试
+                    data: null
+                    time: 1794794400
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: App/apis/快捷交易
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536971869-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

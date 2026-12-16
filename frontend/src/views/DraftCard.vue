@@ -89,7 +89,9 @@
         </template>
       </template>
       <template #review>
-        <UAlert v-if="draft.review_status === 'failed'" color="error" title="审稿失败（重试1次仍失败），不阻塞采纳" variant="subtle" />
+        <UAlert v-if="draft.review_status === 'failed'" color="error"
+                title="审稿失败（重试1次仍失败），不阻塞采纳"
+                :description="draft.review_error || '未返回具体失败原因，请查看后端日志'" variant="subtle" />
         <p v-else-if="!draft.findings.length">reviewer 无意见。</p>
         <p v-for="f in draft.findings" :key="f.id">
           <UBadge size="sm">{{ f.category }}</UBadge>
@@ -107,14 +109,15 @@
 
     <div v-if="draft.status === 'pending'" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center">
       <template v-if="!editing">
-        <UButton color="primary" variant="solid" :disabled="!draft.gate_result.passed" @click="adopt">采纳落盘</UButton>
-        <UButton color="neutral" variant="outline" @click="startEdit">手动编辑</UButton>
-        <UButton color="error" variant="soft" @click="discard">弃用</UButton>
+        <UButton color="primary" variant="solid" :loading="acting === 'adopt'"
+                 :disabled="!draft.gate_result.passed || !!acting" @click="adopt">采纳落盘</UButton>
+        <UButton color="neutral" variant="outline" :disabled="!!acting" @click="startEdit">手动编辑</UButton>
+        <UButton color="error" variant="soft" :loading="acting === 'discard'" :disabled="!!acting" @click="discard">弃用</UButton>
         <span v-if="!draft.gate_result.passed" class="err-text">门禁 Error 未修复，不可采纳</span>
       </template>
       <template v-else>
-        <UButton color="primary" variant="solid" @click="saveEdit">保存为新版（过门禁+审稿）</UButton>
-        <UButton color="neutral" variant="outline" @click="editing = false">取消</UButton>
+        <UButton color="primary" variant="solid" :loading="acting === 'save'" :disabled="!!acting" @click="saveEdit">保存为新版（过门禁+审稿）</UButton>
+        <UButton color="neutral" variant="outline" :disabled="!!acting" @click="editing = false">取消</UButton>
       </template>
     </div>
     <p v-if="draft.adopted_commit_hash" class="ok-text">commit {{ draft.adopted_commit_hash.slice(0, 8) }}</p>
@@ -134,7 +137,7 @@ const fmtVal = (v) => v === undefined || v === null ? '（空）'
   : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${fmtVal(x)}`).join('；')
   : String(v)
 const emit = defineEmits(['changed'])
-const draft = ref(null), selectedId = ref(null), editing = ref(false)
+const draft = ref(null), selectedId = ref(null), editing = ref(false), acting = ref('')
 const form = ref({}), yamlText = ref(''), apiView = ref('steps')
 const tabItems = computed(() => [
   { label: '内容', slot: 'content' },
@@ -164,6 +167,8 @@ function startEdit() {
   editing.value = true
 }
 async function saveEdit() {
+  if (acting.value) return
+  acting.value = 'save'
   try {
     let body
     if (draft.value.kind === 'knowledge') {
@@ -179,8 +184,10 @@ async function saveEdit() {
     message.success(`已保存为 v${nd.version}`)
     emit('changed')
   } catch (e) { message.error(errText(e)) }
+  finally { acting.value = '' }
 }
 async function adopt() {
+  if (acting.value) return
   try {
     const warnings = draft.value.gate_result.warnings || []
     if (warnings.length) {
@@ -190,17 +197,26 @@ async function adopt() {
         (warnings.length > 2 ? `；其余 ${warnings.length - 2} 项见草案「门禁」页签` : '') +
         '。确认采纳？', 'Warning 确认')
     }
+    acting.value = 'adopt'
     const r = await api.adoptDraft(draft.value.id, true)
     message.success(`已采纳 ${r.file_path}，commit ${r.commit_hash.slice(0, 8)}`)
     emit('changed')
   } catch (e) {
     if (e !== 'cancel') message.error(errText(e))
-  }
+  } finally { acting.value = '' }
 }
 async function discard() {
-  await api.discardDraft(draft.value.id)
-  message.success('已弃用')
-  emit('changed')
+  if (acting.value) return
+  try {
+    await confirm(`确认弃用草案「${draft.value.target_asset_id} ${draft.value.payload?.title || ''}」？弃用后不会落盘。`, '确认弃用')
+  } catch { return }
+  acting.value = 'discard'
+  try {
+    await api.discardDraft(draft.value.id)
+    message.success('已弃用')
+    emit('changed')
+  } catch (e) { message.error(errText(e)) }
+  finally { acting.value = '' }
 }
 </script>
 

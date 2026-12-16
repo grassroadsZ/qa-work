@@ -1,0 +1,174 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/auth/app/analytics/flow/create:
+    post:
+      summary: 创建埋点流程（换取 aj_ 凭据）
+      deprecated: false
+      description: >-
+        进入注册/登录/重置密码页面时调一次，拿到 aj_ 短时凭据交给埋点 SDK；页面上的用户操作由 SDK
+        直接发往采集侧，不要再打回本接口，本接口不记录任何埋点。免登录。同一页面已有未过期的 flowId 时不要重复创建，走
+        flow/refresh。flowTicket 是网关签发的刷新票据，只能刷新自己创建的那条流程。token 约 30
+        分钟有效；expiresAt 是整条流程上限（最长 24 小时），超了要重新创建。SDK 的 endpoint 写成 collector +
+        sdkEndpoint；storageKey 用 auth-flow. 前缀加 flowId，不要和登录后的普通采集队列混用。仅
+        dev/test 注册，pro 请求为 404；采集侧未开通或凭证无效返回 400「埋点认证流程未开启」「埋点服务凭证无效」。同一 IP
+        每分钟最多 10 次，超限 400「请求过于频繁，请稍后再试」。
+      tags:
+        - AppSystem/埋点
+        - AppSystem/埋点
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scene:
+                  type: string
+                  title: 流程场景：register 注册 / login 登录 / reset_password 重置密码
+                  enum:
+                    - register
+                    - login
+                    - reset_password
+                platform:
+                  type: string
+                  title: 端标识，只接受 web 或 flutter；不要传 ios、android
+                  enum:
+                    - web
+                    - flutter
+              required:
+                - scene
+                - platform
+              x-apifox-orders:
+                - scene
+                - platform
+            example:
+              scene: register
+              platform: flutter
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    properties:
+                      flowId:
+                        type: string
+                        title: 流程 UUID；refresh 用它，登录注册接口的 analyticsFlowId 也用它
+                      flowTicket:
+                        type: string
+                        title: 网关签发的刷新票据（ft_ 开头），refresh 时原样回传；等同于这条流程的访问凭据，不要外传
+                      token:
+                        type: string
+                        title: aj_ 短时采集凭据，约 30 分钟；SDK 的 tokenProvider 返回它
+                      collector:
+                        type: string
+                        title: 采集地址，SDK 的 endpoint 写这个值
+                      sdkEndpoint:
+                        type: string
+                        title: SDK 路径，实际 endpoint = collector + sdkEndpoint
+                      tokenExpiresAt:
+                        type: string
+                        title: aj_ 过期时间，到期前调 refresh
+                      expiresAt:
+                        type: string
+                        title: 整条流程过期时间，最长 24 小时
+                    required:
+                      - flowId
+                      - flowTicket
+                      - token
+                      - collector
+                      - sdkEndpoint
+                      - tokenExpiresAt
+                      - expiresAt
+                    x-apifox-orders:
+                      - flowId
+                      - flowTicket
+                      - token
+                      - collector
+                      - sdkEndpoint
+                      - tokenExpiresAt
+                      - expiresAt
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  flowId: 86aa0d58-d995-402f-9d3b-792b82db4258
+                  flowTicket: ft_9Xk2mQ7pR4tV1wZ8nB5cL3dF6hJ0sA
+                  token: aj_2f8b1c4d5e6a7b8c9d0e1f2a3b4c5d6e
+                  collector: https://analytics-test.vonci.work/collector
+                  sdkEndpoint: /v1/auth-journeys/86aa0d58-d995-402f-9d3b-792b82db4258
+                  tokenExpiresAt: '2026-10-22T08:10:00Z'
+                  expiresAt: '2026-10-23T07:40:00Z'
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppSystem/埋点
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-527318266-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []
