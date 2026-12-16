@@ -1,0 +1,249 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /basic.v1/ETFs:
+    get:
+      summary: ETF 列表
+      deprecated: false
+      description: >-
+        既有 ETF 列表接口。优先读取证券基础信息快照，缺失时尝试查询 iTick；最终统一返回精简证券字段。上游不可用或没有匹配数据时返回成功和空
+        list。
+      operationId: ListBasicETFs
+      tags:
+        - MarketData/基础行情
+        - 基础行情
+      parameters:
+        - name: market
+          in: query
+          description: >-
+            市场筛选。Ranking 使用 marketType：HK、US、CN；为空时合并 HKEX 与 US。ETFs 使用
+            market：为空时合并 HKEX 与 US。
+          required: false
+          example: HKEX
+          schema:
+            type: string
+        - name: securityType
+          in: query
+          description: 证券类型代码。优先级高于 type；缺失时默认 41。ETF 类型会规范为 41。
+          required: false
+          example: '41'
+          schema:
+            type: string
+            default: '41'
+        - name: type
+          in: query
+          description: 兼容的证券类型别名。仅当 securityType 未传时生效。
+          required: false
+          example: '41'
+          schema:
+            type: string
+        - name: field
+          in: query
+          description: >-
+            排序指标。常用
+            gain、volume、amount/turnover、latestPrice/price、chg；未识别值会按最新价排序。
+          required: false
+          example: gain
+          schema:
+            type: string
+            default: gain
+        - name: order
+          in: query
+          description: 排序方向。ASC 为升序；其他值均按降序处理。field=gain 时 ASC 仅保留下跌项，非 ASC 仅保留上涨项。
+          required: false
+          example: DESC
+          schema:
+            type: string
+            default: DESC
+        - name: page
+          in: query
+          description: 页码。非正整数或无法解析时按 1 处理。
+          required: false
+          example: 1
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          description: 每页条数。非正整数或无法解析时按 20 处理；实现内部最多同步计算前 200 项。
+          required: false
+          example: 20
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: ETF 列表查询结果。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                description: ETF 列表查询成功响应。当前 Handler 将上游或缓存不可用降级为空列表，不返回业务失败体。
+                properties:
+                  code:
+                    type: integer
+                    title: 业务状态码。当前 Handler 成功固定为 1。
+                    description: 业务状态码。当前 Handler 成功固定为 1。
+                    enum:
+                      - 1
+                    examples:
+                      - 1
+                  msg:
+                    type: string
+                    title: 响应消息。当前 Handler 成功固定为“操作成功”。
+                    description: 响应消息。当前 Handler 成功固定为“操作成功”。
+                    enum:
+                      - 操作成功
+                    examples:
+                      - 操作成功
+                  data:
+                    type: object
+                    title: 接口业务数据。
+                    description: 接口业务数据。
+                    properties:
+                      list:
+                        type: array
+                        title: 排行榜列表
+                        description: 当前页的证券列表；无匹配数据时为空数组。
+                        items:
+                          type: object
+                          title: 基础行情榜单项
+                          description: 排行榜或 ETF 列表中的单个证券。按请求指定指标排序后返回。
+                          properties:
+                            market:
+                              type: string
+                              title: 证券市场代码。港股通常为 HKEX，美股为 US。
+                              description: 证券市场代码。港股通常为 HKEX，美股为 US。
+                              examples:
+                                - HKEX
+                            exchange:
+                              type: string
+                              title: 证券交易所代码；港股通常为 HKEX，美股可能为 NASDAQ 等。
+                              description: 证券交易所代码；港股通常为 HKEX，美股可能为 NASDAQ 等。
+                              examples:
+                                - HKEX
+                            securityType:
+                              type: string
+                              title: 证券类型代码。普通股默认 1；ETF 请求会规范为 41。
+                              description: 证券类型代码。普通股默认 1；ETF 请求会规范为 41。
+                              examples:
+                                - '1'
+                            symbol:
+                              type: string
+                              title: 证券代码。
+                              description: 证券代码。
+                              examples:
+                                - '00700'
+                            name:
+                              type: string
+                              title: 证券名称。
+                              description: 证券名称。
+                              examples:
+                                - 腾讯控股
+                            latestPrice:
+                              type: number
+                              title: 最新价。上游行情不可用时可能为 0。
+                              description: 最新价。上游行情不可用时可能为 0。
+                              examples:
+                                - 516.5
+                            gain:
+                              type: number
+                              title: 涨跌幅比例，不是直接百分数；0.0123 表示上涨 1.23%。
+                              description: 涨跌幅比例，不是直接百分数；0.0123 表示上涨 1.23%。
+                              examples:
+                                - 0.0123
+                          required:
+                            - market
+                            - exchange
+                            - securityType
+                            - symbol
+                            - name
+                            - latestPrice
+                            - gain
+                          x-apifox-orders:
+                            - market
+                            - exchange
+                            - securityType
+                            - symbol
+                            - name
+                            - latestPrice
+                            - gain
+                    required:
+                      - list
+                    x-apifox-orders:
+                      - list
+                required:
+                  - code
+                  - msg
+                  - data
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+              example:
+                code: 1
+                msg: 操作成功
+                data:
+                  list:
+                    - market: HKEX
+                      exchange: HKEX
+                      securityType: '1'
+                      symbol: '00700'
+                      name: 腾讯控股
+                      latestPrice: 516.5
+                      gain: 0.0123
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: MarketData/基础行情
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518585828-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

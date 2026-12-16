@@ -1,0 +1,307 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/trade/trades:
+    get:
+      summary: 成交列表
+      deprecated: false
+      description: >-
+        对应成交记录页，逐笔成交展示，日期筛选 filledAt。没有订单状态筛选；传 status>0 返回业务码 400。按成交时间和 ID 倒序。
+
+
+        响应示例使用演示数据，按当前代码结构整理；非真实交易结果。
+
+
+        客户端无需传 `competitionId`；服务端统一选择 ID
+        最新、已启用且进行中的赛事。选股、持仓、订单、成交列表没有当前赛事时返回空列表；预览返回业务码
+        400；下单还需校验该赛事实际起止时间。详情按本人记录 ID 查询所属赛事，同一 requestId 重试始终关联原订单。响应中保留
+        competitionId 表示实际归属赛事。
+
+
+        ### 返回字段与 UI 对应
+
+
+        | 返回字段 | 中文名称 | UI 对应位置与使用方式 |
+
+        | --- | --- | --- |
+
+        | `data.pageNum` | 当前页码 | 分页器当前页；切换筛选条件时重新请求第 1 页。 |
+
+        | `data.pageSize` | 每页条数 | 分页器每页数量或滚动加载批次大小。 |
+
+        | `data.total` | 总记录数 | 列表总条数；字符串，例如 "1" 表示共 1 条。 |
+
+        | `data.list` | 本页列表 | 列表数据源；[] 时展示当前筛选条件下的空状态。 |
+
+        | `data.menu` | 预留分页字段 | 当前为 null，前端无需绑定菜单或筛选项。 |
+
+        | `data.list[].id` | 本地成交 ID | 成交列表行点击进入成交详情的路径参数。 |
+
+        | `data.list[].orderId` | 关联订单 ID | “查看原订单”使用的订单详情路径参数。 |
+
+        | `data.list[].stockName` | 股票名称 | 成交列表/详情主标题；为空时可展示股票代码。 |
+
+        | `data.list[].stockCode` | 股票代码 | 成交列表/详情的股票代码。 |
+
+        | `data.list[].sideName` | 买卖方向名称 | 成交行“买入/卖出”文字，可直接展示。 |
+
+        | `data.list[].sourceName` | 交易来源名称 | 成交列表/详情的来源标签。 |
+
+        | `data.list[].currency` | 成交币种 | 成交价、金额和手续费旁的币种标识。 |
+
+        | `data.list[].price` | 本笔成交价格 | “成交价”，是本次实际成交价格，可与委托价不同。 |
+
+        | `data.list[].quantity` | 本笔成交数量 | “成交数量”，单位股；只代表这一次成交。 |
+
+        | `data.list[].amount` | 本笔成交金额 | “成交金额”，不含手续费；不能直接等同最终扣款或到账金额。 |
+
+        | `data.list[].feeAmount` | 本笔成交手续费 | 成交详情“手续费”，只对应这一次成交。 |
+
+        | `data.list[].filledAt` | 本笔成交时间 | 成交列表时间、详情“成交时间”，按秒级时间戳格式化。 |
+      operationId: trades
+      tags:
+        - App/apis/我的/05 成交
+        - 05 成交
+      parameters:
+        - name: currency
+          in: query
+          description: 币种筛选：ALL=全部；USD=美元；HKD=港币。ALL 不进行汇率换算。
+          required: false
+          example: ''
+          schema:
+            type: string
+            description: 币种筛选：ALL=全部；USD=美元；HKD=港币。ALL 不进行汇率换算。
+            enum:
+              - ALL
+              - USD
+              - HKD
+            default: ALL
+            examples:
+              - ALL
+        - name: market
+          in: query
+          description: 市场：US=美股；HK=港股。 不传表示全部市场。
+          required: false
+          example: ''
+          schema:
+            type: string
+            description: 市场：US=美股；HK=港股。 不传表示全部市场。
+            enum:
+              - US
+              - HK
+            examples:
+              - US
+        - name: stockCode
+          in: query
+          description: 股票代码字符串；港股保留前导零，例如 00700。 精确匹配，不传表示全部股票；最多 32 个字符，去首尾空格。
+          required: false
+          example: ''
+          schema:
+            type: string
+            description: 股票代码字符串；港股保留前导零，例如 00700。 精确匹配，不传表示全部股票；最多 32 个字符，去首尾空格。
+            maxLength: 32
+            examples:
+              - AAPL
+        - name: source
+          in: query
+          description: 来源筛选：0=全部；1=自主交易；2=自动跟单；3=信号交易。不传等同 0。
+          required: false
+          example: 0
+          schema:
+            type: integer
+            description: 来源筛选：0=全部；1=自主交易；2=自动跟单；3=信号交易。不传等同 0。
+            enum:
+              - 0
+              - 1
+              - 2
+              - 3
+            default: 0
+            examples:
+              - 1
+        - name: side
+          in: query
+          description: 买卖筛选：0=全部；1=买入；2=卖出。不传等同 0。
+          required: false
+          example: 0
+          schema:
+            type: integer
+            description: 买卖筛选：0=全部；1=买入；2=卖出。不传等同 0。
+            enum:
+              - 0
+              - 1
+              - 2
+            default: 0
+            examples:
+              - 1
+        - name: startDate
+          in: query
+          description: 开始日期，YYYY-MM-DD，按 UTC+8 当天 00:00:00 起筛选实际成交时间；可单独传。
+          required: false
+          example: ''
+          schema:
+            type: string
+            description: 开始日期，YYYY-MM-DD，按 UTC+8 当天 00:00:00 起筛选实际成交时间；可单独传。
+            format: date
+            examples:
+              - '2026-11-01'
+        - name: endDate
+          in: query
+          description: 结束日期，YYYY-MM-DD，包含 UTC+8 当天全部实际成交；可单独传，不得早于 startDate。
+          required: false
+          example: ''
+          schema:
+            type: string
+            description: 结束日期，YYYY-MM-DD，包含 UTC+8 当天全部实际成交；可单独传，不得早于 startDate。
+            format: date
+            examples:
+              - '2026-11-16'
+        - name: pageNum
+          in: query
+          description: 页码，从 1 开始，最大 1000000。
+          required: false
+          example: 0
+          schema:
+            type: integer
+            description: 页码，从 1 开始，最大 1000000。
+            default: 1
+            minimum: 1
+            maximum: 1000000
+            examples:
+              - 1
+        - name: pageSize
+          in: query
+          description: 每页条数，范围 1～100。
+          required: false
+          example: 0
+          schema:
+            type: integer
+            description: 每页条数，范围 1～100。
+            default: 20
+            minimum: 1
+            maximum: 100
+            examples:
+              - 20
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      responses:
+        '200':
+          description: 成功时 code=200；业务参数错误、无权限、无记录或幂等冲突也可能使用 HTTP 200，需检查 code。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties: {}
+                  - type: object
+                    properties: {}
+              examples:
+                success:
+                  summary: 成交列表成功
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      pageNum: 1
+                      pageSize: 20
+                      total: '1'
+                      list:
+                        - id: 88
+                          orderId: 123
+                          competitionId: 1
+                          brokerTradeId: broker-trade-88
+                          market: US
+                          stockCode: AAPL
+                          stockName: 苹果
+                          currency: USD
+                          side: 1
+                          sideName: 买入
+                          source: 1
+                          sourceName: 自主交易
+                          price: '185.8'
+                          quantity: '0.5'
+                          amount: '92.9'
+                          feeAmount: '1.858'
+                          filledAt: 1794794380
+                      menu: null
+                    time: 1794794400
+                empty:
+                  summary: 没有成交
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      pageNum: 1
+                      pageSize: 20
+                      total: '0'
+                      list: []
+                      menu: null
+                    time: 1794794400
+                unsupportedStatus:
+                  summary: 成交不支持订单状态筛选
+                  value:
+                    code: 400
+                    msg: 成交记录不支持订单状态筛选
+                    data: null
+                    time: 1794794400
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: >-
+            Token 缺失、无效或过期时，JWT 中间件返回 {"error":"invalid or expired user
+            token"}；处理器未识别到身份时返回业务外层 code=401。
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - type: object
+                    properties: {}
+                  - type: object
+                    properties: {}
+              examples:
+                unauthorized:
+                  summary: 登录失效
+                  value:
+                    error: invalid or expired user token
+          headers: {}
+          x-apifox-name: ''
+        '500':
+          description: 服务端或数据库异常。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              examples:
+                serverError:
+                  summary: 服务端查询异常
+                  value:
+                    code: 500
+                    msg: 交易数据查询失败，请稍后重试
+                    data: null
+                    time: 1794794400
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: App/apis/我的/05 成交
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536977799-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

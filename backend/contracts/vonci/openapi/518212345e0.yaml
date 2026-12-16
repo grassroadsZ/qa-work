@@ -1,0 +1,142 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appadmin/admins/create:
+    post:
+      summary: 创建管理员（含 RAS 权限字段）
+      deprecated: false
+      description: >-
+        创建管理员时可同步配置 rasManager 和 rasDataScope。rasManager 只表示该管理员是否可被选择为 RAS
+        渠道客户经理；rasDataScope 才表示 RAS 数据权限。
+      operationId: CreateAppAdmin
+      tags:
+        - AppAdmin/RAS/RAS权限配置
+        - RAS权限配置
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAppAdminWithRasReq'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdResp'
+          headers: {}
+          x-apifox-name: IdResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS权限配置
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518212345-run
+components:
+  schemas:
+    CreateAppAdminWithRasReq:
+      type: object
+      properties:
+        userName:
+          type: string
+          description: 登录名。
+          examples:
+            - ras_manager_01
+        password:
+          type: string
+          description: 初始登录口令；仅在私有环境变量中填写。
+          examples:
+            - '{{adminPassword}}'
+        realName:
+          type: string
+          description: 管理员姓名或昵称。
+          examples:
+            - RAS客户经理
+        avatar:
+          type: string
+          description: 头像 URL。
+        roleIdList:
+          type: array
+          description: 角色 ID 列表；当前兼容逻辑仅取第一个角色。
+          items:
+            type: integer
+            format: int64
+        rasManager:
+          type: integer
+          format: int32
+          description: 是否 RAS 渠道客户经理：0 否，1 是。
+          examples:
+            - 1
+        rasDataScope:
+          type: integer
+          format: int32
+          description: RAS 数据范围：0 无权限，1 本人负责或创建的渠道，2 全部渠道。
+          examples:
+            - 1
+      x-apifox-orders:
+        - userName
+        - password
+        - realName
+        - avatar
+        - roleIdList
+        - rasManager
+        - rasDataScope
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    IdResp:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 记录 ID。
+          examples:
+            - 1
+      x-apifox-orders:
+        - id
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

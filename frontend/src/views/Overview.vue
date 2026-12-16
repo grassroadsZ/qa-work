@@ -47,10 +47,10 @@
             更新于 {{ fmtTime(r.updated_at) }}<span v-if="r.size_bytes"> · {{ fmtSize(r.size_bytes) }}</span></p>
           <p v-if="r.clarifications.total" class="mt-1.5 flex flex-wrap gap-1.5">
             <UBadge size="sm" color="neutral" variant="subtle">评审疑问 {{ r.clarifications.total }} 条</UBadge>
-            <UBadge v-if="r.clarifications.default_accepted" size="sm" color="success" variant="subtle">
-              已采纳默认 {{ r.clarifications.default_accepted }}</UBadge>
             <UBadge v-if="r.clarifications.answered" size="sm" color="success" variant="subtle">
-              已回答 {{ r.clarifications.answered }}</UBadge>
+              人工确认 {{ r.clarifications.answered }}</UBadge>
+            <UBadge v-if="r.clarifications.default_accepted" size="sm" color="neutral" variant="subtle">
+              暂按参考 {{ r.clarifications.default_accepted }}</UBadge>
             <UBadge v-if="r.clarifications.pending" size="sm" color="warning" variant="subtle">
               待业务确认 {{ r.clarifications.pending }}</UBadge>
           </p>
@@ -69,10 +69,10 @@
       <div class="mb-1 flex flex-wrap items-center gap-2">
         <h3>需求评审疑问</h3>
         <UBadge size="sm" color="neutral" variant="subtle">共 {{ data.clarifications.total }} 条</UBadge>
-        <UBadge v-if="data.clarifications.default_accepted" size="sm" color="success" variant="subtle">
-          已采纳默认 {{ data.clarifications.default_accepted }}</UBadge>
         <UBadge v-if="data.clarifications.answered" size="sm" color="success" variant="subtle">
-          已回答 {{ data.clarifications.answered }}</UBadge>
+          人工确认 {{ data.clarifications.answered }}</UBadge>
+        <UBadge v-if="data.clarifications.default_accepted" size="sm" color="neutral" variant="subtle">
+          暂按参考 {{ data.clarifications.default_accepted }}</UBadge>
         <UBadge v-if="data.clarifications.pending" size="sm" color="warning" variant="subtle">
           待业务确认 {{ data.clarifications.pending }}</UBadge>
       </div>
@@ -94,7 +94,7 @@
       <template v-if="settledQuestions.length">
         <button type="button" class="q-toggle" @click="showSettled = !showSettled">
           <UIcon :name="showSettled ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4" />
-          已处理（{{ settledQuestions.length }}）：已采纳默认 / 已回答
+          已处理（{{ settledQuestions.length }}）：人工确认 / 暂按参考
         </button>
         <template v-if="showSettled">
           <div v-for="q in settledQuestions" :key="q.file + q.id" class="q-row">
@@ -124,18 +124,30 @@
 
     <!-- 需求点没覆盖到的 -->
     <section v-if="data.rp_coverage.uncovered.length" class="page-card p-6">
-      <h3 class="mb-3">还没生成能用例的需求点（{{ data.rp_coverage.uncovered.length }}）</h3>
-      <p class="flex flex-wrap gap-1.5">
-        <UBadge v-for="r in data.rp_coverage.uncovered" :key="r.id" size="sm"
-                color="warning" variant="subtle">{{ r.id }} {{ r.title }}</UBadge>
-      </p>
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <h3 style="margin:0">还没生成功能用例的需求点（{{ data.rp_coverage.uncovered.length }}）</h3>
+        <span class="text-[13px] text-[#86868b]">点击可直达需求点页生成草案</span>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button v-for="r in data.rp_coverage.uncovered" :key="r.id" type="button"
+                class="cursor-pointer rounded-full border-0 bg-transparent p-0"
+                @click="$router.push({ path: '/requirement-points', query: { keyword: r.id } })">
+          <UBadge size="sm" color="warning" variant="subtle">{{ r.id }} {{ r.title }}</UBadge>
+        </button>
+      </div>
     </section>
   </div>
-  <p v-else class="muted">加载中…</p>
+  <div v-else class="flex flex-col gap-6" aria-busy="true" aria-label="正在加载项目概览">
+    <USkeleton class="h-10 w-64 max-w-full" />
+    <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+      <USkeleton v-for="i in 6" :key="i" class="h-28 w-full rounded-2xl" />
+    </div>
+    <USkeleton class="h-44 w-full rounded-2xl" />
+  </div>
 
   <!-- 需求原文抽屉 -->
   <USlideover v-model:open="reqOpen" side="right"
-              :ui="{ overlay: 'z-[60]', content: 'z-[60] w-[min(880px,94vw)] max-w-[94vw]' }">
+              :ui="{ overlay: 'z-[60]', content: 'z-[60] w-[min(880px,94vw)] !max-w-[min(880px,94vw)]' }">
     <template #content>
       <div class="flex h-full min-h-0 flex-col bg-white">
         <div class="flex items-start gap-3 border-b border-[#e8e8ed] px-6 py-4">
@@ -277,35 +289,4 @@ onMounted(async () => { if (props.pid) await load() })
 }
 .q-toggle:hover { color: #0e6b5c; }
 
-/* 需求原文 markdown */
-.md-body { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
-.md-body :deep(h2) { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 4px 0 12px; }
-.md-body :deep(h3) { font-size: 16px; margin: 24px 0 8px; }
-.md-body :deep(h4), .md-body :deep(h5), .md-body :deep(h6) { font-size: 14px; margin: 16px 0 6px; }
-.md-body :deep(p) { margin: 8px 0; }
-.md-body :deep(ul), .md-body :deep(ol) { margin: 8px 0; padding-left: 20px; }
-.md-body :deep(ul) { list-style: disc; }
-.md-body :deep(ol) { list-style: decimal; }
-.md-body :deep(li) { margin: 4px 0; }
-.md-body :deep(li.md-sub) { margin-left: 16px; color: #3a3a3c; }
-.md-body :deep(code) {
-  font-family: var(--font-mono); font-size: 12.5px;
-  background: #f5f5f7; border-radius: 6px; padding: 1px 5px;
-}
-.md-body :deep(pre) {
-  background: #f5f5f7; border-radius: 10px; padding: 12px 16px;
-  overflow-x: auto; margin: 12px 0;
-}
-.md-body :deep(blockquote) {
-  border-left: 2px solid #d2d2d7; padding-left: 12px; color: #6e6e73; margin: 12px 0;
-}
-.md-body :deep(hr) { border: 0; border-top: 1px solid #ececf0; margin: 20px 0; }
-.md-body :deep(a) { color: #0e6b5c; }
-.md-body :deep(.md-table-wrap) { overflow-x: auto; margin: 12px 0; border: 1px solid #e8e8ed; border-radius: 10px; }
-.md-body :deep(table) { border-collapse: collapse; width: 100%; font-size: 13px; line-height: 1.55; }
-.md-body :deep(th), .md-body :deep(td) {
-  border-top: 1px solid #ececf0; padding: 8px 12px; text-align: left; vertical-align: top;
-  min-width: 96px;
-}
-.md-body :deep(thead th) { background: #f5f5f7; font-weight: 600; border-top: 0; white-space: nowrap; }
 </style>

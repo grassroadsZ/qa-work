@@ -449,8 +449,8 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None,
                           "testability 可测性（预期不可验证的表述，如及时/正常/合理）、"
                           "risk 风险点（资金冻结/状态流转/并发重复提交/交易时段等金融场景）；"
                           "每项给 severity（high/medium/low）。需要用户拍板的输出 review_questions："
-                          "question + why（为什么重要、影响哪些用例）+ suggested_default（建议默认口径）+ severity，"
-                          "资金口径/异常流/口径冲突类定 high。评审后把需求拆成需求点 requirement_points：每点一个可独立验证的业务规则，含 title/rule（规则摘要）/boundary（边界异常）/source_excerpt（需求原文段落摘录）；用户可在计划卡增删改点。最后输出生成计划 items。"
+                          "question + why（为什么重要、影响哪些用例）+ suggested_default（仅 medium/low 工程细节可给简短参考思路，high 严重度业务/资金/政策/冲突项严禁替用户编造默认答案，suggested_default 必须留空字符串）+ severity，"
+                          "资金口径/数值政策/待确认事项/异常流/口径冲突类定 high。评审后把需求拆成需求点 requirement_points：每点一个可独立验证的业务规则，含 title/rule（规则摘要）/boundary（边界异常）/source_excerpt（需求原文段落摘录）；用户可在计划卡增删改点。最后输出生成计划 items。"
                           f"{SYSTEM_RULES}"),
             tools=_tools(repo, ["search_requirements", "search_knowledge"], captured)),
         "api_planner": Agent(
@@ -463,6 +463,7 @@ def build_agents(repo: Path, captured: dict, report: dict | None = None,
                           f"payload 含 title/preconditions/steps/verification_points[{{id,expect}}]。"
                           f"批量计划平台会逐条调用你：每轮只生成当前条目对应的一条功能用例并提交，"
                           f"requirement_points 只填与本条真正相关的需求点编号，不要把全部需求点挂到一条上；"
+                          f"若计划含 unresolved_questions（待业务确认项），涉及未确认口径的步骤或验证点必须显式标注 [待业务确认]，严禁自行编造具体数值或业务政策；"
                           f"create_draft 返回门禁 Error 时保持同标题修正后重新提交。{SYSTEM_RULES}"),
             tools=_tools(repo, ["get_functional_case", "search_requirements", "search_knowledge", "create_draft"], captured)),
         "fc_reviewer": Agent(
@@ -830,15 +831,15 @@ def _fc_subplan(plan: dict, item: str) -> dict:
     related = [r for r in scored if _overlap_score(
         f"{r.get('title', '')} {r.get('rule', '')}", item) >= 3][:3]
     keep = ("intent", "summary", "apis", "clarifications", "requirement_file",
-            "instruction", "clarification_conclusions", "references",
-            "referenced_files", "knowledge_hits")
+            "instruction", "clarification_conclusions", "unresolved_questions",
+            "references", "referenced_files", "knowledge_hits")
     sub = {k: plan[k] for k in keep if plan.get(k)}
     sub["items"] = [item]
     sub["requirement_points"] = related or points
     return sub
 
 
-async def generate_payloads(repo: Path, plan: dict) -> tuple[list[dict], list]:
+async def generate_payloads(repo: Path, plan: dict, progress_cb=None) -> tuple[list[dict], list]:
     """按计划生成草案 payload 列表。
 
     功能用例批量计划按 items 逐条串行调用 fc_writer（网关限流下不并发），
@@ -852,6 +853,8 @@ async def generate_payloads(repo: Path, plan: dict) -> tuple[list[dict], list]:
         payloads, failures, last_exc = [], [], None
         items = plan["items"]
         for i, item in enumerate(items, 1):
+            if progress_cb:
+                progress_cb(2, f"正在调用大模型生成功能用例草案（第 {i}/{len(items)} 条：{str(item)[:28]}）…")
             captured = {}
             prompt = (f"批量计划共 {len(items)} 条，本轮只生成第 {i} 条功能用例并调 "
                       f"create_draft(kind=\"functional_case\") 提交这一条，不要生成其他条目。"
@@ -1241,9 +1244,12 @@ def _normalize_review(findings: list, questions: list, ctx: dict, mode: str) -> 
                       "severity": f.get("severity") or "medium", "title": f.get("title") or "",
                       "detail": f.get("detail") or "", "evidence": f.get("evidence") or ""})
     for i, q in enumerate(questions or [], 1):
+        sev = q.get("severity") or "medium"
+        # 严格「AI 只提问、人来拍板」：高严重度业务/资金/政策疑问后端强制清空默认口径，不靠模型自觉
+        suggested = "" if sev == "high" else (q.get("suggested_default") or "")
         out_q.append({"id": f"Q{i}", "category": q.get("category") or "completeness",
-                      "severity": q.get("severity") or "medium", "question": q.get("question") or "",
-                      "why": q.get("why") or "", "suggested_default": q.get("suggested_default") or "",
+                      "severity": sev, "question": q.get("question") or "",
+                      "why": q.get("why") or "", "suggested_default": suggested,
                       "status": "pending", "answer": ""})
     for c in ctx.get("conflicts") or []:
         out_f.append({"id": f"F{len(out_f) + 1}", "category": "consistency", "severity": "high",
@@ -1254,7 +1260,7 @@ def _normalize_review(findings: list, questions: list, ctx: dict, mode: str) -> 
                       "question": f"「{c['topic']}」以哪个口径为准？新口径「{c['new_claim']}」"
                                   f"（{c['new_source']}）还是旧口径「{c['existing_claim']}」（{c['existing_source']}）？",
                       "why": "口径不定，相关功能用例的验证点预期无法判定，接口断言也会跟着错",
-                      "suggested_default": "以本轮需求新口径为准，旧知识条目走裁决流程 deprecated",
+                      "suggested_default": "",
                       "status": "pending", "answer": ""})
     return {"ai_mode": mode, "findings": out_f, "questions": out_q}
 

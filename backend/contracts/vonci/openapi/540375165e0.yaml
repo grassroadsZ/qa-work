@@ -1,0 +1,259 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/activity/rules/text:
+    post:
+      summary: 独立获取开户或邀请返佣规则文本
+      deprecated: false
+      description: >-
+        允许游客，按activityType读取当前后台维护的公开文案；不按个人任务回溯旧版文本。已有任务的个人期限、门槛和奖励金额以opening/home返回的冻结规则数据为准；规则文案用于通用流程说明。仅返回纯文本，不读取App基础配置或公开计算参数。语言按Accept-Language选择，未配置回退zh-CN。同一活动配置的同时查询合并后台读取，语言由各请求独立选择；各调用者独立取消，共享读取三秒超时，已完成结果不缓存。
+      operationId: GetAppActivityRuleText
+      tags:
+        - 邀请与返佣二期/app/活动规则
+        - 开户活动与邀请返佣/app/活动规则
+        - app/活动规则
+      parameters:
+        - name: Accept-Language
+          in: header
+          description: 首选语言，可带q权重；缺失或未配置语言回退zh-CN
+          required: false
+          example: ''
+          schema:
+            type: string
+            title: 首选语言
+            description: 首选语言
+            examples:
+              - en-US,en;q=0.9
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 活动规则文本查询请求
+              properties:
+                activityType:
+                  type: string
+                  title: 活动类型标识
+                  description: OPENING=新人开户活动（含一次性KOL加奖）；INVITE=长期邀请返佣。严格使用大写枚举值。
+                  enum:
+                    - OPENING
+                    - INVITE
+              required:
+                - activityType
+              description: 活动规则文本查询请求
+              x-apifox-orders:
+                - activityType
+            examples:
+              opening:
+                value:
+                  activityType: OPENING
+                summary: 开户活动规则
+              invite:
+                value:
+                  activityType: INVITE
+                summary: 邀请返佣规则
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应：状态码、说明、业务数据、服务器时间
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 成功为200；失败时与本operation列出的HTTP状态码对应，按code判断请求结果。
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 结果说明
+                    description: 本次请求结果的可展示文案；成功通常为“成功”，失败时给出原因。文案可随语言环境变化，业务判断使用code。
+                  data:
+                    type: object
+                    title: 按用户语言选择的公开活动规则纯文本
+                    properties:
+                      activityType:
+                        type: string
+                        title: 活动类型标识
+                        description: OPENING=新人开户活动（含一次性KOL加奖）；INVITE=长期邀请返佣。严格使用大写枚举值。
+                        enum:
+                          - OPENING
+                          - INVITE
+                      language:
+                        type: string
+                        title: 实际返回的文案语言
+                        description: 服务端根据Accept-Language权重选择的实际语言；未配置目标语言或缺失语言头时回退zh-CN。
+                        examples:
+                          - zh-CN
+                      content:
+                        type: string
+                        title: 活动规则纯文本
+                        description: 仅返回所选语言的规则文本，可含换行。客户端按纯文本展示；文本内容不作为金额、门槛或返佣计算依据。
+                        examples:
+                          - 开户、入金和首笔交易分别判断。
+                    required:
+                      - activityType
+                      - language
+                      - content
+                    description: 按用户语言选择的公开活动规则纯文本
+                    x-apifox-orders:
+                      - activityType
+                      - language
+                      - content
+                  time:
+                    type: integer
+                    title: 服务端响应时间（Unix秒）
+                    description: 生成本次响应时的Unix秒时间戳。奖励达成、复核、到账等业务时间字段使用Unix毫秒。
+                    format: int64
+                    examples:
+                      - 1795051300
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                description: code、msg、data、time为本接口文档描述的统一包装。请求参数和响应数据字段各按下方定义解释。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 请求参数或业务前置条件无效
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 依赖服务或数据暂不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 邀请与返佣二期/app/活动规则
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-540375165-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

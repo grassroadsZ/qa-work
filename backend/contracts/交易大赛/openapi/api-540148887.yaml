@@ -1,0 +1,302 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/trade/orders/before-create:
+    get:
+      summary: 下单表单查询（新增，原样返回VONCI data）
+      deprecated: false
+      description: >-
+        [create by ai]
+        独立新接口，原/orders/preview保留原逻辑。使用JWT本人app_user的uid和vonci_account_no签名调用POST
+        /api/v1/app/third/competition/orders/before-create，uuid/accountNo不能由客户端切换，额外Query参数忽略。只需market、symbol，可选side、securityType。无需赛事、报名、策略、价格、数量、本地股票池或本地行情。成功data原样透传，保留全部字段、嵌套结构、null、数组、字符串和数字精度，后续新增字段也保留；不改为availableFunds/availableQty或附加本地字段。外层仍为大赛{code,msg,data,time}。复用现有vonci_oauth
+        YAML配置，超时15秒，不自动重试或跟随重定向，响应no-store。上游失败统一503和data=null。只读，不下单不冻结资金。正式POST下单仍只支持原limit/market、DAY/GTC，预览不扩展提交能力。
+      operationId: getOrderBeforeCreate
+      tags:
+        - App/apis/快捷交易
+        - 03 快捷交易
+      parameters:
+        - name: market
+          in: query
+          description: 必填。HK/HKEX港股；US/NASDAQ/NYSE/AMEX美股；兼容大小写和首尾空格，签名前归一为HK或US。
+          required: true
+          example: HK
+          schema:
+            type: string
+            description: 必填。HK/HKEX港股；US/NASDAQ/NYSE/AMEX美股；兼容大小写和首尾空格，签名前归一为HK或US。
+            enum:
+              - HK
+              - HKEX
+              - US
+              - NASDAQ
+              - NYSE
+              - AMEX
+            title: 证券市场
+        - name: symbol
+          in: query
+          description: >-
+            必填股票代码。港股1至5位数字且不能全0，保留前导零，支持HK.前缀和.HK后缀；美股首位字母或数字，共1至32位，可含点、斜线、连字符。首尾空格去除，转大写。
+          required: true
+          example: '00700'
+          schema:
+            type: string
+            description: >-
+              必填股票代码。港股1至5位数字且不能全0，保留前导零，支持HK.前缀和.HK后缀；美股首位字母或数字，共1至32位，可含点、斜线、连字符。首尾空格去除，转大写。
+            maxLength: 32
+            title: 股票代码
+        - name: side
+          in: query
+          description: 买卖方向：1买入、2卖出；不传、空值或0默认1。不接受buy/sell。
+          required: false
+          example: 1
+          schema:
+            type: integer
+            description: 买卖方向：1买入、2卖出；不传、空值或0默认1。不接受buy/sell。
+            format: int32
+            enum:
+              - 0
+              - 1
+              - 2
+            default: 1
+            title: 买卖方向
+        - name: securityType
+          in: query
+          description: 普通股票类型：1或STOCK，兼容大小写；不传或空串默认1。
+          required: false
+          example: '1'
+          schema:
+            type: string
+            description: 普通股票类型：1或STOCK，兼容大小写；不传或空串默认1。
+            enum:
+              - '1'
+              - STOCK
+            default: '1'
+            title: 证券类型
+        - name: Language
+          in: header
+          description: 响应msg语种，优先于lang，默认zh-CN；支持zh-CN、zh-HK、en、ja、ko、es、pt-BR、fr、de、ar。
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+            description: 响应msg语种，优先于lang，默认zh-CN；支持zh-CN、zh-HK、en、ja、ko、es、pt-BR、fr、de、ar。
+            title: 响应语言
+        - name: lang
+          in: header
+          description: 兼容语种请求头，Language为空时生效，取值同Language。
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+            description: 兼容语种请求头，Language为空时生效，取值同Language。
+            title: 兼容响应语言
+        - name: X-Request-ID
+          in: header
+          description: 可选日志追踪号，最多128位字母、数字、点、下划线或短横线；缺失或非法时服务端生成，通过同名响应头返回，不参与业务鉴权。
+          required: false
+          example: before-create-001
+          schema:
+            type: string
+            description: 可选日志追踪号，最多128位字母、数字、点、下划线或短横线；缺失或非法时服务端生成，通过同名响应头返回，不参与业务鉴权。
+            title: 请求追踪编号
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      responses:
+        '200':
+          description: 成功或业务校验失败，HTTP200仍需检查code。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties: {}
+                  - type: object
+                    properties: {}
+              examples:
+                buy:
+                  summary: 买入可用资金（演示数据）
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      assetInfo:
+                        currency: HKD
+                        ablePower: '9830.15500000'
+                        marketAblePower: '9830.15500000'
+                      priceTypeList:
+                        - priceType: 1
+                          priceTypeName: 限价单
+                          expireTypeList:
+                            - 1
+                            - 2
+                            - 3
+                          outsideRthSupported: false
+                      isAuctionPhase: false
+                      tradingStatus: 0
+                      tradingStatusName: ''
+                      lotSize: '100'
+                      quantityStep: '100'
+                      quantityPrecision: 0
+                    time: 1794272400
+                sell:
+                  summary: 卖出可卖股数（字段结构相同）
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      assetInfo:
+                        currency: HKD
+                        ablePower: '200.00000000'
+                        marketAblePower: '200.00000000'
+                      priceTypeList:
+                        - priceType: 1
+                          priceTypeName: 限价单
+                          expireTypeList:
+                            - 1
+                            - 2
+                            - 3
+                          outsideRthSupported: false
+                      isAuctionPhase: false
+                      tradingStatus: 0
+                      tradingStatusName: ''
+                      lotSize: '100'
+                      quantityStep: '100'
+                      quantityPrecision: 0
+                    time: 1794272400
+                notOpened:
+                  summary: 尚未完成开户
+                  value:
+                    code: 4001
+                    msg: 请先完成 VONCI 开户
+                    data: null
+                    time: 1794272400
+                invalidQuery:
+                  summary: 证券参数错误
+                  value:
+                    code: 400
+                    msg: 预览参数错误
+                    data: null
+                    time: 1794272400
+                incompleteAccount:
+                  summary: 账户资料缺失
+                  value:
+                    code: 400
+                    msg: 缺少交易账户资料，请重新通过 VONCI 授权登录
+                    data: null
+                    time: 1794272400
+                disabledUser:
+                  summary: 用户不存在或停用
+                  value:
+                    code: 403
+                    msg: 用户不存在或已停用
+                    data: null
+                    time: 1794272400
+          headers:
+            Cache-Control:
+              description: 本人实时账户信息不缓存，固定no-store。
+              schema:
+                type: string
+                enum:
+                  - no-store
+          x-apifox-name: ''
+        '401':
+          description: 未登录或JWT无效，沿用鉴权中间件error响应。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              examples:
+                unauthorized:
+                  summary: unauthorized
+                  value:
+                    error: invalid or expired user token
+          headers:
+            Cache-Control:
+              description: 本人实时账户信息不缓存，固定no-store。
+              schema:
+                type: string
+                enum:
+                  - no-store
+          x-apifox-name: ''
+        '500':
+          description: 本地数据库查询失败。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              examples:
+                databaseError:
+                  summary: databaseError
+                  value:
+                    code: 500
+                    msg: 交易数据查询失败，请稍后重试
+                    data: null
+                    time: 1794272400
+          headers:
+            Cache-Control:
+              description: 本人实时账户信息不缓存，固定no-store。
+              schema:
+                type: string
+                enum:
+                  - no-store
+          x-apifox-name: ''
+        '503':
+          description: VONCI未启用、上游HTTP或业务失败、超时，或data不是JSON对象。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              examples:
+                unavailable:
+                  summary: unavailable
+                  value:
+                    code: 503
+                    msg: 下单预览服务暂时不可用
+                    data: null
+                    time: 1794272400
+          headers:
+            Cache-Control:
+              description: 本人实时账户信息不缓存，固定no-store。
+              schema:
+                type: string
+                enum:
+                  - no-store
+          x-apifox-name: ''
+      security:
+        - BearerAuth: []
+          x-apifox:
+            schemeGroups:
+              - id: lRKA-0C_KYCeBrukAXBNg
+                schemeIds:
+                  - BearerAuth
+            required: true
+            use:
+              id: lRKA-0C_KYCeBrukAXBNg
+            scopes:
+              lRKA-0C_KYCeBrukAXBNg:
+                BearerAuth: []
+      x-apifox-folder: App/apis/快捷交易
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-540148887-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

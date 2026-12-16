@@ -1,0 +1,553 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/data/dashboard:
+    post:
+      summary: 查询RAS看板
+      deprecated: false
+      description: >-
+        按当前管理员权限范围查询 RAS 看板。可通过客户经理管理员 ID
+        列表进一步筛选渠道范围，也可指定渠道占比指标列表；未指定时间时默认统计当月起至当前分钟。
+      operationId: GetAppAdminRasDashboard
+      tags:
+        - AppAdmin/RAS/RAS数据看板
+        - RAS数据看板
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetRasDashboardReq'
+            example:
+              startAt: 1788192000
+              endAt: 1789919940
+              managerAdminIds:
+                - 1001
+                - 1002
+              shareMetrics:
+                - registered_count
+                - deposit_amount_hkd
+                - commission_revenue_hkd
+                - channel_commission_hkd
+      responses:
+        '200':
+          description: 成功响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetRasDashboardResp'
+          headers: {}
+          x-apifox-name: GetRasDashboardResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS数据看板
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518208560-run
+components:
+  schemas:
+    GetRasDashboardReq:
+      type: object
+      description: 查询 RAS 看板请求。
+      properties:
+        startAt:
+          type: integer
+          format: int64
+          description: 开始时间，Unix 秒；不传或传 0 时默认当月 1 日 00:00。
+        endAt:
+          type: integer
+          format: int64
+          description: 结束时间，Unix 秒；不传或传 0 时默认当前分钟，不能晚于当前时间。
+        managerAdminIds:
+          type: array
+          description: 客户经理管理员 ID 列表；为空时按当前管理员权限汇总。
+          items:
+            type: integer
+            format: int64
+        shareMetrics:
+          type: array
+          description: >-
+            渠道占比指标列表；为空时默认返回
+            registered_count、deposit_amount_hkd、commission_revenue_hkd、channel_commission_hkd。
+          items: &ref_0
+            $ref: '#/components/schemas/RasDashboardShareMetric'
+      x-apifox-orders:
+        - startAt
+        - endAt
+        - managerAdminIds
+        - shareMetrics
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasDashboardShareMetric:
+      type: string
+      description: 渠道占比指标名。
+      enum:
+        - registered_count
+        - opened_count
+        - deposited_count
+        - transferred_count
+        - stock_in_count
+        - stock_out_count
+        - withdrawn_count
+        - traded_count
+        - asset_net_value_hkd
+        - deposit_amount_hkd
+        - transfer_amount_hkd
+        - stock_in_amount_hkd
+        - withdraw_amount_hkd
+        - stock_out_amount_hkd
+        - trade_amount_hkd
+        - commission_revenue_hkd
+        - platform_fee_revenue_hkd
+        - ipo_cash_subscription_fee_hkd
+        - profit_hkd
+        - total_revenue_hkd
+        - channel_commission_hkd
+        - pending_amount_hkd
+        - submitted_amount_hkd
+        - settled_amount_hkd
+      x-apifox-folder: ''
+    GetRasDashboardResp:
+      type: object
+      description: RAS 看板响应。
+      properties:
+        channelCount:
+          type: integer
+          format: int64
+          description: 渠道数量。
+        customerCount:
+          type: integer
+          format: int64
+          description: 客户数量，对应本期新增注册人数。
+        openAccountCount:
+          type: integer
+          format: int64
+          description: 开户客户数量，对应本期新增开户人数。
+        pendingCommissionHkd:
+          type: string
+          description: 待结算分佣 HKD，保留 2 位小数。
+        settledCommissionHkd:
+          type: string
+          description: 已结算分佣 HKD，保留 2 位小数。
+        tradeTodo:
+          type: string
+          description: 交易统计接入说明；当前固定为空字符串。
+        updatedAt:
+          type: string
+          description: 页面刷新时间，格式 yyyy-MM-dd HH:mm。
+        bucketType:
+          type: string
+          description: 趋势聚合粒度。
+          enum:
+            - day
+            - week
+            - month
+            - year
+        startAt:
+          type: integer
+          format: int64
+          description: 实际统计开始时间，Unix 秒。
+        endAt:
+          type: integer
+          format: int64
+          description: 实际统计结束时间，Unix 秒。
+        minStartAt:
+          type: integer
+          format: int64
+          description: 当前可统计的最早时间，Unix 秒；缺少配置或历史数据时为 0。
+        userData:
+          $ref: '#/components/schemas/AppAdminRasDashboardUserData'
+        fundData:
+          $ref: '#/components/schemas/AppAdminRasDashboardFundData'
+        revenueData:
+          $ref: '#/components/schemas/AppAdminRasDashboardRevenueData'
+        commissionData:
+          $ref: '#/components/schemas/AppAdminRasDashboardCommissionData'
+        trendData:
+          $ref: '#/components/schemas/AppAdminRasDashboardTrendData'
+        channelShareGroups:
+          type: array
+          description: 渠道占比数据；每个 metric 一组。
+          items:
+            $ref: '#/components/schemas/AppAdminRasDashboardChannelShareGroup'
+      x-apifox-orders:
+        - channelCount
+        - customerCount
+        - openAccountCount
+        - pendingCommissionHkd
+        - settledCommissionHkd
+        - tradeTodo
+        - updatedAt
+        - bucketType
+        - startAt
+        - endAt
+        - minStartAt
+        - userData
+        - fundData
+        - revenueData
+        - commissionData
+        - trendData
+        - channelShareGroups
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardChannelShareGroup:
+      type: object
+      description: RAS 看板渠道占比分组。
+      properties:
+        metric: *ref_0
+        list:
+          type: array
+          description: 指标对应的渠道占比列表，按占比降序并按 95% 或 15 个渠道规则归并其他。
+          items:
+            $ref: '#/components/schemas/AppAdminRasDashboardChannelShare'
+      x-apifox-orders:
+        - metric
+        - list
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardChannelShare:
+      type: object
+      description: RAS 看板渠道占比项。
+      properties:
+        channelId:
+          type: integer
+          format: int64
+          description: 渠道数据库 ID；其他分组为 0。
+        channelCode:
+          type: string
+          description: 渠道号；其他分组为空。
+        channelName:
+          type: string
+          description: 渠道名称；其他分组固定为“其他”。
+        value:
+          type: string
+          description: 指标原始值；人数类为整数字符串，金额类为 HKD 且保留 2 位小数。
+        ratio:
+          type: string
+          description: 占比百分数，不带百分号，例如 22.00 表示 22%。
+      x-apifox-orders:
+        - channelId
+        - channelCode
+        - channelName
+        - value
+        - ratio
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardTrendData:
+      type: object
+      description: RAS 看板四组趋势图数据。
+      properties:
+        userData:
+          type: array
+          description: 用户数据趋势。
+          items:
+            $ref: '#/components/schemas/AppAdminRasDashboardUserTrendPoint'
+        fundData:
+          type: array
+          description: 资金数据趋势。
+          items:
+            $ref: '#/components/schemas/AppAdminRasDashboardFundTrendPoint'
+        revenueData:
+          type: array
+          description: 收益数据趋势。
+          items:
+            $ref: '#/components/schemas/AppAdminRasDashboardRevenueTrendPoint'
+        commissionData:
+          type: array
+          description: 渠道分佣数据趋势。
+          items:
+            $ref: '#/components/schemas/AppAdminRasDashboardCommissionTrendPoint'
+      x-apifox-orders:
+        - userData
+        - fundData
+        - revenueData
+        - commissionData
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardCommissionTrendPoint:
+      type: object
+      description: RAS 看板渠道分佣趋势点。
+      properties:
+        period:
+          type: string
+          description: 横轴周期：day=yyyy-mm-dd，week=yyyy-Www，month=yyyy-mm，year=yyyy。
+        channelCommissionHkd:
+          type: string
+          description: 周期内分佣总金额，HKD，保留 2 位小数。
+        pendingAmountHkd:
+          type: string
+          description: 周期内待结算金额，HKD，保留 2 位小数。
+        submittedAmountHkd:
+          type: string
+          description: 周期内已提交金额，HKD，保留 2 位小数。
+        settledAmountHkd:
+          type: string
+          description: 周期内已结算金额，HKD，保留 2 位小数。
+      x-apifox-orders:
+        - period
+        - channelCommissionHkd
+        - pendingAmountHkd
+        - submittedAmountHkd
+        - settledAmountHkd
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardRevenueTrendPoint:
+      type: object
+      description: RAS 看板收益趋势点。
+      properties:
+        period:
+          type: string
+          description: 横轴周期：day=yyyy-mm-dd，week=yyyy-Www，month=yyyy-mm，year=yyyy。
+        commissionRevenueHkd:
+          type: string
+          description: 周期内交易佣金总额，HKD，保留 2 位小数。
+        platformFeeRevenueHkd:
+          type: string
+          description: 周期内平台费总额，HKD，保留 2 位小数。
+        ipoCashSubscriptionFeeHkd:
+          type: string
+          description: 周期内 IPO 现金认购手续费总额，HKD，保留 2 位小数。
+        profitHkd:
+          type: string
+          description: 周期内总利润，HKD，保留 2 位小数。
+      x-apifox-orders:
+        - period
+        - commissionRevenueHkd
+        - platformFeeRevenueHkd
+        - ipoCashSubscriptionFeeHkd
+        - profitHkd
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardFundTrendPoint:
+      type: object
+      description: RAS 看板资金趋势点。
+      properties:
+        period:
+          type: string
+          description: 横轴周期：day=yyyy-mm-dd，week=yyyy-Www，month=yyyy-mm，year=yyyy。
+        assetNetValueHkd:
+          type: string
+          description: 周期内最新客户总资产净值，HKD，保留 2 位小数。
+        depositAmountHkd:
+          type: string
+          description: 周期内累计入金金额，HKD，保留 2 位小数。
+        stockInAmountHkd:
+          type: string
+          description: 周期内累计转入金额，HKD，保留 2 位小数。
+        withdrawAmountHkd:
+          type: string
+          description: 周期内累计出金金额，HKD，保留 2 位小数。
+        stockOutAmountHkd:
+          type: string
+          description: 周期内累计转出金额，HKD，保留 2 位小数。
+        tradeAmountHkd:
+          type: string
+          description: 周期内累计交易金额，HKD，保留 2 位小数。
+      x-apifox-orders:
+        - period
+        - assetNetValueHkd
+        - depositAmountHkd
+        - stockInAmountHkd
+        - withdrawAmountHkd
+        - stockOutAmountHkd
+        - tradeAmountHkd
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardUserTrendPoint:
+      type: object
+      description: RAS 看板用户趋势点。
+      properties:
+        period:
+          type: string
+          description: 横轴周期：day=yyyy-mm-dd，week=yyyy-Www，month=yyyy-mm，year=yyyy。
+        registeredCount:
+          type: integer
+          format: int64
+          description: 周期内新增注册人数。
+        openedCount:
+          type: integer
+          format: int64
+          description: 周期内新增开户人数。
+        depositedCount:
+          type: integer
+          format: int64
+          description: 周期内新增首次入金人数。
+        transferredCount:
+          type: integer
+          format: int64
+          description: 周期内新增转仓人数。
+        withdrawnCount:
+          type: integer
+          format: int64
+          description: 周期内新增出金人数。
+        tradedCount:
+          type: integer
+          format: int64
+          description: 周期内新增交易人数。
+      x-apifox-orders:
+        - period
+        - registeredCount
+        - openedCount
+        - depositedCount
+        - transferredCount
+        - withdrawnCount
+        - tradedCount
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardCommissionData:
+      type: object
+      description: RAS 看板渠道分佣数据汇总。
+      properties:
+        channelCommissionHkd:
+          type: string
+          description: 分佣总金额，HKD，保留 2 位小数。
+        pendingAmountHkd:
+          type: string
+          description: 待结算金额，HKD，保留 2 位小数。
+        submittedAmountHkd:
+          type: string
+          description: 已提交金额，HKD，保留 2 位小数。
+        settledAmountHkd:
+          type: string
+          description: 已结算金额，HKD，保留 2 位小数。
+      x-apifox-orders:
+        - channelCommissionHkd
+        - pendingAmountHkd
+        - submittedAmountHkd
+        - settledAmountHkd
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardRevenueData:
+      type: object
+      description: RAS 看板收益数据汇总。
+      properties:
+        commissionRevenueHkd:
+          type: string
+          description: 交易佣金总额，HKD，保留 2 位小数。
+        platformFeeRevenueHkd:
+          type: string
+          description: 平台费总额，HKD，保留 2 位小数。
+        ipoCashSubscriptionFeeHkd:
+          type: string
+          description: IPO 现金认购手续费总额，HKD，保留 2 位小数。
+        profitHkd:
+          type: string
+          description: 总利润，HKD，保留 2 位小数。
+      x-apifox-orders:
+        - commissionRevenueHkd
+        - platformFeeRevenueHkd
+        - ipoCashSubscriptionFeeHkd
+        - profitHkd
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardFundData:
+      type: object
+      description: RAS 看板资金数据汇总。
+      properties:
+        assetNetValueHkd:
+          type: string
+          description: 客户总资产净值，HKD，保留 2 位小数。
+        depositAmountHkd:
+          type: string
+          description: 累计入金金额，HKD，保留 2 位小数。
+        stockInAmountHkd:
+          type: string
+          description: 累计转入金额，HKD，保留 2 位小数。
+        withdrawAmountHkd:
+          type: string
+          description: 累计出金金额，HKD，保留 2 位小数。
+        stockOutAmountHkd:
+          type: string
+          description: 累计转出金额，HKD，保留 2 位小数。
+        tradeAmountHkd:
+          type: string
+          description: 累计交易金额，HKD，保留 2 位小数。
+      x-apifox-orders:
+        - assetNetValueHkd
+        - depositAmountHkd
+        - stockInAmountHkd
+        - withdrawAmountHkd
+        - stockOutAmountHkd
+        - tradeAmountHkd
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminRasDashboardUserData:
+      type: object
+      description: RAS 看板用户数据汇总。
+      properties:
+        registeredCount:
+          type: integer
+          format: int64
+          description: 新增注册人数。
+        openedCount:
+          type: integer
+          format: int64
+          description: 新增开户人数。
+        depositedCount:
+          type: integer
+          format: int64
+          description: 新增首次入金人数。
+        transferredCount:
+          type: integer
+          format: int64
+          description: 新增转仓人数，按首次转仓早于首次入金统计。
+        withdrawnCount:
+          type: integer
+          format: int64
+          description: 新增出金人数。
+        tradedCount:
+          type: integer
+          format: int64
+          description: 新增交易人数。
+      x-apifox-orders:
+        - registeredCount
+        - openedCount
+        - depositedCount
+        - transferredCount
+        - withdrawnCount
+        - tradedCount
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

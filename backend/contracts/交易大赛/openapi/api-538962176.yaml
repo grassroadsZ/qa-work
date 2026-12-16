@@ -1,0 +1,166 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/agreement/set:
+    post:
+      summary: 编辑
+      deprecated: false
+      description: 编辑协议。只改译文，译文整组覆盖；协议键创建后不可修改，这里也不收 agreeKey。
+      tags:
+        - Admin/协议管理
+        - Admin/协议管理
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录接口返回的 authorization，前面加上 Bearer 和一个空格
+          required: false
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+            title: 登录令牌
+        - name: Language
+          in: header
+          description: 语言
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+            title: 语言
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  title: 协议 id
+                langs:
+                  type: array
+                  title: 全部语言译文。必须包含 zh-CN；同一种语言重复提交时按最后一条生效；本次没提交的语言会被删掉
+                  items:
+                    type: object
+                    properties:
+                      lang:
+                        type: string
+                        title: 语言代码。zh-CN、zh-HK、en、ja、ko、es、pt-BR、fr、de、ar
+                      title:
+                        type: string
+                        title: 该语言的协议标题，最多 255 个字
+                      content:
+                        type: string
+                        title: 该语言的协议正文
+                    required:
+                      - lang
+                      - title
+                    x-apifox-orders:
+                      - lang
+                      - title
+                      - content
+              required:
+                - id
+                - langs
+              x-apifox-orders:
+                - id
+                - langs
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应消息
+                    examples:
+                      - success
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        title: 主键ID
+                      createdAt:
+                        type: integer
+                        title: 创建时间
+                      updatedAt:
+                        type: integer
+                        title: 更新时间
+                      agreeKey:
+                        type: string
+                        title: 协议键
+                      langs:
+                        type: array
+                        title: 全部语言译文，按 id 升序
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                              title: 多语言记录 id
+                            agreementId:
+                              type: integer
+                              title: 协议 id
+                            language:
+                              type: string
+                              title: 语言代码
+                            title:
+                              type: string
+                              title: 协议标题
+                            content:
+                              type: string
+                              title: 协议正文
+                          x-apifox-orders:
+                            - id
+                            - agreementId
+                            - language
+                            - title
+                            - content
+                    x-apifox-orders:
+                      - id
+                      - createdAt
+                      - updatedAt
+                      - agreeKey
+                      - langs
+                  time:
+                    type: integer
+                    title: 服务器时间
+                required:
+                  - code
+                  - msg
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/协议管理
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-538962176-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

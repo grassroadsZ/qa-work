@@ -1,0 +1,220 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/open/refuse/record/list:
+    post:
+      summary: 开户拒绝记录分页
+      deprecated: false
+      description: >-
+        open_status 14/15 终拒工单。createTime 筛 refuse_at（毫秒）。对齐老 CMS
+        PageListOpenAccountRefuseRecord。权限位
+        POST:/api/v1/admin/open/refuse/record/list。
+      tags:
+        - AppAdmin/开户
+        - AppAdmin/开户
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录 token，引用全局变量 appAdminToken
+          required: false
+          example: '{{appAdminToken}}'
+          schema:
+            type: string
+            default: '{{appAdminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userCode:
+                  type: string
+                  title: 用户编号，空串不过滤
+                accountId:
+                  type: integer
+                  title: 工单 id，0 不过滤
+                paging:
+                  type: object
+                  title: 分页（可选）
+                  properties:
+                    page:
+                      type: integer
+                      title: 页码，≤0 按 1
+                    size:
+                      type: integer
+                      title: 每页条数，≤0 或 >200 按 20
+                  x-apifox-orders:
+                    - page
+                    - size
+                createTime:
+                  type: object
+                  title: 时间范围
+                  properties:
+                    start:
+                      type: string
+                      title: 开始，空串不过滤；支持秒/毫秒时间戳或 RFC3339 / 2006-01-02 15:04:05
+                    end:
+                      type: string
+                      title: 结束，空串不过滤
+                  x-apifox-orders:
+                    - start
+                    - end
+              x-apifox-orders:
+                - userCode
+                - accountId
+                - paging
+                - createTime
+            example:
+              userCode: ''
+              accountId: 0
+              paging:
+                page: 1
+                size: 20
+              createTime:
+                start: ''
+                end: ''
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    properties:
+                      list:
+                        type: array
+                        title: 拒绝记录
+                        items:
+                          type: object
+                          title: 开户拒绝记录
+                          properties:
+                            id:
+                              type: integer
+                              title: 记录 id（当前与 accountId 同源工单 id）
+                            accountId:
+                              type: integer
+                              title: 工单 id
+                            userCode:
+                              type: string
+                              title: 用户编号
+                            stage:
+                              type: integer
+                              title: 拒绝阶段：2 一审 3 二审
+                            reasonText:
+                              type: string
+                              title: 拒绝原因
+                            remark:
+                              type: string
+                              title: 备注
+                            fromStatus:
+                              type: integer
+                              title: 保留 0
+                            toStatus:
+                              type: integer
+                              title: 拒绝后 open_status，14/15
+                            createTime:
+                              type: integer
+                              title: 拒绝时间 refuse_at（毫秒）
+                            updateTime:
+                              type: integer
+                              title: 更新时间（毫秒）
+                          x-apifox-orders:
+                            - id
+                            - accountId
+                            - userCode
+                            - stage
+                            - reasonText
+                            - remark
+                            - fromStatus
+                            - toStatus
+                            - createTime
+                            - updateTime
+                      count:
+                        type: integer
+                        title: 总条数
+                    required:
+                      - list
+                      - count
+                    x-apifox-orders:
+                      - list
+                      - count
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  list:
+                    - id: 3
+                      accountId: 3
+                      userCode: '8335973570'
+                      stage: 2
+                      reasonText: Document unreadable
+                      remark: 终拒备注
+                      fromStatus: 0
+                      toStatus: 14
+                      createTime: 1735869600000
+                      updateTime: 1735869600000
+                  count: 1
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/开户
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518480153-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

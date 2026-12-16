@@ -1,0 +1,144 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/assets/records/detail:
+    post:
+      summary: 流水详情
+      deprecated: false
+      description: "字段\t类型\t说明\nid\tuint64\t资金流水主键（列表返回的 id）\nbusinessType\tstring\t资金流水业务类型编码\nbusinessTypeText\tstring\t业务类型中文名称\ndirection\tuint32\t方向：1 收入、2 支出，按该资产分类的变动值正负判断\ncurrency\tstring\t币种\namount\tstring\t该资产分类带正负号的变动金额，8 位十进制字符串\ncreatedAt\tint64\t流水创建时间，Unix 毫秒\nserialNo\tstring\t资金流水号\nrequestNo\tstring\t流水保存的关联请求号，不保证等于上游业务订单号\naccountNo\tstring\t该流水所属交易账户号\nbalanceType\tstring\t资产分类：BALANCE 余额、FREEZE 冻结\nbeforeAmount\tstring\t该资产分类变更前金额，8 位小数\nafterAmount\tstring\t该资产分类变更后金额，8 位小数\nbusinessDate\tint64\t账务时间，Unix 毫秒（不是 YYYYMMDD）\nbusinessGroup\tstring\t流水保存的业务分组编码（非通知的 group、非业务状态）"
+      tags:
+        - AppCounter/资产
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+            example:
+              id: 8831
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      record:
+                        type: object
+                        properties:
+                          id:
+                            type: integer
+                          businessType:
+                            type: string
+                          businessTypeText:
+                            type: string
+                          direction:
+                            type: integer
+                          currency:
+                            type: string
+                          amount:
+                            type: string
+                          createdAt:
+                            type: integer
+                          serialNo:
+                            type: string
+                          requestNo:
+                            type: string
+                          accountNo:
+                            type: string
+                          balanceType:
+                            type: string
+                          beforeAmount:
+                            type: string
+                          afterAmount:
+                            type: string
+                          businessDate:
+                            type: integer
+                          businessGroup:
+                            type: string
+                        required:
+                          - id
+                          - businessType
+                          - businessTypeText
+                          - direction
+                          - currency
+                          - amount
+                          - createdAt
+                          - serialNo
+                          - requestNo
+                          - accountNo
+                          - balanceType
+                          - beforeAmount
+                          - afterAmount
+                          - businessDate
+                          - businessGroup
+                    required:
+                      - record
+                  time:
+                    type: integer
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppCounter/资产
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-523680716-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -1,0 +1,160 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/settlement/apply/export:
+    post:
+      summary: 导出RAS结算申请
+      deprecated: false
+      description: ''
+      operationId: ExportAppAdminRasSettlementApply
+      tags:
+        - AppAdmin/RAS/RAS分佣审核
+        - RAS分佣审核
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportRasSettlementApplyReq'
+      responses:
+        '200':
+          description: 成功响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RasCSVResp'
+          headers: {}
+          x-apifox-name: RasCSVResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS分佣审核
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518208571-run
+components:
+  schemas:
+    ExportRasSettlementApplyReq:
+      type: object
+      description: 导出 RAS 结算申请请求。
+      properties:
+        filter:
+          $ref: '#/components/schemas/ListRasSettlementAppliesReq'
+      x-apifox-orders:
+        - filter
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ListRasSettlementAppliesReq:
+      type: object
+      description: 查询 RAS 结算申请请求。
+      properties:
+        paging:
+          $ref: '#/components/schemas/Paging'
+        applyNo:
+          type: string
+          description: 申请单号。
+        channelCode:
+          type: string
+          description: 渠道号。
+        billMonth:
+          type: string
+          description: 账单月份 yyyy-MM。
+        status:
+          type: integer
+          format: int32
+          description: 申请状态：1 待审核，2 已通过，3 已结算，4 已拒绝。
+      x-apifox-orders:
+        - paging
+        - applyNo
+        - channelCode
+        - billMonth
+        - status
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    Paging:
+      type: object
+      properties:
+        page:
+          type: integer
+          format: int64
+          description: 页码；小于等于 0 时按 1 处理，上限 100000。
+          examples:
+            - 1
+        size:
+          type: integer
+          format: int64
+          description: 每页数量；小于等于 0 时默认 20，上限 100。
+          examples:
+            - 20
+      x-apifox-orders:
+        - page
+        - size
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasCSVResp:
+      type: object
+      description: RAS CSV 导出响应。
+      properties:
+        fileName:
+          type: string
+          description: 文件名。
+        contentType:
+          type: string
+          description: 内容类型。
+        fileContent:
+          type: string
+          format: binary
+          description: CSV 文件内容。
+        count:
+          type: integer
+          format: int64
+          description: 导出条数。
+      x-apifox-orders:
+        - fileName
+        - contentType
+        - fileContent
+        - count
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

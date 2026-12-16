@@ -1,0 +1,1555 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/asset/deposits/fiat/list:
+    post:
+      summary: 法币入金记录
+      deprecated: false
+      description: >-
+        新流程法币的 actualAmount 为法币净额。Asset 统一查询回调币种兑 USDT 的原始牌价，USD 与 HKD
+        均按实际汇率折算，不重复应用上游滑点；原币净额、折算汇率和应充值数量保存为首次完整快照，重复回调、审核和通知不重新取价。尚未形成完整快照时保持待审核。列表优先返回首次保存的正数
+        wireUsdtAmount 快照；当
+        callbackStatus=0、auditStatus=1、appStatus=2、主流水未终态、方式为 wire_transfer
+        且没有正数快照时，按 deductCurrency 和 amount 临时复用法币报价规则计算预计数量，扣除报价使用的滑点、服务费及额外
+        1.2%，向下截断四位小数，不落库且不修改 wireUsdtRate
+        或其他金额字段。回调已处理、失败、取消或其他方式不补算；试算失败或预估预算耗尽时返回字符串
+        0，整页仍成功。详情只返回首次保存的快照，未完成折算或历史未保存时为字符串 0。响应同步返回财务打款网络 creditChain 和交易哈希
+        creditTxHash，未登记时为空串，凭据不表示 Cobo 已确认到账。 阶段契约：APP 展示状态；2 处理中（等待回调）、3 已完成、4
+        入金失败、5 已撤销、6 待退款、7 已退款、8
+        待打款（成功回调且待审核）。已退款、待退款、撤销、失败优先；已完成表示成功回调并已确认财务打款，历史代收成功且已审核记录也保留完成状态，不代表
+        Cobo 已确认到账。 新增状态 8，旧版 APP 枚举与 appStatus=2 筛选范围需同步适配。
+      operationId: listAppAssetUserFiatDeposits
+      tags:
+        - AppAsset/法币入金记录
+        - APP/资产/记录
+      parameters:
+        - name: Accept-Language
+          in: header
+          description: 法币入金状态文案的目标语言。
+          required: false
+          example: ''
+          schema:
+            type: string
+            title: 请求语言
+            description: 法币入金状态文案的目标语言。
+            examples:
+              - en
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 法币入金记录筛选条件
+              properties:
+                page:
+                  type: integer
+                  format: int64
+                  title: 页码；小于等于 0 时按 1 处理，上限 100000
+                  description: 分页页码；小于等于 0 时按 1 处理，超过 100000 时拒绝。
+                  examples:
+                    - 1
+                pageSize:
+                  type: integer
+                  format: int64
+                  title: 每页数量；小于等于 0 时默认 20，上限 100
+                  description: 每页记录数；小于等于 0 时默认 20，上限为 100。
+                  examples:
+                    - 20
+                startTime:
+                  type: integer
+                  format: int64
+                  title: 创建时间下界，Unix 秒或毫秒
+                  description: 按创建时间过滤的开始边界，支持 Unix 秒或毫秒时间戳；0 表示不设开始边界。
+                  examples:
+                    - 0
+                endTime:
+                  type: integer
+                  format: int64
+                  title: 创建时间上界，Unix 秒或毫秒
+                  description: 按创建时间过滤的结束边界，支持 Unix 秒或毫秒时间戳并包含边界；秒级值包含该秒最后一毫秒，0 表示不设结束边界。
+                  examples:
+                    - 0
+                status:
+                  type: integer
+                  format: int32
+                  title: 审核状态；0 为全部，1 至 4 为指定状态
+                  description: >-
+                    法币审核状态筛选；0 全部、1 待审核、2 已确认财务打款、3 已驳回、4 已撤销。状态 2 不代表 Cobo
+                    已完成资产到账。
+                  examples:
+                    - 0
+                appStatus:
+                  type: integer
+                  format: int32
+                  title: APP 展示状态筛选（0 全部、1 兼容处理中、2 至 8 指定阶段）
+                  description: >-
+                    APP 展示状态筛选；0 全部，2 处理中（不含待打款），3 已完成，4 入金失败，5 已撤销，6 待退款，7
+                    已退款，8 待打款。历史值 1 按 2 处理；小于 0 或大于 8 返回 HTTP 400；与 status
+                    等其他条件取交集。搜索与列表、详情使用相同派生规则。
+                  enum:
+                    - 0
+                    - 1
+                    - 2
+                    - 3
+                    - 4
+                    - 5
+                    - 6
+                    - 7
+                    - 8
+                  minimum: 0
+                  maximum: 8
+                  examples:
+                    - 0
+                currency:
+                  type: string
+                  title: 入账币种；为空表示全部
+                  description: 第三方回调币种筛选，例如 HKD；为空串表示全部币种，不能将法币净额当作 USDT。
+                  examples:
+                    - ''
+                channelPayment:
+                  type: string
+                  title: 入金方式编码；为空表示全部
+                  description: >-
+                    入金方式编码筛选，例如
+                    wire_transfer、debit_card、local_wallet、paynow、sgqr；按方式编码精确匹配，空串表示全部，不按支付渠道编码匹配。
+                  examples:
+                    - ''
+              description: 查询当前登录且已开户用户的法币入金记录，用户范围由登录上下文收敛。
+              x-apifox-orders:
+                - page
+                - pageSize
+                - startTime
+                - endTime
+                - status
+                - appStatus
+                - currency
+                - channelPayment
+              examples:
+                - page: 1
+                  pageSize: 20
+                  startTime: 0
+                  endTime: 0
+                  status: 0
+                  appStatus: 0
+                  currency: ''
+                  channelPayment: ''
+            examples:
+              待打款:
+                value:
+                  page: 1
+                  pageSize: 20
+                  appStatus: 8
+                summary: 只查待打款订单
+      responses:
+        '200':
+          description: 查询成功或未开户业务提示（body.code=1301）
+          content:
+            application/json:
+              schema:
+                title: HTTP 200 查询结果或未开户业务响应
+                description: 通过 body.code 区分成功 200 与未开户 1301；两个分支均使用统一响应包装。
+                oneOf:
+                  - type: object
+                    title: 查询成功响应 {code,msg,data,time}
+                    description: 已开户用户的查询成功结果，业务码为 200。
+                    required:
+                      - code
+                      - msg
+                      - data
+                      - time
+                    properties:
+                      code:
+                        type: integer
+                        title: 查询成功业务码
+                        description: 查询成功固定为 200；未开户使用另一响应分支的 1301。
+                        enum:
+                          - 200
+                        examples:
+                          - 200
+                      msg:
+                        type: string
+                        title: 响应消息
+                        description: 响应消息。
+                        examples:
+                          - 成功
+                      data:
+                        type: object
+                        title: 法币入金记录分页结果
+                        properties:
+                          list:
+                            type: array
+                            title: 当前页法币入金记录
+                            items:
+                              type: object
+                              title: 法币入金记录
+                              required:
+                                - id
+                                - serialNo
+                                - depositType
+                                - deductCurrency
+                                - currency
+                                - amount
+                                - callbackAmount
+                                - actualAmount
+                                - fee
+                                - feeRate
+                                - feeFixed
+                                - feeFixedCurrency
+                                - rate
+                                - slippageRate
+                                - method
+                                - channelPayment
+                                - channelName
+                                - status
+                                - statusText
+                                - auditStatus
+                                - auditStatusText
+                                - callbackStatus
+                                - callbackStatusText
+                                - callbackTime
+                                - collectStatus
+                                - collectStatusText
+                                - canPay
+                                - platformOrderNo
+                                - providerMessage
+                                - payerName
+                                - payerAccount
+                                - payerAccountMask
+                                - voucherUrl
+                                - receiveAccountNo
+                                - receiveAccountName
+                                - collectNotifyTime
+                                - customerBankAccountId
+                                - customerBankSnapshot
+                                - platformBankAccountId
+                                - platformBankSnapshot
+                                - voucherFiles
+                                - businessSurveyFile
+                                - auditTime
+                                - rejectReason
+                                - cancelTime
+                                - fromRelation
+                                - appStatus
+                                - appStatusText
+                                - creditChain
+                                - creditTxHash
+                                - wireUsdtAmount
+                                - wireUsdtRate
+                                - createdAt
+                                - updatedAt
+                              x-apifox-orders:
+                                - id
+                                - serialNo
+                                - depositType
+                                - deductCurrency
+                                - currency
+                                - amount
+                                - callbackAmount
+                                - actualAmount
+                                - fee
+                                - feeRate
+                                - feeFixed
+                                - feeFixedCurrency
+                                - rate
+                                - slippageRate
+                                - method
+                                - channelPayment
+                                - channelName
+                                - status
+                                - statusText
+                                - auditStatus
+                                - auditStatusText
+                                - callbackStatus
+                                - callbackStatusText
+                                - callbackTime
+                                - collectStatus
+                                - collectStatusText
+                                - canPay
+                                - platformOrderNo
+                                - providerMessage
+                                - payerName
+                                - payerAccount
+                                - payerAccountMask
+                                - voucherUrl
+                                - receiveAccountNo
+                                - receiveAccountName
+                                - collectNotifyTime
+                                - customerBankAccountId
+                                - customerBankSnapshot
+                                - platformBankAccountId
+                                - platformBankSnapshot
+                                - voucherFiles
+                                - businessSurveyFile
+                                - auditTime
+                                - rejectReason
+                                - cancelTime
+                                - fromRelation
+                                - appStatus
+                                - appStatusText
+                                - creditChain
+                                - creditTxHash
+                                - wireUsdtAmount
+                                - wireUsdtRate
+                                - createdAt
+                                - updatedAt
+                              properties:
+                                id:
+                                  type: integer
+                                  format: int64
+                                  title: 入金订单主键 ID
+                                  description: 法币入金主流水主键 ID。
+                                  examples:
+                                    - 1
+                                serialNo:
+                                  type: string
+                                  title: 入金业务流水号
+                                  description: 法币入金业务流水号，用于详情查询和业务核对。
+                                  examples:
+                                    - FD-EXAMPLE-1
+                                depositType:
+                                  type: integer
+                                  format: int32
+                                  title: 入金类型；法币入金固定为 1
+                                  description: 入金类型，法币入金固定为 1。
+                                  examples:
+                                    - 1
+                                deductCurrency:
+                                  type: string
+                                  title: 扣款币种
+                                  description: 用户提交入金时的扣款币种，例如 HKD。
+                                  examples:
+                                    - HKD
+                                currency:
+                                  type: string
+                                  title: 入账币种
+                                  description: >-
+                                    第三方成功回调的法币结算币种，例如
+                                    HKD；actualAmount、callbackAmount 和 fee
+                                    使用该币种单位。
+                                  examples:
+                                    - HKD
+                                amount:
+                                  type: string
+                                  title: 入金金额，定点字符串
+                                  description: >-
+                                    用户提交的原始汇款金额，十进制定点字符串，单位为
+                                    deductCurrency；不代表已到账。
+                                  examples:
+                                    - '100'
+                                callbackAmount:
+                                  type: string
+                                  title: 第三方回调金额，定点字符串
+                                  description: 第三方实际收款金额，十进制定点字符串，单位为 currency；无成功回调时可能为 0。
+                                  examples:
+                                    - '100'
+                                actualAmount:
+                                  type: string
+                                  title: >-
+                                    审核后实际入账金额，即扣手续费后最终入账金额，定点字符串；新流程法币待审时为服务端计算的预期净额，通过后为已确认打款订单的原币净额；实际USDT入账由独立Cobo链上单确认；新流程法币原币净额按两位小数确定，允许尾部补零，尚未形成完整折算快照时为0
+                                  description: >-
+                                    扣费后的法币净额，十进制定点字符串，单位为
+                                    currency。新流程待审核时为首次折算净额快照，通过后为已确认打款对应净额；尚无完整快照时为
+                                    0，不是 USDT 到账数量。历史已上账记录保留原口径。
+                                  examples:
+                                    - '98.5'
+                                fee:
+                                  type: string
+                                  title: 手续费金额，定点字符串
+                                  description: >-
+                                    首次折算保存的法币手续费金额，十进制定点字符串，单位为 currency；未计算时为
+                                    0。
+                                  examples:
+                                    - '1.5'
+                                feeRate:
+                                  type: string
+                                  title: 费率，定点字符串
+                                  description: >-
+                                    首次计算采用的比例手续费率，十进制定点字符串；0.015 表示 1.5%，未计算时为
+                                    0。
+                                  examples:
+                                    - '0.015'
+                                feeFixed:
+                                  type: string
+                                  title: 固定手续费，定点字符串
+                                  description: >-
+                                    首次计算采用的固定手续费金额，十进制定点字符串，固定费用币种由
+                                    feeFixedCurrency 指定；未计算时为 0。
+                                  examples:
+                                    - '0'
+                                feeFixedCurrency:
+                                  type: string
+                                  title: 固定手续费币种
+                                  description: 固定手续费币种；未配置固定费或未计算时可能为空串。
+                                  examples:
+                                    - ''
+                                rate:
+                                  type: string
+                                  title: 兑换汇率，定点字符串
+                                  description: >-
+                                    用户付款币种转第三方回调币种采用的汇率快照，十进制定点字符串；独立于回调法币兑 USDT
+                                    的 wireUsdtRate。
+                                  examples:
+                                    - '1'
+                                slippageRate:
+                                  type: string
+                                  title: 滑点费率，定点字符串
+                                  description: 支付滑点倍率的十进制定点字符串，1 表示不扣滑点；不是额外手续费率。
+                                  examples:
+                                    - '1'
+                                method:
+                                  type: string
+                                  title: 入金方式编码
+                                  description: 资产服务归一化的实际入金方式编码，例如 wire_transfer。
+                                  examples:
+                                    - wire_transfer
+                                channelPayment:
+                                  type: string
+                                  title: 支付渠道编码
+                                  description: 主流水保存的支付渠道编码，小写并去除首尾空白；请求中的同名筛选参数实际按入金方式匹配。
+                                  examples:
+                                    - wire_transfer
+                                channelName:
+                                  type: string
+                                  title: 按请求语言返回的入金方式展示名；动态译文未命中时返回当前原文
+                                  description: >-
+                                    按请求语言返回的入金方式名称；已有中英文配置直接使用，其余语言查询动态译文，未命中时返回当前原文。
+                                  examples:
+                                    - 电汇
+                                status:
+                                  type: integer
+                                  format: int32
+                                  title: >-
+                                    主流水状态数值；新流程法币3表示管理员已确认财务打款成功；实际资产入账由独立Cobo处理确认
+                                  description: >-
+                                    入金主流水状态；1 待处理、2 处理中、3 成功、4 失败、5
+                                    撤销。新流程法币的成功仅表示已人工确认财务打款，不代表 Cobo 已完成资产到账。
+                                  examples:
+                                    - 3
+                                statusText:
+                                  type: string
+                                  title: 主流水状态文案，按请求语言返回
+                                  description: >-
+                                    主流水状态文案，按 Accept-Language 返回；客户端应按数值 status
+                                    判断状态，不以文案作业务分支。
+                                  examples:
+                                    - 成功
+                                auditStatus:
+                                  type: integer
+                                  format: int32
+                                  title: >-
+                                    审核状态数值；新流程法币2表示管理员已确认财务打款成功；实际资产入账由独立Cobo处理确认
+                                  description: >-
+                                    法币审核状态；1 待审核、2 已确认财务打款、3 已驳回、4
+                                    已撤销，独立于主流水与银行回调状态。
+                                  examples:
+                                    - 2
+                                auditStatusText:
+                                  type: string
+                                  title: APP 审核状态文案，按请求语言返回
+                                  description: >-
+                                    APP
+                                    审核文案按请求语言返回；简体中文审核通过为已完成，业务含义为人工已确认财务打款，不代表
+                                    Cobo 资产到账。
+                                  examples:
+                                    - 已完成
+                                callbackStatus:
+                                  type: integer
+                                  format: int32
+                                  title: 第三方回调状态数值
+                                  description: >-
+                                    第三方回调状态；0 未回调、1 第三方收款成功、2 失败。数值 1
+                                    只表示银行或支付渠道已收款，不能据此判定 USDT 已到账。
+                                  examples:
+                                    - 1
+                                callbackStatusText:
+                                  type: string
+                                  title: 第三方回调状态文案，按请求语言返回
+                                  description: >-
+                                    第三方回调状态展示文案，按请求语言返回；简体中文成功文案为第三方收款成功，不代表
+                                    Cobo 资产到账。
+                                  examples:
+                                    - 第三方收款成功
+                                callbackTime:
+                                  type: integer
+                                  format: int64
+                                  title: 第三方回调时间，Unix 秒
+                                  description: 第三方回调发生时间，Unix 秒；未回调时为 0。
+                                  examples:
+                                    - 1791849500
+                                collectStatus:
+                                  type: integer
+                                  format: int32
+                                  title: 第三方代收状态数值，按支付方式解释
+                                  description: >-
+                                    最新代收订单状态；电汇 0 未支付、1 成功、2 失败，ASC 渠道使用其 10 至
+                                    18 状态值；无代收单时为 0，不能单凭此字段判断 Cobo 到账。
+                                  examples:
+                                    - 0
+                                collectStatusText:
+                                  type: string
+                                  title: 第三方代收状态文案，按请求语言返回
+                                  description: 按入金方式解释并按请求语言返回的最新代收状态文案；电汇状态 0 展示处理中。
+                                  examples:
+                                    - 处理中
+                                canPay:
+                                  type: boolean
+                                  title: 是否可以继续唤起第三方支付
+                                  description: >-
+                                    是否可继续唤起第三方支付，由入金方式、审核、回调与代收状态共同判定；电汇返回
+                                    false。
+                                  examples:
+                                    - false
+                                platformOrderNo:
+                                  type: string
+                                  title: 第三方平台订单号
+                                  description: 最新代收订单的第三方平台订单号，无对应代收记录时为空串。
+                                  examples:
+                                    - ''
+                                providerMessage:
+                                  type: string
+                                  title: 渠道受理或回调描述，原文返回
+                                  description: 渠道受理或回调描述，保留原文；没有对应信息时为空串，不用于判断业务终态。
+                                  examples:
+                                    - ''
+                                payerName:
+                                  type: string
+                                  title: 付款人姓名
+                                  description: 最新代收订单保存的付款人姓名，无资料时为空串。
+                                  examples:
+                                    - ''
+                                payerAccount:
+                                  type: string
+                                  title: 付款账号脱敏值
+                                  description: 付款账号脱敏展示值；保留末四位，前部替换为星号，无资料时为空串。
+                                  examples:
+                                    - ''
+                                payerAccountMask:
+                                  type: string
+                                  title: 付款账号脱敏值，与 payerAccount 相同
+                                  description: 与 payerAccount 相同的付款账号脱敏展示值，用于兼容既有调用方。
+                                  examples:
+                                    - ''
+                                voucherUrl:
+                                  type: string
+                                  title: 第三方代收凭证 URL
+                                  description: 最新代收订单保存的凭证 URL；无对应资料时为空串。
+                                  examples:
+                                    - ''
+                                receiveAccountNo:
+                                  type: string
+                                  title: 收款账号
+                                  description: 最新代收订单的收款账号，无资料时为空串。
+                                  examples:
+                                    - ''
+                                receiveAccountName:
+                                  type: string
+                                  title: 收款户名
+                                  description: 最新代收订单的收款户名，无资料时为空串。
+                                  examples:
+                                    - ''
+                                collectNotifyTime:
+                                  type: integer
+                                  format: int64
+                                  title: 代收通知时间，Unix 秒
+                                  description: 最新代收回调通知时间，Unix 秒；无通知时为 0。
+                                  examples:
+                                    - 0
+                                customerBankAccountId:
+                                  type: integer
+                                  format: int64
+                                  title: 客户付款银行账户 ID
+                                  description: 建单时关联的客户付款银行卡 ID；未关联时为 0。
+                                  examples:
+                                    - 0
+                                customerBankSnapshot:
+                                  type: string
+                                  title: 客户付款银行账户快照 JSON 字符串
+                                  description: >-
+                                    字段本身为序列化 JSON
+                                    字符串，不能按普通对象直接读取。来自建单或回调时保存的客户银行卡快照，保留原快照的附加字段及原始
+                                    JSON 类型；并非每条历史记录都有下列字段。读取时仅在 bankAccount 缺失而
+                                    account 非空时补 bankAccount，在 idName 缺失而
+                                    customName 非空时补 idName，在 bankAccountMask
+                                    缺失且银行账号存在时补脱敏值。未保存或无效 JSON
+                                    时保留原字符串，可能为空串；客户端解析失败应按无可用快照处理。
+
+
+                                    字段路径 | JSON 类型 | 业务含义、约束与代表值
+
+                                    --- | --- | ---
+
+                                    id | integer 或 string | 付款银行卡编号，资料补齐时来自银行卡
+                                    ID；例如 1，历史保存类型不强制转换。
+
+                                    userNo | string | 快照所属用户编号，例如
+                                    U-EXAMPLE-1；未保存时可能缺失。
+
+                                    account | string | 保存时的付款银行账号原值，例如
+                                    00001234；展示优先使用 bankAccountMask。
+
+                                    bankRegion | integer 或 string |
+                                    银行地区编号，资料补齐时来自银行地区 ID；例如 1，历史类型保留。
+
+                                    bankRegionText | string | 银行地区展示名，例如
+                                    香港；无法补齐时可能为空串。
+
+                                    bankCode | string | 银行编码，例如
+                                    EXAMPLE_BANK；没有资料时可能缺失。
+
+                                    bankName | string | 银行展示名称，例如 示例银行。
+
+                                    bankIcon | string | 银行图标地址，例如
+                                    https://example.com/bank.png；未配置时为空串或缺失。
+
+                                    bankAccount | string | 规范化付款银行账号，缺失时可由
+                                    account 补齐；例如 00001234，展示优先使用脱敏字段。
+
+                                    bankAccountMask | string |
+                                    付款银行账号展示值，缺失时保留末四位并将前部替换为星号，例如
+                                    ****1234；账号不超过四个字符时原样返回。
+
+                                    swiftCode | string | 银行 SWIFT 编码，例如
+                                    EXAMPLEHK；未保存时可能缺失。
+
+                                    idName | string | 账户持有人名称，例如 示例用户，缺失时可由
+                                    customName 补齐。
+
+                                    customName | string | 保存时的账户持有人名称，例如
+                                    示例用户；未保存时可能缺失。
+
+                                    contactAddress | string | 保存时的联系地址，例如
+                                    示例地址；未保存时可能缺失。
+
+                                    idType | integer 或 string |
+                                    银行资料中的证件类型编码，资料补齐时来自 uint32 数值，历史保存类型原样保留；例如
+                                    1，未保存时可能缺失。
+
+                                    eddaAuth | integer 或 string |
+                                    银行资料中的电子直接扣账授权状态，资料补齐时来自 uint32
+                                    数值，历史保存类型原样保留；例如 0，接口不重新判定授权结果。
+
+                                    currencies | array<string> |
+                                    保存时的支持币种列表，资料补齐时默认空数组，例如
+                                    ["HKD"]；历史原始类型不强制转换。
+
+                                    currencies[] | string | 单个币种编码，例如 HKD。
+
+                                    其他快照字段 | 原始 JSON 类型 |
+                                    已存在的附加数据原样保留，客户端应忽略不认识的字段；例如自定义附加字段为空串。
+                                  examples:
+                                    - >-
+                                      {"id":1,"userNo":"U-EXAMPLE-1","account":"00001234","bankRegion":1,"bankRegionText":"香港","bankCode":"EXAMPLE_BANK","bankName":"示例银行","bankIcon":"","bankAccount":"00001234","bankAccountMask":"****1234","swiftCode":"EXAMPLEHK","idName":"示例用户","customName":"示例用户","contactAddress":"示例地址","idType":1,"eddaAuth":0,"currencies":["HKD"]}
+                                platformBankAccountId:
+                                  type: integer
+                                  format: int64
+                                  title: 平台收款银行账户 ID
+                                  description: 建单时关联的平台收款账户 ID；未关联时为 0。
+                                  examples:
+                                    - 0
+                                platformBankSnapshot:
+                                  type: string
+                                  title: 平台收款银行账户快照 JSON 字符串
+                                  description: >-
+                                    字段本身为序列化 JSON 字符串，保存创建订单时的平台收款账户快照，APP
+                                    查询直接返回已保存内容，不按当前收款账户重新计算，也不保证补齐所有字段。没有资料时可能为
+                                    {} 或空串；无效 JSON
+                                    保留原字符串，客户端解析失败应按无可用快照处理。下列字段来自平台收款账户建单快照，历史额外字段保留原始
+                                    JSON 类型。
+
+
+                                    字段路径 | JSON 类型 | 业务含义、约束与代表值
+
+                                    --- | --- | ---
+
+                                    channel | string | 收款支付渠道编码，例如
+                                    wire_transfer。
+
+                                    currency | string | 平台收款币种，例如 HKD。
+
+                                    region | string | 收款账户地区编码，例如 HK。
+
+                                    deptId | string | 收款部门或商户编号，例如
+                                    DEPT-EXAMPLE；未保存时可能缺失。
+
+                                    receiveAccountName | string | 平台收款户名，例如
+                                    示例收款户名。
+
+                                    receiveAccountNo | string | 平台收款账号，例如
+                                    00005678。
+
+                                    bankName | string | 收款银行名称，例如 示例银行。
+
+                                    branchName | string | 收款分行名称，例如 示例分行。
+
+                                    province | string | 收款银行省份，例如 空串。
+
+                                    city | string | 收款银行城市，例如 香港。
+
+                                    unionNo | string | 收款银行联行号，例如 空串。
+
+                                    bankAddress | string | 收款银行地址，例如 示例地址。
+
+                                    branchNumber | string | 收款分行编号，例如 001。
+
+                                    swiftCode | string | 收款银行 SWIFT 编码，例如
+                                    EXAMPLEHK。
+
+                                    其他快照字段 | 原始 JSON 类型 |
+                                    历史或调用方已经保存的附加字段原样返回，客户端应忽略不认识的字段。
+                                  examples:
+                                    - >-
+                                      {"channel":"wire_transfer","currency":"HKD","region":"HK","deptId":"DEPT-EXAMPLE","receiveAccountName":"示例收款户名","receiveAccountNo":"00005678","bankName":"示例银行","branchName":"示例分行","province":"","city":"香港","unionNo":"","bankAddress":"示例地址","branchNumber":"001","swiftCode":"EXAMPLEHK"}
+                                voucherFiles:
+                                  type: array
+                                  title: 用户上传的汇款凭证 URL 列表
+                                  items:
+                                    type: string
+                                    title: 单个汇款凭证 URL
+                                    description: 单个汇款凭证 URL。
+                                    examples:
+                                      - https://example.com/voucher.png
+                                  description: >-
+                                    用户上传的汇款凭证 URL 列表；数据库无凭证、值为 null 或 JSON
+                                    解析失败时业务按空集合处理。空集合经 gRPC 传输后 HTTP 可能返回
+                                    null，调用方须将 null 与空数组视为无凭证，不应直接假定始终为数组。
+                                  examples:
+                                    - null
+                                  nullable: true
+                                businessSurveyFile:
+                                  type: string
+                                  title: 业务调查文件 URL
+                                  description: 已保存的业务调查文件 URL；未填写时为空串。
+                                  examples:
+                                    - ''
+                                auditTime:
+                                  type: integer
+                                  format: int64
+                                  title: 审核时间，Unix 秒
+                                  description: 管理员人工确认或驳回的审核时间，Unix 秒；尚未审核时为 0。
+                                  examples:
+                                    - 1791849600
+                                rejectReason:
+                                  type: string
+                                  title: 驳回原因，原文返回
+                                  description: 审核驳回原因，保留录入原文；未驳回或未填写时为空串。
+                                  examples:
+                                    - ''
+                                cancelTime:
+                                  type: integer
+                                  format: int64
+                                  title: 订单撤销时间，Unix 秒
+                                  description: 订单撤销时间，Unix 秒；未撤销时为 0。
+                                  examples:
+                                    - 0
+                                fromRelation:
+                                  type: string
+                                  title: 来源关联单号或上游标识
+                                  description: 来源关联单号或上游业务标识；没有关联时为空串。
+                                  examples:
+                                    - ''
+                                appStatus:
+                                  type: integer
+                                  format: int32
+                                  title: APP 展示阶段编码
+                                  description: >-
+                                    APP 展示状态；2 处理中（等待回调）、3 已完成、4 入金失败、5 已撤销、6
+                                    待退款、7 已退款、8
+                                    待打款（成功回调且待审核）。已退款、待退款、撤销、失败优先；已完成表示成功回调并已确认财务打款，历史代收成功且已审核记录也保留完成状态，不代表
+                                    Cobo 已确认到账。
+                                  enum:
+                                    - 2
+                                    - 3
+                                    - 4
+                                    - 5
+                                    - 6
+                                    - 7
+                                    - 8
+                                  examples:
+                                    - 3
+                                appStatusText:
+                                  type: string
+                                  title: APP 展示状态文案，按请求语言返回
+                                  description: >-
+                                    APP 展示阶段文案，按请求语言返回；8 对应待打款（英文 Awaiting
+                                    transfer）。客户端按数值 appStatus 判断，不能依赖文字判断流转。
+                                  examples:
+                                    - 已完成
+                                creditChain:
+                                  type: string
+                                  title: 财务打款网络
+                                  description: >-
+                                    管理员审核通过时保存的打款网络编码，去除首尾空白并转为大写；未登记或历史未记录时为空串。该凭据不表示
+                                    Cobo 已确认资产到账。
+                                  examples:
+                                    - TRON
+                                creditTxHash:
+                                  type: string
+                                  title: 财务打款交易哈希
+                                  description: >-
+                                    管理员审核通过时保存的链上交易哈希，去除首尾空白后保留大小写；未登记或历史未记录时为空串。仅作财务打款凭据，实际资产到账以独立
+                                    Cobo 确认为准。
+                                  examples:
+                                    - example-tx-hash
+                                wireUsdtAmount:
+                                  type: string
+                                  title: 应充值 USDT 数量快照或未回调电汇暂估
+                                  description: >-
+                                    优先返回资产服务首次完整折算时保存的扣费后应充值 USDT 快照。仅对
+                                    callbackStatus=0、auditStatus=1、appStatus=2、主流水未终态、wire_transfer
+                                    且没有正数快照的列表记录，临时按 deductCurrency 和 amount
+                                    复用法币报价计算预计值，含报价的滑点、服务费及额外 1.2%
+                                    费用，向下截断四位小数；不落库，不修改 wireUsdtRate
+                                    或其他金额字段。已有正数快照优先；回调已处理、失败、取消或其他方式不补算。报价失败或列表预算耗尽时返回字符串
+                                    0，列表仍成功。详情接口始终只返回持久化快照，未完成折算或历史未保存时为字符串
+                                    0。该值与 actualAmount 的法币单位独立，不代表 Cobo
+                                    已确认到账，也不等同于独立报价接口响应字段 estimatedUsdtAmount。
+                                  examples:
+                                    - '12.3125'
+                                wireUsdtRate:
+                                  type: string
+                                  title: 回调法币兑 USDT 汇率快照
+                                  description: >-
+                                    首次完整折算时保存的原始牌价，表示每一单位 currency 对应回调法币可兑换的
+                                    USDT
+                                    数量，不重复应用支付滑点；使用十进制定点字符串，尚未完成折算或历史未保存时返回字符串
+                                    0。列表的未回调电汇临时预估不会填充该字段。该值独立于付款币种转回调币种的 rate。
+                                  examples:
+                                    - '0.125'
+                                createdAt:
+                                  type: integer
+                                  format: int64
+                                  title: 创建时间，Unix 秒
+                                  description: 入金主流水创建时间，Unix 秒。
+                                  examples:
+                                    - 1791849000
+                                updatedAt:
+                                  type: integer
+                                  format: int64
+                                  title: 更新时间，Unix 秒
+                                  description: 入金主流水最近更新时间，Unix 秒。
+                                  examples:
+                                    - 1791849600
+                              description: >-
+                                当前用户的一笔法币入金记录，包含第三方收款事实、人工打款凭据和首次折算快照；实际资产到账由独立
+                                Cobo 链上单确认。
+                              examples:
+                                - id: 1
+                                  serialNo: FD-EXAMPLE-1
+                                  depositType: 1
+                                  deductCurrency: HKD
+                                  currency: HKD
+                                  amount: '100'
+                                  callbackAmount: '100'
+                                  actualAmount: '98.5'
+                                  fee: '1.5'
+                                  feeRate: '0.015'
+                                  feeFixed: '0'
+                                  feeFixedCurrency: ''
+                                  rate: '1'
+                                  slippageRate: '1'
+                                  method: wire_transfer
+                                  channelPayment: wire_transfer
+                                  channelName: 电汇
+                                  status: 3
+                                  statusText: 成功
+                                  auditStatus: 2
+                                  auditStatusText: 已完成
+                                  callbackStatus: 1
+                                  callbackStatusText: 第三方收款成功
+                                  callbackTime: 1791849500
+                                  collectStatus: 0
+                                  collectStatusText: 处理中
+                                  canPay: false
+                                  platformOrderNo: ''
+                                  providerMessage: ''
+                                  payerName: ''
+                                  payerAccount: ''
+                                  payerAccountMask: ''
+                                  voucherUrl: ''
+                                  receiveAccountNo: ''
+                                  receiveAccountName: ''
+                                  collectNotifyTime: 0
+                                  customerBankAccountId: 0
+                                  customerBankSnapshot: >-
+                                    {"id":1,"userNo":"U-EXAMPLE-1","account":"00001234","bankRegion":1,"bankRegionText":"香港","bankCode":"EXAMPLE_BANK","bankName":"示例银行","bankIcon":"","bankAccount":"00001234","bankAccountMask":"****1234","swiftCode":"EXAMPLEHK","idName":"示例用户","customName":"示例用户","contactAddress":"示例地址","idType":1,"eddaAuth":0,"currencies":["HKD"]}
+                                  platformBankAccountId: 0
+                                  platformBankSnapshot: >-
+                                    {"channel":"wire_transfer","currency":"HKD","region":"HK","deptId":"DEPT-EXAMPLE","receiveAccountName":"示例收款户名","receiveAccountNo":"00005678","bankName":"示例银行","branchName":"示例分行","province":"","city":"香港","unionNo":"","bankAddress":"示例地址","branchNumber":"001","swiftCode":"EXAMPLEHK"}
+                                  voucherFiles: null
+                                  businessSurveyFile: ''
+                                  auditTime: 1791849600
+                                  rejectReason: ''
+                                  cancelTime: 0
+                                  fromRelation: ''
+                                  appStatus: 3
+                                  appStatusText: 已完成
+                                  createdAt: 1791849000
+                                  updatedAt: 1791849600
+                                  creditChain: TRON
+                                  creditTxHash: example-tx-hash
+                                  wireUsdtAmount: '12.3125'
+                                  wireUsdtRate: '0.125'
+                            description: 当前页法币入金记录数组；没有匹配记录时为空数组。
+                            examples:
+                              - - id: 1
+                                  serialNo: FD-EXAMPLE-1
+                                  depositType: 1
+                                  deductCurrency: HKD
+                                  currency: HKD
+                                  amount: '100'
+                                  callbackAmount: '100'
+                                  actualAmount: '98.5'
+                                  fee: '1.5'
+                                  feeRate: '0.015'
+                                  feeFixed: '0'
+                                  feeFixedCurrency: ''
+                                  rate: '1'
+                                  slippageRate: '1'
+                                  method: wire_transfer
+                                  channelPayment: wire_transfer
+                                  channelName: 电汇
+                                  status: 3
+                                  statusText: 成功
+                                  auditStatus: 2
+                                  auditStatusText: 已完成
+                                  callbackStatus: 1
+                                  callbackStatusText: 第三方收款成功
+                                  callbackTime: 1791849500
+                                  collectStatus: 0
+                                  collectStatusText: 处理中
+                                  canPay: false
+                                  platformOrderNo: ''
+                                  providerMessage: ''
+                                  payerName: ''
+                                  payerAccount: ''
+                                  payerAccountMask: ''
+                                  voucherUrl: ''
+                                  receiveAccountNo: ''
+                                  receiveAccountName: ''
+                                  collectNotifyTime: 0
+                                  customerBankAccountId: 0
+                                  customerBankSnapshot: >-
+                                    {"id":1,"userNo":"U-EXAMPLE-1","account":"00001234","bankRegion":1,"bankRegionText":"香港","bankCode":"EXAMPLE_BANK","bankName":"示例银行","bankIcon":"","bankAccount":"00001234","bankAccountMask":"****1234","swiftCode":"EXAMPLEHK","idName":"示例用户","customName":"示例用户","contactAddress":"示例地址","idType":1,"eddaAuth":0,"currencies":["HKD"]}
+                                  platformBankAccountId: 0
+                                  platformBankSnapshot: >-
+                                    {"channel":"wire_transfer","currency":"HKD","region":"HK","deptId":"DEPT-EXAMPLE","receiveAccountName":"示例收款户名","receiveAccountNo":"00005678","bankName":"示例银行","branchName":"示例分行","province":"","city":"香港","unionNo":"","bankAddress":"示例地址","branchNumber":"001","swiftCode":"EXAMPLEHK"}
+                                  voucherFiles: null
+                                  businessSurveyFile: ''
+                                  auditTime: 1791849600
+                                  rejectReason: ''
+                                  cancelTime: 0
+                                  fromRelation: ''
+                                  appStatus: 3
+                                  appStatusText: 已完成
+                                  createdAt: 1791849000
+                                  updatedAt: 1791849600
+                                  creditChain: TRON
+                                  creditTxHash: example-tx-hash
+                                  wireUsdtAmount: '12.3125'
+                                  wireUsdtRate: '0.125'
+                          count:
+                            type: integer
+                            format: int64
+                            title: 符合筛选条件的总记录数
+                            description: 符合筛选条件的本人法币入金总记录数，不仅是当前页条数。
+                            examples:
+                              - 1
+                          totalAmount:
+                            type: array
+                            title: >-
+                              审核通过记录按入账币种汇总的实际入账金额；新流程法币为已确认打款订单的原币净额，实际USDT入账由独立Cobo处理确认
+                            items:
+                              type: object
+                              title: 入账币种金额汇总
+                              properties:
+                                currency:
+                                  type: string
+                                  title: 入账币种编码
+                                  description: 汇总所使用的第三方回调法币币种，例如 HKD。
+                                  examples:
+                                    - HKD
+                                totalAmount:
+                                  type: string
+                                  title: >-
+                                    实际入账金额汇总，定点字符串；新流程法币为已确认打款订单的原币净额，实际USDT入账由独立Cobo处理确认
+                                  description: >-
+                                    审核通过记录的 actualAmount 合计，十进制定点字符串，单位为同对象的
+                                    currency；不代表 Cobo 已确认的 USDT 数量。
+                                  examples:
+                                    - '98.5'
+                              description: 单个回调法币币种对应的已审核通过净额汇总。
+                              x-apifox-orders:
+                                - currency
+                                - totalAmount
+                              examples:
+                                - currency: HKD
+                                  totalAmount: '98.5'
+                            description: >-
+                              按回调法币币种汇总审核通过记录的法币净额，不受审核 status 筛选影响；不是 USDT
+                              已到账总额。
+                            examples:
+                              - - currency: HKD
+                                  totalAmount: '98.5'
+                        description: 查询结果；只有 body.code=200 时存在，未开户时使用另一分支返回 null。
+                        x-apifox-orders:
+                          - list
+                          - count
+                          - totalAmount
+                        examples:
+                          - list:
+                              - id: 1
+                                serialNo: FD-EXAMPLE-1
+                                depositType: 1
+                                deductCurrency: HKD
+                                currency: HKD
+                                amount: '100'
+                                callbackAmount: '100'
+                                actualAmount: '98.5'
+                                fee: '1.5'
+                                feeRate: '0.015'
+                                feeFixed: '0'
+                                feeFixedCurrency: ''
+                                rate: '1'
+                                slippageRate: '1'
+                                method: wire_transfer
+                                channelPayment: wire_transfer
+                                channelName: 电汇
+                                status: 3
+                                statusText: 成功
+                                auditStatus: 2
+                                auditStatusText: 已完成
+                                callbackStatus: 1
+                                callbackStatusText: 第三方收款成功
+                                callbackTime: 1791849500
+                                collectStatus: 0
+                                collectStatusText: 处理中
+                                canPay: false
+                                platformOrderNo: ''
+                                providerMessage: ''
+                                payerName: ''
+                                payerAccount: ''
+                                payerAccountMask: ''
+                                voucherUrl: ''
+                                receiveAccountNo: ''
+                                receiveAccountName: ''
+                                collectNotifyTime: 0
+                                customerBankAccountId: 0
+                                customerBankSnapshot: >-
+                                  {"id":1,"userNo":"U-EXAMPLE-1","account":"00001234","bankRegion":1,"bankRegionText":"香港","bankCode":"EXAMPLE_BANK","bankName":"示例银行","bankIcon":"","bankAccount":"00001234","bankAccountMask":"****1234","swiftCode":"EXAMPLEHK","idName":"示例用户","customName":"示例用户","contactAddress":"示例地址","idType":1,"eddaAuth":0,"currencies":["HKD"]}
+                                platformBankAccountId: 0
+                                platformBankSnapshot: >-
+                                  {"channel":"wire_transfer","currency":"HKD","region":"HK","deptId":"DEPT-EXAMPLE","receiveAccountName":"示例收款户名","receiveAccountNo":"00005678","bankName":"示例银行","branchName":"示例分行","province":"","city":"香港","unionNo":"","bankAddress":"示例地址","branchNumber":"001","swiftCode":"EXAMPLEHK"}
+                                voucherFiles: null
+                                businessSurveyFile: ''
+                                auditTime: 1791849600
+                                rejectReason: ''
+                                cancelTime: 0
+                                fromRelation: ''
+                                appStatus: 3
+                                appStatusText: 已完成
+                                createdAt: 1791849000
+                                updatedAt: 1791849600
+                                creditChain: TRON
+                                creditTxHash: example-tx-hash
+                                wireUsdtAmount: '12.3125'
+                                wireUsdtRate: '0.125'
+                            count: 1
+                            totalAmount:
+                              - currency: HKD
+                                totalAmount: '98.5'
+                      time:
+                        type: integer
+                        format: int64
+                        title: 网关响应时间，Unix 秒
+                        description: 网关响应时间，Unix 秒。
+                        examples:
+                          - 1791849600
+                      traceId:
+                        type: string
+                        title: 可选请求追踪编号
+                        description: 存在有效请求追踪上下文时返回，与服务日志关联。
+                        examples:
+                          - ''
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+                      - time
+                      - traceId
+                    examples:
+                      - code: 200
+                        msg: 成功
+                        data:
+                          list:
+                            - id: 1
+                              serialNo: FD-EXAMPLE-1
+                              depositType: 1
+                              deductCurrency: HKD
+                              currency: HKD
+                              amount: '100'
+                              callbackAmount: '100'
+                              actualAmount: '98.5'
+                              fee: '1.5'
+                              feeRate: '0.015'
+                              feeFixed: '0'
+                              feeFixedCurrency: ''
+                              rate: '1'
+                              slippageRate: '1'
+                              method: wire_transfer
+                              channelPayment: wire_transfer
+                              channelName: 电汇
+                              status: 3
+                              statusText: 成功
+                              auditStatus: 2
+                              auditStatusText: 已完成
+                              callbackStatus: 1
+                              callbackStatusText: 第三方收款成功
+                              callbackTime: 1791849500
+                              collectStatus: 0
+                              collectStatusText: 处理中
+                              canPay: false
+                              platformOrderNo: ''
+                              providerMessage: ''
+                              payerName: ''
+                              payerAccount: ''
+                              payerAccountMask: ''
+                              voucherUrl: ''
+                              receiveAccountNo: ''
+                              receiveAccountName: ''
+                              collectNotifyTime: 0
+                              customerBankAccountId: 0
+                              customerBankSnapshot: >-
+                                {"id":1,"userNo":"U-EXAMPLE-1","account":"00001234","bankRegion":1,"bankRegionText":"香港","bankCode":"EXAMPLE_BANK","bankName":"示例银行","bankIcon":"","bankAccount":"00001234","bankAccountMask":"****1234","swiftCode":"EXAMPLEHK","idName":"示例用户","customName":"示例用户","contactAddress":"示例地址","idType":1,"eddaAuth":0,"currencies":["HKD"]}
+                              platformBankAccountId: 0
+                              platformBankSnapshot: >-
+                                {"channel":"wire_transfer","currency":"HKD","region":"HK","deptId":"DEPT-EXAMPLE","receiveAccountName":"示例收款户名","receiveAccountNo":"00005678","bankName":"示例银行","branchName":"示例分行","province":"","city":"香港","unionNo":"","bankAddress":"示例地址","branchNumber":"001","swiftCode":"EXAMPLEHK"}
+                              voucherFiles: null
+                              businessSurveyFile: ''
+                              auditTime: 1791849600
+                              rejectReason: ''
+                              cancelTime: 0
+                              fromRelation: ''
+                              appStatus: 3
+                              appStatusText: 已完成
+                              createdAt: 1791849000
+                              updatedAt: 1791849600
+                              creditChain: TRON
+                              creditTxHash: example-tx-hash
+                              wireUsdtAmount: '12.3125'
+                              wireUsdtRate: '0.125'
+                          count: 1
+                          totalAmount:
+                            - currency: HKD
+                              totalAmount: '98.5'
+                        time: 1791849600
+                  - type: object
+                    title: 未开户业务响应 {code,msg,data,time}
+                    description: 用户已登录但未完成开户时返回 HTTP 200，业务码为 1301，不返回记录数据。
+                    required:
+                      - code
+                      - msg
+                      - data
+                      - time
+                    properties:
+                      code:
+                        type: integer
+                        title: 未开户业务码
+                        description: 固定为 1301，客户端应按 body.code 识别并引导开户，不能仅凭 HTTP 200 判断成功。
+                        enum:
+                          - 1301
+                        examples:
+                          - 1301
+                      msg:
+                        type: string
+                        title: 未开户提示文案
+                        description: 按请求语言返回，简体中文为“请先完成开户”。
+                        examples:
+                          - 请先完成开户
+                      data:
+                        type: object
+                        enum:
+                          - null
+                        title: 未开户时无业务数据
+                        description: 固定为 null，不返回记录列表、详情或汇总金额。
+                        x-apifox-orders: []
+                        examples:
+                          - null
+                        nullable: true
+                      time:
+                        type: integer
+                        format: int64
+                        title: 网关响应时间，Unix 秒
+                        description: 服务端生成响应的 Unix 秒时间戳。
+                        examples:
+                          - 1796688000
+                      traceId:
+                        type: string
+                        title: 可选请求追踪编号
+                        description: 存在有效请求追踪上下文时返回，与服务日志关联。
+                        examples:
+                          - ''
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+                      - time
+                      - traceId
+                    examples:
+                      - code: 1301
+                        msg: 请先完成开户
+                        data: null
+                        time: 1796688000
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  list:
+                    - id: 1
+                      serialNo: FD-EXAMPLE-1
+                      depositType: 1
+                      deductCurrency: HKD
+                      currency: HKD
+                      amount: '100'
+                      callbackAmount: '100'
+                      actualAmount: '98.5'
+                      fee: '1.5'
+                      feeRate: '0.015'
+                      feeFixed: '0'
+                      feeFixedCurrency: ''
+                      rate: '1'
+                      slippageRate: '1'
+                      method: wire_transfer
+                      channelPayment: wire_transfer
+                      channelName: 电汇
+                      status: 3
+                      statusText: 成功
+                      auditStatus: 2
+                      auditStatusText: 已完成
+                      callbackStatus: 1
+                      callbackStatusText: 第三方收款成功
+                      callbackTime: 1791849500
+                      collectStatus: 0
+                      collectStatusText: 处理中
+                      canPay: false
+                      platformOrderNo: ''
+                      providerMessage: ''
+                      payerName: ''
+                      payerAccount: ''
+                      payerAccountMask: ''
+                      voucherUrl: ''
+                      receiveAccountNo: ''
+                      receiveAccountName: ''
+                      collectNotifyTime: 0
+                      customerBankAccountId: 0
+                      customerBankSnapshot: >-
+                        {"id":1,"userNo":"U-EXAMPLE-1","account":"00001234","bankRegion":1,"bankRegionText":"香港","bankCode":"EXAMPLE_BANK","bankName":"示例银行","bankIcon":"","bankAccount":"00001234","bankAccountMask":"****1234","swiftCode":"EXAMPLEHK","idName":"示例用户","customName":"示例用户","contactAddress":"示例地址","idType":1,"eddaAuth":0,"currencies":["HKD"]}
+                      platformBankAccountId: 0
+                      platformBankSnapshot: >-
+                        {"channel":"wire_transfer","currency":"HKD","region":"HK","deptId":"DEPT-EXAMPLE","receiveAccountName":"示例收款户名","receiveAccountNo":"00005678","bankName":"示例银行","branchName":"示例分行","province":"","city":"香港","unionNo":"","bankAddress":"示例地址","branchNumber":"001","swiftCode":"EXAMPLEHK"}
+                      voucherFiles: null
+                      businessSurveyFile: ''
+                      auditTime: 1791849600
+                      rejectReason: ''
+                      cancelTime: 0
+                      fromRelation: ''
+                      appStatus: 3
+                      appStatusText: 已完成
+                      createdAt: 1791849000
+                      updatedAt: 1791849600
+                      creditChain: TRON
+                      creditTxHash: example-tx-hash
+                      wireUsdtAmount: '12.3125'
+                      wireUsdtRate: '0.125'
+                  count: 1
+                  totalAmount:
+                    - currency: HKD
+                      totalAmount: '98.5'
+                time: 1791849600
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 筛选参数无效
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码 400
+                    description: 本失败响应的业务状态码，与 HTTP 状态码一致。
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 参数错误说明
+                    description: 供用户阅读的错误说明，具体文字由实际校验失败或网关错误映射决定，不包含内部数据库与连接错误原文。
+                    examples:
+                      - 查询参数无效
+                  data:
+                    type: object
+                    title: 失败时为 null
+                    description: 失败时固定为 null，不返回部分记录或金额。
+                    enum:
+                      - null
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 网关响应时间，Unix 秒
+                    description: 网关生成响应时的 Unix 秒时间戳。
+                    examples:
+                      - 1791849600
+                description: 失败时使用统一响应包装，data 固定为 null；不得按 HTTP 200 成功结果解析。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                examples:
+                  - code: 400
+                    msg: 查询参数无效
+                    data: null
+                    time: 1791849600
+              example:
+                code: 400
+                msg: 查询参数无效
+                data: null
+                time: 1791849600
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或登录已过期
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一鉴权失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码 401
+                    description: 本失败响应的业务状态码，与 HTTP 状态码一致。
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 鉴权失败说明
+                    description: 供用户阅读的错误说明，具体文字由实际校验失败或网关错误映射决定，不包含内部数据库与连接错误原文。
+                    examples:
+                      - 未登录或登录已过期
+                  data:
+                    type: object
+                    title: 失败时为 null
+                    description: 失败时固定为 null，不返回部分记录或金额。
+                    enum:
+                      - null
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 网关响应时间，Unix 秒
+                    description: 网关生成响应时的 Unix 秒时间戳。
+                    examples:
+                      - 1791849600
+                description: 失败时使用统一响应包装，data 固定为 null；不得按 HTTP 200 成功结果解析。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                examples:
+                  - code: 401
+                    msg: 未登录或登录已过期
+                    data: null
+                    time: 1791849600
+              example:
+                code: 401
+                msg: 未登录或登录已过期
+                data: null
+                time: 1791849600
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 身份或账户权限不足
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一权限失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码 403
+                    description: 本失败响应的业务状态码，与 HTTP 状态码一致。
+                    examples:
+                      - 403
+                  msg:
+                    type: string
+                    title: 权限失败说明
+                    description: 供用户阅读的错误说明，具体文字由实际校验失败或网关错误映射决定，不包含内部数据库与连接错误原文。
+                    examples:
+                      - 无权访问此登录域
+                  data:
+                    type: object
+                    title: 失败时为 null
+                    description: 失败时固定为 null，不返回部分记录或金额。
+                    enum:
+                      - null
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 网关响应时间，Unix 秒
+                    description: 网关生成响应时的 Unix 秒时间戳。
+                    examples:
+                      - 1791849600
+                description: 失败时使用统一响应包装，data 固定为 null；不得按 HTTP 200 成功结果解析。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                examples:
+                  - code: 403
+                    msg: 无权访问此登录域
+                    data: null
+                    time: 1791849600
+              example:
+                code: 403
+                msg: 无权访问此登录域
+                data: null
+                time: 1791849600
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 资产服务或查询依赖暂不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一服务失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码 503
+                    description: 本失败响应的业务状态码，与 HTTP 状态码一致。
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 服务不可用说明
+                    description: 供用户阅读的错误说明，具体文字由实际校验失败或网关错误映射决定，不包含内部数据库与连接错误原文。
+                    examples:
+                      - 服务暂时不可用
+                  data:
+                    type: object
+                    title: 失败时为 null
+                    description: 失败时固定为 null，不返回部分记录或金额。
+                    enum:
+                      - null
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 网关响应时间，Unix 秒
+                    description: 网关生成响应时的 Unix 秒时间戳。
+                    examples:
+                      - 1791849600
+                description: 失败时使用统一响应包装，data 固定为 null；不得按 HTTP 200 成功结果解析。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                examples:
+                  - code: 503
+                    msg: 服务暂时不可用
+                    data: null
+                    time: 1791849600
+              example:
+                code: 503
+                msg: 服务暂时不可用
+                data: null
+                time: 1791849600
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/法币入金记录
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-517298345-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

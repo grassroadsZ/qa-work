@@ -1,0 +1,412 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/ras/dashboard/funnel:
+    post:
+      summary: 新增：仅查询客户转化漏斗
+      deprecated: false
+      description: >-
+        用于首页本周/本月切换时仅刷新客户漏斗。鉴权和数据范围与总览相同：一级包含本人及直属二级，二级仅本人；不读取收益、邀请信息或未读数。\n\n鉴权：请求头
+        `Authorization: Bearer <渠道Token>`。在 Apifox 的认证设置中选择 Bearer Token
+        后只填写渠道Token本身。
+      operationId: GetAppRasPortalDashboardFunnel
+      tags:
+        - AppRas/首页
+        - 首页
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: 客户转化漏斗刷新请求
+              type: object
+              required:
+                - funnelPeriod
+              properties:
+                funnelPeriod:
+                  title: 客户漏斗统计区间
+                  description: week为上海时区本周一00:00起，month为本月1日00:00起；不接受空或all。
+                  type: string
+                  enum:
+                    - week
+                    - month
+                  examples:
+                    - week
+              additionalProperties: false
+              x-apifox-orders:
+                - funnelPeriod
+            example:
+              funnelPeriod: week
+      responses:
+        '200':
+          description: 成功：统一包装的客户漏斗数据
+          content:
+            application/json:
+              schema:
+                title: 成功响应 {code,msg,data,time}
+                type: object
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    title: 业务响应码
+                    description: 成功固定为200
+                    type: integer
+                    examples:
+                      - 200
+                  msg:
+                    title: 响应说明
+                    description: 成功时为成功
+                    type: string
+                    examples:
+                      - 成功
+                  data:
+                    title: 客户转化漏斗数据
+                    description: 只包含切换漏斗卡片所需字段
+                    type: object
+                    required:
+                      - funnelPeriod
+                      - funnel
+                      - funnelUpdatedAt
+                    properties:
+                      funnelPeriod:
+                        title: 实际统计区间
+                        description: 固定为week或month
+                        type: string
+                        enum:
+                          - week
+                          - month
+                        examples:
+                          - week
+                      funnel:
+                        title: 授权客户阶段漏斗
+                        description: 所有人数按用户去重
+                        type: object
+                        required:
+                          - registeredCount
+                          - openedCount
+                          - fundedCount
+                          - tradedCount
+                        properties:
+                          registeredCount:
+                            title: 注册客户数
+                            description: 注册里程碑在统计区间的用户数
+                            type: integer
+                            format: int64
+                            minimum: 0
+                            examples:
+                              - 24
+                          openedCount:
+                            title: 开户客户数
+                            description: 开户终审通过在统计区间的用户数
+                            type: integer
+                            format: int64
+                            minimum: 0
+                            examples:
+                              - 18
+                          fundedCount:
+                            title: 入金或转仓客户数
+                            description: 首次入金或首次成功转入较早时点在统计区间的用户数，不计纯转出
+                            type: integer
+                            format: int64
+                            minimum: 0
+                            examples:
+                              - 12
+                          tradedCount:
+                            title: 交易客户数
+                            description: 首次实际成交在统计区间的用户数
+                            type: integer
+                            format: int64
+                            minimum: 0
+                            examples:
+                              - 8
+                        additionalProperties: false
+                        x-apifox-orders:
+                          - registeredCount
+                          - openedCount
+                          - fundedCount
+                          - tradedCount
+                      funnelUpdatedAt:
+                        title: 漏斗更新时间
+                        description: 授权客户统计最大UpdatedAt，Unix秒；0表示暂无客户统计
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        examples:
+                          - 1790000100
+                    additionalProperties: false
+                    x-apifox-orders:
+                      - funnelPeriod
+                      - funnel
+                      - funnelUpdatedAt
+                  time:
+                    title: 响应时间
+                    description: 服务器Unix秒
+                    type: integer
+                    format: int64
+                    examples:
+                      - 1790000200
+                  traceId:
+                    title: 追踪ID
+                    description: 可选，用于关联服务日志
+                    type: string
+                    examples:
+                      - trace-example
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 失败：funnelPeriod不是week或month
+          content:
+            application/json:
+              schema:
+                title: 参数错误响应 {code,msg,data,time}
+                type: object
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    title: 业务响应码
+                    description: 参数错误为400
+                    type: integer
+                    examples:
+                      - 400
+                  msg:
+                    title: 错误说明
+                    description: 服务端返回的安全错误说明
+                    type: string
+                    examples:
+                      - funnelPeriod 仅支持 week、month
+                  data:
+                    title: 业务数据
+                    description: 失败时为null
+                    type: object
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    title: 响应时间
+                    description: 服务器Unix秒
+                    type: integer
+                    format: int64
+                  traceId:
+                    title: 追踪ID
+                    description: 可选日志关联标识
+                    type: string
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 失败：未登录、会话过期或已被单点登录替换
+          content:
+            application/json:
+              schema:
+                title: 未认证响应 {code,msg,data,time}
+                type: object
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    title: 业务响应码
+                    description: 未认证为401
+                    type: integer
+                    examples:
+                      - 401
+                  msg:
+                    title: 错误说明
+                    description: 服务端返回的安全错误说明
+                    type: string
+                    examples:
+                      - 未登录或登录已过期
+                  data:
+                    title: 业务数据
+                    description: 失败时为null
+                    type: object
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    title: 响应时间
+                    description: 服务器Unix秒
+                    type: integer
+                    format: int64
+                  traceId:
+                    title: 追踪ID
+                    description: 可选日志关联标识
+                    type: string
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 失败：普通用户或管理员Token访问渠道路径
+          content:
+            application/json:
+              schema:
+                title: 无权限响应 {code,msg,data,time}
+                type: object
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    title: 业务响应码
+                    description: 无权限为403
+                    type: integer
+                    examples:
+                      - 403
+                  msg:
+                    title: 错误说明
+                    description: 服务端返回的安全错误说明
+                    type: string
+                    examples:
+                      - 无权访问此登录域
+                  data:
+                    title: 业务数据
+                    description: 失败时为null
+                    type: object
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    title: 响应时间
+                    description: 服务器Unix秒
+                    type: integer
+                    format: int64
+                  traceId:
+                    title: 追踪ID
+                    description: 可选日志关联标识
+                    type: string
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 失败：渠道会话或客户统计依赖暂不可用
+          content:
+            application/json:
+              schema:
+                title: 服务不可用响应 {code,msg,data,time}
+                type: object
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    title: 业务响应码
+                    description: 服务不可用为503
+                    type: integer
+                    examples:
+                      - 503
+                  msg:
+                    title: 错误说明
+                    description: 服务端返回的安全错误说明
+                    type: string
+                    examples:
+                      - 客户漏斗数据暂时不可用
+                  data:
+                    title: 业务数据
+                    description: 失败时为null
+                    type: object
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    title: 响应时间
+                    description: 服务器Unix秒
+                    type: integer
+                    format: int64
+                  traceId:
+                    title: 追踪ID
+                    description: 可选日志关联标识
+                    type: string
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppRas/首页
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-531714143-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

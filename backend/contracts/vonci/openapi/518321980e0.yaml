@@ -1,0 +1,418 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/positions/list:
+    post:
+      summary: 查询持仓列表
+      deprecated: false
+      description: "查询当前登录用户账户范围内的持仓。返回列表会尝试补充行情字段；行情不可用或证券没有有效价格时，latestPrice、marketValue、unrealizedPnl、unrealizedPnlPercent 为空字符串，前端应按无行情处理，不应当作 0。\n\n字段\t类型\t\t说明\nmarket\tstring\t\t市场过滤；空不筛选，内部转大写\nsymbol\tstring\t\t证券代码过滤；空不筛选\npage\tint64\t\t页码，<=0 取 1，上限 100000\npageSize\tint64\t\t每页数量，<=0 或 >200 取默认 20\n\ndata.list[]（AppPositionItem）\n字段\t类型\t说明\npositionNo\tstring\t持仓编号\naccountNo\tstring\t交易账户号\nmarket\tstring\t市场\nsecurityType\tstring\t证券类型\nsymbol\tstring\t证券代码\ncurrency\tstring\t币种\nposition\tstring\t持仓总量\navailable\tstring\t可卖数量，position + pending - tradeDisable - disable，为负取 0\ntradeDisable\tstring\t交易冻结数量\npending\tstring\t在途数量\ndisable\tstring\t其他冻结数量\naverageCost\tstring\t平均成本\ncostAmount\tstring\t成本金额\nrealizedPnl\tstring\t已实现盈亏\nupdatedAt\tint64\t更新时间，Unix 毫秒\nlatestPrice\tstring\t最新价（行情增强）\nmarketValue\tstring\t市值（行情增强）\nunrealizedPnl\tstring\t未实现盈亏（行情增强）\nunrealizedPnlPercent\tstring\t未实现盈亏百分比数值，12.5 表示 12.5%（行情增强）\npositionId\tuint64\t持仓主键\nstockName\tstring\t证券名称\nquantity\tstring\t持仓数量（同 position）\navailableQuantity\tstring\t可用数量（同 available）\ntradeFrozen\tstring\t交易冻结\ninterestLocked\tstring\t存股生息锁仓\ntransferLocked\tstring\t转仓锁定"
+      operationId: listAppPositions
+      tags:
+        - AppCounter/持仓
+        - App持仓
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListAppPositionsRequest'
+            example:
+              market: HK
+              symbol: '00700'
+              page: 1
+              pageSize: 20
+      responses:
+        '200':
+          description: 查询成功。
+          content:
+            application/json:
+              schema:
+                title: 统一成功响应 {code,msg,data,time}
+                type: object
+                required:
+                  - code
+                  - msg
+                  - data
+                properties:
+                  code:
+                    title: 业务状态码
+                    type: integer
+                    description: 业务状态码，成功为 200。
+                  msg:
+                    title: 响应消息
+                    type: string
+                    description: 响应提示消息。
+                  data:
+                    title: 持仓分页数据
+                    type: object
+                    required:
+                      - list
+                    properties:
+                      list:
+                        title: 持仓列表
+                        type: array
+                        description: 符合筛选条件的持仓列表。
+                        items:
+                          title: 持仓明细
+                          type: object
+                          properties:
+                            positionNo:
+                              title: 持仓编号
+                              type: string
+                              description: 持仓业务编号。
+                            accountNo:
+                              title: 交易账户号
+                              type: string
+                              description: 该持仓所属的交易账户编号。
+                            market:
+                              title: 市场
+                              type: string
+                              description: 证券所属市场。
+                            securityType:
+                              title: 证券类型
+                              type: string
+                              description: 证券类型编码。
+                            symbol:
+                              title: 证券代码
+                              type: string
+                              description: 证券代码。
+                            currency:
+                              title: 结算币种
+                              type: string
+                              description: 该持仓使用的结算币种。
+                            position:
+                              title: 持仓数量
+                              type: string
+                              description: 持仓总数量，使用十进制字符串。
+                            available:
+                              title: 可用数量
+                              type: string
+                              description: 可用于交易的数量，使用十进制字符串。
+                            tradeDisable:
+                              title: 交易不可用数量
+                              type: string
+                              description: 因交易限制不可用的数量。
+                            pending:
+                              title: 待处理数量
+                              type: string
+                              description: 处于待处理状态的数量。
+                            disable:
+                              title: 不可用数量
+                              type: string
+                              description: 当前不可用的持仓数量。
+                            averageCost:
+                              title: 平均成本
+                              type: string
+                              description: 持仓平均成本，使用十进制字符串。
+                            costAmount:
+                              title: 成本金额
+                              type: string
+                              description: 持仓成本金额，使用十进制字符串。
+                            realizedPnl:
+                              title: 已实现盈亏
+                              type: string
+                              description: 已实现盈亏金额，使用十进制字符串。
+                            updatedAt:
+                              title: 更新时间
+                              type: integer
+                              format: int64
+                              description: 持仓更新时间，Unix 毫秒时间戳。
+                            latestPrice:
+                              title: 最新价
+                              type: string
+                              description: 证券最新价格；行情不可用时为空字符串。
+                            marketValue:
+                              title: 市值
+                              type: string
+                              description: 持仓市值；行情不可用时为空字符串。
+                            unrealizedPnl:
+                              title: 未实现盈亏
+                              type: string
+                              description: 未实现盈亏金额；行情不可用时为空字符串。
+                            unrealizedPnlPercent:
+                              title: 未实现盈亏百分比
+                              type: string
+                              description: 未实现盈亏百分比数值，例如 12.50000000 表示 12.5%；行情不可用时为空字符串。
+                            positionId:
+                              title: 持仓主键
+                              type: integer
+                              format: int64
+                              description: 持仓记录主键。
+                            stockName:
+                              title: 证券名称
+                              type: string
+                              description: 证券展示名称。
+                            quantity:
+                              title: 证券数量
+                              type: string
+                              description: 证券持仓数量，使用十进制字符串。
+                            availableQuantity:
+                              title: 可用证券数量
+                              type: string
+                              description: 可用于交易的证券数量，使用十进制字符串。
+                            tradeFrozen:
+                              title: 交易冻结数量
+                              type: string
+                              description: 因交易冻结的证券数量。
+                            interestLocked:
+                              title: 权益锁定数量
+                              type: string
+                              description: 因权益处理锁定的证券数量。
+                            transferLocked:
+                              title: 划转锁定数量
+                              type: string
+                              description: 因资产划转锁定的证券数量。
+                          x-apifox-orders:
+                            - positionNo
+                            - accountNo
+                            - market
+                            - securityType
+                            - symbol
+                            - currency
+                            - position
+                            - available
+                            - tradeDisable
+                            - pending
+                            - disable
+                            - averageCost
+                            - costAmount
+                            - realizedPnl
+                            - updatedAt
+                            - latestPrice
+                            - marketValue
+                            - unrealizedPnl
+                            - unrealizedPnlPercent
+                            - positionId
+                            - stockName
+                            - quantity
+                            - availableQuantity
+                            - tradeFrozen
+                            - interestLocked
+                            - transferLocked
+                          x-apifox-ignore-properties: []
+                        total:
+                          title: 总记录数
+                          type: integer
+                          format: int64
+                          description: 符合筛选条件的持仓总数。
+                        page:
+                          title: 当前页码
+                          type: integer
+                          format: int64
+                          description: 当前返回页码。
+                        pageSize:
+                          title: 当前页大小
+                          type: integer
+                          format: int64
+                          description: 当前页返回数量。
+                        pageCount:
+                          title: 总页数
+                          type: integer
+                          format: int64
+                          description: 符合筛选条件的总页数。
+                    time:
+                      title: 响应时间
+                      type: integer
+                      format: int64
+                      description: 服务器响应时间，Unix 秒时间戳。
+                    x-apifox-orders:
+                      - list
+                    x-apifox-ignore-properties: []
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: 成功
+        '400':
+          description: 请求参数或业务校验失败。
+          content:
+            application/json:
+              schema:
+                title: 统一错误响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    title: 错误业务码
+                    type: integer
+                    description: 错误业务状态码。
+                  msg:
+                    title: 错误消息
+                    type: string
+                    description: 中文错误说明。
+                  data:
+                    title: 错误数据
+                    description: 错误附加数据，通常为空。
+                    type: 'null'
+                  time:
+                    title: 响应时间
+                    type: integer
+                    format: int64
+                    description: 服务器响应时间，Unix 秒时间戳。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未认证。
+          content:
+            application/json:
+              schema:
+                title: 统一未认证响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    title: 错误业务码
+                    type: integer
+                    description: 未认证错误业务状态码。
+                  msg:
+                    title: 错误消息
+                    type: string
+                    description: 认证失败的中文说明。
+                  data:
+                    title: 错误数据
+                    description: 错误附加数据，通常为空。
+                    type: 'null'
+                  time:
+                    title: 响应时间
+                    type: integer
+                    format: int64
+                    description: 服务器响应时间，Unix 秒时间戳。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权访问，当前用户没有可用账户。
+          content:
+            application/json:
+              schema:
+                title: 统一无权访问响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    title: 错误业务码
+                    type: integer
+                    description: 无权访问错误业务状态码。
+                  msg:
+                    title: 错误消息
+                    type: string
+                    description: 权限校验失败的中文说明。
+                  data:
+                    title: 错误数据
+                    description: 错误附加数据，通常为空。
+                    type: 'null'
+                  time:
+                    title: 响应时间
+                    type: integer
+                    format: int64
+                    description: 服务器响应时间，Unix 秒时间戳。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppCounter/持仓
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518321980-run
+components:
+  schemas:
+    ListAppPositionsRequest:
+      title: 查询持仓列表请求
+      type: object
+      properties:
+        market:
+          title: 市场
+          type: string
+          description: 市场筛选条件，例如 HK、US。
+        symbol:
+          title: 证券代码
+          type: string
+          description: 证券代码筛选条件，不传或传空字符串表示不筛选。
+        page:
+          title: 页码
+          type: integer
+          format: int64
+          minimum: 0
+          description: 页码；不传或传 0 时沿用服务端分页默认值，最大不能超过 100000。
+        pageSize:
+          title: 每页数量
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 200
+          description: 每页返回的持仓数量；不传或传 0 时沿用服务端分页默认值，最大为 200。
+        accountNo:
+          title: 账户编号
+          type: string
+          description: 为兼容旧请求保留的字段；App 查询账户范围以登录身份为准，不要求传入此字段。
+      x-apifox-orders:
+        - market
+        - symbol
+        - page
+        - pageSize
+        - accountNo
+      examples:
+        - market: HK
+          symbol: '00700'
+          page: 1
+          pageSize: 20
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

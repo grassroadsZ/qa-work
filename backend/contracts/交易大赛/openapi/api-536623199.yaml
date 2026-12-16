@@ -1,0 +1,213 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/public/trader/positions/market:
+    get:
+      summary: 投资组合按市场
+      deprecated: false
+      description: >
+        # 投资组合按市场 GetTraderPositionsByMarket
+
+
+        登录后查询带单员投资组合饼图（按市场）。需要 `Authorization: Bearer <token>`。
+
+
+        查询参数：`traderId`、`competitionId`，均必填。
+
+
+        数据来自 `competition_position`，按 `market` 汇总 `market_value`：US 美股、HK
+        港股。只返回有持仓的市场。
+
+
+        `ratio` 为小数，`0.645` 展示为 64.5%。最后一块用余数补齐，合计为 1。持仓表无赛事字段，`competitionId`
+        只校验赛事存在。
+
+
+        无持仓时 `list` 为空。未登录 HTTP 401，`{error}`。业务失败 HTTP 200、`code=500`。
+      tags:
+        - App/apis/交易员/持仓与成交(UI 4)
+        - 赛事
+      parameters:
+        - name: traderId
+          in: query
+          description: 带单员用户ID，必填
+          required: true
+          example: 1
+          schema:
+            type: integer
+        - name: competitionId
+          in: query
+          description: 赛事ID，必填。持仓表无赛事字段，只校验赛事存在
+          required: true
+          example: 2
+          schema:
+            type: integer
+        - name: Authorization
+          in: header
+          description: Bearer JWT。先登录拿到 token，填入环境变量 token。
+          required: true
+          example: Bearer {{token}}
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 统一响应。HTTP 恒为 200，业务结果看 code。
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    description: 业务码：200 成功，500 失败
+                  msg:
+                    type: string
+                    description: 提示文案
+                  time:
+                    type: integer
+                    format: int64
+                    description: 服务器时间，unix 秒
+                  data:
+                    type: object
+                    description: 投资组合饼图
+                    required:
+                      - traderId
+                      - competitionId
+                      - totalMarketValue
+                      - list
+                    properties:
+                      traderId:
+                        type: integer
+                        format: int64
+                        description: 带单员用户ID
+                      competitionId:
+                        type: integer
+                        format: int64
+                        description: 赛事ID
+                      totalMarketValue:
+                        type: string
+                        description: 持仓成本合计
+                      list:
+                        type: array
+                        description: 饼图分块，按占比用途排序
+                        items:
+                          type: object
+                          description: 投资组合饼图一块
+                          required:
+                            - label
+                            - stockCode
+                            - market
+                            - marketValue
+                            - ratio
+                          properties:
+                            label:
+                              type: string
+                              description: 图例：AAPL / 09988.HK / 其他 / 美股 / 港股
+                            stockCode:
+                              type: string
+                              description: 股票代码。其他和市场维度为空字符串
+                            market:
+                              type: string
+                              description: 市场 US / HK。其他为空字符串
+                            marketValue:
+                              type: string
+                              description: 持仓成本
+                            ratio:
+                              type: string
+                              description: 占比，小数。0.403 展示为 40.3%。最后一块用余数补齐，合计为 1
+                          x-apifox-orders:
+                            - label
+                            - stockCode
+                            - market
+                            - marketValue
+                            - ratio
+                    x-apifox-orders:
+                      - traderId
+                      - competitionId
+                      - totalMarketValue
+                      - list
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: 成功
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 未登录或 Token 失效。HTTP 401，不是统一信封。
+                required:
+                  - error
+                properties:
+                  error:
+                    type: string
+                    description: 认证失败原因
+                x-apifox-orders:
+                  - error
+          headers: {}
+          x-apifox-name: 未登录
+        x-200:业务失败:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 业务失败。HTTP 仍为 200，code=500。
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    description: 业务码，失败为 500
+                    enum:
+                      - 500
+                  msg:
+                    type: string
+                    description: 失败原因
+                  time:
+                    type: integer
+                    format: int64
+                    description: 服务器时间，unix 秒
+                  data:
+                    type: string
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: 业务失败
+      security:
+        - bearer: []
+      x-apifox-folder: App/apis/交易员/持仓与成交(UI 4)
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536623199-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+    bearer:
+      type: http
+      scheme: bearer
+servers: []
+security: []

@@ -1,0 +1,520 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/bank-cards/update:
+    post:
+      summary: 修改客户银行卡
+      deprecated: false
+      description: ''
+      tags:
+        - AppAdmin/客户银行卡
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 修改客户银行卡请求
+              required:
+                - accountNo
+                - bankRegionId
+                - bankCode
+                - bankAccount
+                - accountHolderName
+                - bankCardId
+              properties:
+                accountNo:
+                  type: string
+                  title: 交易账号
+                bankRegionId:
+                  type: integer
+                  format: uint64
+                  title: 银行所属国家或地区ID
+                bankCode:
+                  type: string
+                  title: 银行编码
+                bankName:
+                  type: string
+                  title: 银行名称
+                bankIcon:
+                  type: string
+                  title: 银行图标地址
+                bankAccount:
+                  type: string
+                  title: 银行账号
+                swiftCode:
+                  type: string
+                  title: SWIFT或BIC编码
+                accountHolderName:
+                  type: string
+                  title: 银行账户持有人姓名
+                contactAddress:
+                  type: string
+                  title: 联系地址
+                voucher:
+                  type: string
+                  title: 银行卡凭证地址
+                idNumber:
+                  type: string
+                  title: 账户持有人证件号码
+                idType:
+                  type: integer
+                  format: uint32
+                  title: 证件类型
+                isDefault:
+                  type: integer
+                  format: uint32
+                  title: 是否默认：1是、2否，0按否处理
+                bankCardId:
+                  type: integer
+                  format: uint64
+                  title: 银行卡ID
+              x-apifox-orders:
+                - accountNo
+                - bankRegionId
+                - bankCode
+                - bankName
+                - bankIcon
+                - bankAccount
+                - swiftCode
+                - accountHolderName
+                - contactAddress
+                - voucher
+                - idNumber
+                - idType
+                - isDefault
+                - bankCardId
+              x-apifox-ignore-properties: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一成功响应
+                properties:
+                  code:
+                    type: integer
+                    title: 业务响应码
+                  msg:
+                    type: string
+                    title: 响应文案
+                  data:
+                    type: object
+                    title: 修改客户银行卡结果
+                    properties:
+                      bankCard:
+                        type: object
+                        title: 客户银行卡信息
+                        properties:
+                          id:
+                            type: integer
+                            format: uint64
+                            title: 银行卡ID
+                          userNo:
+                            type: string
+                            title: 客户用户编号
+                          realName:
+                            type: string
+                            title: 客户中文姓名或公司名称；列表返回脱敏值
+                          englishName:
+                            type: string
+                            title: 客户英文姓名或公司名称；列表返回脱敏值
+                          accountNo:
+                            type: string
+                            title: 交易账号
+                          bankRegionId:
+                            type: integer
+                            format: uint64
+                            title: 银行所属国家或地区ID
+                          bankRegionName:
+                            type: string
+                            title: 银行所属国家或地区名称
+                          bankCode:
+                            type: string
+                            title: 银行编码
+                          bankName:
+                            type: string
+                            title: 银行名称
+                          bankIcon:
+                            type: string
+                            title: 银行图标地址
+                          bankAccount:
+                            type: string
+                            title: 脱敏银行账号
+                          bankAccountMasked:
+                            type: string
+                            title: 脱敏银行账号展示值
+                          swiftCode:
+                            type: string
+                            title: SWIFT或BIC编码
+                          accountHolderName:
+                            type: string
+                            title: 银行账户持有人姓名
+                          contactAddress:
+                            type: string
+                            title: 联系地址
+                          voucher:
+                            type: string
+                            title: 银行卡凭证地址
+                          idNumber:
+                            type: string
+                            title: 脱敏证件号码
+                          idType:
+                            type: integer
+                            format: uint32
+                            title: 证件类型
+                          eddaAuth:
+                            type: integer
+                            format: uint32
+                            title: EDDA认证状态：1是、2否
+                          isDefault:
+                            type: integer
+                            format: uint32
+                            title: 是否默认：1是、2否
+                          auditMethod:
+                            type: integer
+                            format: uint32
+                            title: 审核方式：1人工审核
+                          auditMethodText:
+                            type: string
+                            title: 审核方式文案
+                          auditStatus:
+                            type: integer
+                            format: uint32
+                            title: 审核状态：1待审核、2已通过、3已拒绝
+                          auditStatusText:
+                            type: string
+                            title: 审核状态文案
+                          reviewOperatorId:
+                            type: integer
+                            format: uint64
+                            title: 审核管理员ID
+                          reviewedAt:
+                            type: integer
+                            format: int64
+                            title: 审核时间，Unix毫秒；0表示未审核
+                          rejectReason:
+                            type: string
+                            title: 审核拒绝原因
+                          businessSurveyFile:
+                            type: string
+                            title: 业务调查文件地址
+                          createdAt:
+                            type: integer
+                            format: int64
+                            title: 创建时间，Unix毫秒
+                          updatedAt:
+                            type: integer
+                            format: int64
+                            title: 更新时间，Unix毫秒
+                          auditOperatorName:
+                            type: string
+                            title: 审核人名称；详情接口优先返回管理员昵称，昵称为空时返回登录名
+                        x-apifox-orders:
+                          - id
+                          - userNo
+                          - realName
+                          - englishName
+                          - accountNo
+                          - bankRegionId
+                          - bankRegionName
+                          - bankCode
+                          - bankName
+                          - bankIcon
+                          - bankAccount
+                          - bankAccountMasked
+                          - swiftCode
+                          - accountHolderName
+                          - contactAddress
+                          - voucher
+                          - idNumber
+                          - idType
+                          - eddaAuth
+                          - isDefault
+                          - auditMethod
+                          - auditMethodText
+                          - auditStatus
+                          - auditStatusText
+                          - reviewOperatorId
+                          - reviewedAt
+                          - rejectReason
+                          - businessSurveyFile
+                          - createdAt
+                          - updatedAt
+                          - auditOperatorName
+                        x-apifox-ignore-properties: []
+                    x-apifox-orders:
+                      - bankCard
+                    x-apifox-ignore-properties: []
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数或业务错误
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 参数或业务错误响应
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码
+                  msg:
+                    type: string
+                    title: 错误文案
+                  data:
+                    title: 空业务数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 未登录响应
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码
+                  msg:
+                    type: string
+                    title: 错误文案
+                  data:
+                    title: 空业务数据
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 响应时间，Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-ignore-properties: []
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateAppAdminBankCardResp'
+          headers: {}
+          x-apifox-name: UpdateAppAdminBankCardResp
+      security: []
+      x-apifox-folder: AppAdmin/客户银行卡
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-517716250-run
+components:
+  schemas:
+    UpdateAppAdminBankCardResp:
+      type: object
+      properties:
+        bankCard:
+          $ref: '#/components/schemas/AppAdminBankCardItem'
+      x-apifox-orders:
+        - bankCard
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAdminBankCardItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: uint64
+          description: 银行卡ID。
+        accountNo:
+          type: string
+          description: 交易账号。
+        bankRegionId:
+          type: integer
+          format: uint64
+          description: 银行所属国家或地区ID。
+        bankCode:
+          type: string
+          description: 银行编码。
+        bankName:
+          type: string
+          description: 银行名称。
+        bankIcon:
+          type: string
+          description: 银行图标地址。
+        bankAccount:
+          type: string
+          description: 脱敏后的银行账号。
+        swiftCode:
+          type: string
+          description: 银行SWIFT或BIC编码。
+        accountHolderName:
+          type: string
+          description: 银行账户持有人姓名。
+        contactAddress:
+          type: string
+          description: 联系地址。
+        voucher:
+          type: string
+          description: 银行卡凭证地址。
+        idNumber:
+          type: string
+          description: 脱敏后的账户持有人证件号码。
+        idType:
+          type: integer
+          format: uint32
+          description: 证件类型。
+        eddaAuth:
+          type: integer
+          format: uint32
+          description: 是否已完成EDDA认证：1是，2否。
+        isDefault:
+          type: integer
+          format: uint32
+          description: 是否默认银行卡：1是，2否。
+        auditMethod:
+          type: integer
+          format: uint32
+          description: 审核方式：1人工审核。
+        auditStatus:
+          type: integer
+          format: uint32
+          description: 审核状态：1待审核，2已通过，3已拒绝。
+        reviewOperatorId:
+          type: integer
+          format: uint64
+          description: 审核操作人ID。
+        reviewedAt:
+          type: integer
+          format: int64
+          description: 审核时间，Unix毫秒，0表示未审核。
+        rejectReason:
+          type: string
+          description: 审核拒绝原因。
+        businessSurveyFile:
+          type: string
+          description: 业务调查文件地址。
+        createdAt:
+          type: integer
+          format: int64
+          description: 创建时间，Unix毫秒。
+        updatedAt:
+          type: integer
+          format: int64
+          description: 更新时间，Unix毫秒。
+      x-apifox-orders:
+        - id
+        - accountNo
+        - bankRegionId
+        - bankCode
+        - bankName
+        - bankIcon
+        - bankAccount
+        - swiftCode
+        - accountHolderName
+        - contactAddress
+        - voucher
+        - idNumber
+        - idType
+        - eddaAuth
+        - isDefault
+        - auditMethod
+        - auditStatus
+        - reviewOperatorId
+        - reviewedAt
+        - rejectReason
+        - businessSurveyFile
+        - createdAt
+        - updatedAt
+      examples:
+        - id: 81
+          accountNo: A-1001
+          bankRegionId: 852
+          bankCode: HSBC
+          bankName: HSBC
+          bankIcon: https://example.com/hsbc.png
+          bankAccount: '****5678'
+          swiftCode: HSBCHKHH
+          accountHolderName: Test User
+          contactAddress: Hong Kong
+          voucher: https://example.com/bank-card-voucher.jpg
+          idNumber: '****4567'
+          idType: 3
+          eddaAuth: 2
+          isDefault: 1
+          auditMethod: 1
+          auditStatus: 1
+          reviewOperatorId: 0
+          reviewedAt: 0
+          rejectReason: ''
+          businessSurveyFile: ''
+          createdAt: 1726380000000
+          updatedAt: 1726380000000
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

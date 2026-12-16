@@ -1,0 +1,331 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/channel/create:
+    post:
+      summary: 创建RAS渠道
+      deprecated: false
+      description: ''
+      operationId: CreateAppAdminRasChannel
+      tags:
+        - AppAdmin/RAS/RAS渠道管理
+        - RAS渠道管理
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRasChannelReq'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RasChannelInfoResp'
+          headers: {}
+          x-apifox-name: RasChannelInfoResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS渠道管理
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518208539-run
+components:
+  schemas:
+    CreateRasChannelReq:
+      type: object
+      required:
+        - channelName
+        - mobile
+        - channelType
+        - channelLevel
+      properties:
+        channelName:
+          type: string
+          description: 渠道名称。
+        mobile:
+          type: string
+          description: 渠道手机号。
+        realName:
+          type: string
+          description: 渠道联系人姓名。
+        email:
+          type: string
+          description: 渠道联系人邮箱。
+        sex:
+          type: integer
+          format: int32
+          description: 性别：1 男，2 女。
+        channelType:
+          type: integer
+          format: int32
+          description: 渠道类型：1 官方，2 客户经理，3 第三方。
+          examples:
+            - 3
+        channelLevel:
+          type: integer
+          format: int32
+          description: 渠道层级：1 一级，2 二级。
+          examples:
+            - 1
+        parentChannelId:
+          type: integer
+          format: int64
+          description: 上级一级渠道 ID，二级渠道必填。
+        managerAdminId:
+          type: integer
+          format: int64
+          description: 客户经理管理员 ID，一级渠道必填；所选管理员必须 rasManager=1。
+        commissionUsId:
+          type: string
+          description: 美股佣金套餐 ID。
+        commissionHkdId:
+          type: string
+          description: 港股佣金套餐 ID。
+        settlementPackageId:
+          type: integer
+          format: int64
+          description: 结算套餐 ID。
+        inviteCode:
+          type: string
+          description: 自定义邀请码；为空时按规则自动生成。
+        address:
+          type: string
+          description: 联系地址。
+        settlementAccountType:
+          type: integer
+          format: int32
+          description: 结算收款方式：1 钱包，2 银行卡，3 其它。
+        walletAddress:
+          type: string
+          description: 结算钱包地址。
+        walletChain:
+          type: string
+          description: 结算钱包主网。
+        subCommissionRatio:
+          type: string
+          description: 二级渠道分佣比例，0-100。
+        settlementStartAt:
+          type: integer
+          format: int64
+          description: 结算开始时间，Unix 秒。
+        settlementEndAt:
+          type: integer
+          format: int64
+          description: 结算结束时间，Unix 秒。
+        settlementYears:
+          type: integer
+          format: int32
+          description: 分佣年限，默认 3 年。
+        sourcePlatform:
+          type: string
+          description: 来源平台。
+        remark:
+          type: string
+          description: 备注。
+      x-apifox-orders:
+        - channelName
+        - mobile
+        - realName
+        - email
+        - sex
+        - channelType
+        - channelLevel
+        - parentChannelId
+        - managerAdminId
+        - commissionUsId
+        - commissionHkdId
+        - settlementPackageId
+        - inviteCode
+        - address
+        - settlementAccountType
+        - walletAddress
+        - walletChain
+        - subCommissionRatio
+        - settlementStartAt
+        - settlementEndAt
+        - settlementYears
+        - sourcePlatform
+        - remark
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasChannelInfoResp:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/RasChannelItem'
+      x-apifox-orders:
+        - data
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasChannelItem:
+      type: object
+      description: RAS 渠道记录。
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 渠道 ID。
+        channelCode:
+          type: string
+          description: 渠道号。
+        channelType:
+          type: integer
+          format: int32
+          description: 渠道类型：1 官方，2 客户经理，3 第三方。
+        channelLevel:
+          type: integer
+          format: int32
+          description: 渠道层级：1 一级，2 二级。
+        parentChannelId:
+          type: integer
+          format: int64
+          description: 上级渠道 ID。
+        parentChannelCode:
+          type: string
+          description: 上级渠道号。
+        parentChannelName:
+          type: string
+          description: 上级渠道名称。
+        channelName:
+          type: string
+          description: 渠道名称。
+        mobile:
+          type: string
+          description: 渠道手机号。
+        mobileMasked:
+          type: string
+          description: 脱敏渠道手机号。
+        realName:
+          type: string
+          description: 渠道联系人姓名。
+        email:
+          type: string
+          description: 渠道联系人邮箱。
+        managerAdminId:
+          type: integer
+          format: int64
+          description: 客户经理管理员 ID。
+        commissionUsId:
+          type: string
+          description: 美股佣金套餐 ID。
+        commissionHkdId:
+          type: string
+          description: 港股佣金套餐 ID。
+        settlementPackageId:
+          type: integer
+          format: int64
+          description: 结算套餐 ID。
+        settlementPackageCode:
+          type: string
+          description: 结算套餐编码。
+        settlementPackageName:
+          type: string
+          description: 结算套餐名称。
+        inviteCode:
+          type: string
+          description: 邀请码。
+        inviteLink:
+          type: string
+          description: 邀请链接。
+        subCommissionRatio:
+          type: string
+          description: 二级渠道分佣比例。
+        settlementStartAt:
+          type: integer
+          format: int64
+          description: 结算开始时间，Unix 秒。
+        settlementEndAt:
+          type: integer
+          format: int64
+          description: 结算结束时间，Unix 秒。
+        status:
+          type: integer
+          format: int32
+          description: 渠道状态：1 启用，2 停用。
+        reviewStatus:
+          type: integer
+          format: int32
+          description: 审核状态：0 无需审核，1 待审核，2 通过，3 驳回。
+        createdAt:
+          type: integer
+          format: int64
+          description: 创建时间，Unix 秒。
+        updatedAt:
+          type: integer
+          format: int64
+          description: 更新时间，Unix 秒。
+      x-apifox-orders:
+        - id
+        - channelCode
+        - channelType
+        - channelLevel
+        - parentChannelId
+        - parentChannelCode
+        - parentChannelName
+        - channelName
+        - mobile
+        - mobileMasked
+        - realName
+        - email
+        - managerAdminId
+        - commissionUsId
+        - commissionHkdId
+        - settlementPackageId
+        - settlementPackageCode
+        - settlementPackageName
+        - inviteCode
+        - inviteLink
+        - subCommissionRatio
+        - settlementStartAt
+        - settlementEndAt
+        - status
+        - reviewStatus
+        - createdAt
+        - updatedAt
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

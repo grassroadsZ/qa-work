@@ -1,0 +1,1268 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/fee-collection/task/send:
+    post:
+      summary: 执行结算
+      deprecated: false
+      description: >-
+        明细归集和人工平账共用此接口。对平账任务传创建结果的 id 作为
+        taskId，发送前先刷新任务。平账沿用同路线尾差和代币精度处理，实发额可能与录入金额不同。
+
+
+        后端在管理端展示层处理重试按钮：sendStatus=FAILED、isSent=false且canManualSend=true时，返回currentRequestId为空字符串，使现有前端可直接显示手动发送按钮。仅清空响应副本，资产域和数据库仍保留原requestId及完整指令用于原号防重；task/send仍只需taskId。在途、成功及不可重试任务继续返回真实currentRequestId，用于确认转账和对账。
+
+
+        FAILED忽略请求中的walletOrderNo，使用已保存真实单号或原requestId查单。发送中或结果未知时不能直接再次发送。先通过task/resolve确认未转出：平台明确失败时关闭；查单异常时按管理员裁决本地关闭。明确未受理及查单异常后人工关闭的任务，task/send只复用原requestId、原金额及完整原指令，保留真实钱包单号；返回原成功终态时收口同一原单。仅经平台确认5–7失败、拒绝或取消且无人工异常关闭标记的请求，重试可创建关联新尝试。所有重试仍检查历史成功回报、任务快照、当前路线及金额预留；不得把人工关闭当作钱包失败证据去换号发送。
+
+
+        鉴权：Authorization: Bearer <管理员令牌>，并按当前路由校验 role.apis 权限。请求使用
+        Content-Type: application/json。
+
+
+        场景由服务端按 bizType + taskType 派生，保存请求不增加 scene：
+
+
+        | 执行业务 | 组合数 | 固定scene |
+
+        | --- | --- | --- |
+
+        | 四种兑换及两种成功出金本金 EXCHANGE_PRINCIPAL | 6 | EXCHANGE_PRINCIPAL_TRANSFER |
+
+        | 四种兑换费用、一种提现费用、两种交易费用、一种IPO费用 | 8 | FEE_REVENUE_COLLECTION |
+
+        | INTEREST + INTEREST_US / INTEREST_HK | 2 | INTEREST_SETTLEMENT |
+
+        | USDT_REBATE_PAYOUT + REBATE_PAYOUT | 1 | COMMISSION_SETTLEMENT |
+
+        | OPENING_ACTIVITY_REWARD + OPENING_ACTIVITY_REWARD | 1 |
+        COMMISSION_SETTLEMENT |
+
+        | 四种HKD/USD手续费或股票券抵扣 + COUPON_REDEMPTION | 4 |
+        COUPON_DEDUCTION_SETTLEMENT |
+
+
+        24种合法组合中22种实际执行，另2种ASSET_EXCHANGE出金汇兑费用组合未收费、不执行。股票交易及IPO认购本金禁止归集；FIAT_PAYMENT、POSITION_TRANSFER继续暂停新归集和新提交。
+
+
+        这四种为本地业务场景，发送时统一映射为钱包 CONVERSION_COLLECTION；手续费场景使用
+        FEE_REVENUE_COLLECTION。平台须开通当前App、渠道scene、Token、源目标钱包和限额，本地保存或建单不代表真实转账成功。
+
+
+        本次指定开放范围：
+
+
+        本次明确开放兑换及出金本金6种、返佣1种、开户现金奖励1种及优惠券核销4种，共12种项目侧归集和发送组合：本金使用
+        EXCHANGE_PRINCIPAL_TRANSFER，佣金使用 COMMISSION_SETTLEMENT，四种券抵扣使用
+        COUPON_DEDUCTION_SETTLEMENT。已有费用8种、利息2种及五场景22组合规则继续保留；本次12种开放不表示其他来源Worker接入或真实钱包平台验收完成。准确任务类型为：本金
+        EXCHANGE_USDT_HKD、EXCHANGE_USDT_USD、EXCHANGE_USD_HKD、EXCHANGE_HKD_USD、WITHDRAW_USD_USDT、WITHDRAW_HKD_USDT；返佣
+        USDT_REBATE_PAYOUT 对应 REBATE_PAYOUT；开户现金奖励 OPENING_ACTIVITY_REWARD 对应
+        OPENING_ACTIVITY_REWARD；HKD_FEE_DEDUCTION、HKD_STOCK_DEDUCTION、USD_FEE_DEDUCTION、USD_STOCK_DEDUCTION
+        对应
+        COUPON_REDEMPTION。初始化SQL已预置这12种对应场景，新增路线默认停用；按原配置ID核对后启用，仍需历史金额快照、全局生效边界及钱包档案就绪；自动归集还须完整周期及runAt，手动归集按所选自然日领取。实际平台须授权映射后的钱包渠道scene、当前App、Token、源目标钱包组合及限额，本地成功不能证明真实平台验收。
+
+
+        已有任务处理：
+
+
+        开放规则不会自动修改已绑定任务。尚未绑定的合法明细在金额快照、领取范围及启用配置就绪后按当前规则建单；已绑定任务只有原场景、钱包路线及当前配置一致时，才按既有资格发送。已绑定任务的空/错场景或路线冲突须先专项核对，不能直接改
+        scene、清空
+        collect_task_no、解绑重建或换请求号重发。已提交或结果未知的任务保留原请求、发送尝试和在途预留，按原单核对；DEFERRED继续等待同路线后续任务承接尾差，不能因开放而重复发送；仅重存配置不能修复任务快照，存在旧任务、待结转余额或在途预留时仍受路线变更保护。
+
+
+        本地结算场景与钱包渠道场景分开维护：配置、任务、管理端场景字典及尾差作用域继续使用本地五种场景，仅在构造钱包请求时映射。
+
+
+        | 本地结算场景 | 发送给钱包的 scene |
+
+        | --- | --- |
+
+        | `FEE_REVENUE_COLLECTION` | `FEE_REVENUE_COLLECTION`（手续费归集） |
+
+        | `EXCHANGE_PRINCIPAL_TRANSFER` | `CONVERSION_COLLECTION`（资金归集） |
+
+        | `INTEREST_SETTLEMENT` | `CONVERSION_COLLECTION`（资金归集） |
+
+        | `COMMISSION_SETTLEMENT` | `CONVERSION_COLLECTION`（资金归集） |
+
+        | `COUPON_DEDUCTION_SETTLEMENT` | `CONVERSION_COLLECTION`（资金归集） |
+
+
+        发送尝试的 `scene`
+        与指令摘要固定实际提交给钱包的渠道场景；查询结果和回调按该尝试核对。本地业务分类、钱包方向、金额、幂等请求号及跨业务尾差隔离保持原规则。既有在途尝试保留原场景和请求号，按原指令核对，不重新映射或直接重发。钱包仅支持上述两种渠道场景，但仍须开通当前
+        App、渠道 scene、Token、源钱包、目标钱包组合及限额；钱包列表方向权限或本地建单成功不代表完整路线授权。
+      operationId: task_send
+      tags:
+        - AppAdmin/结算管理/结算任务列表
+        - 结算管理/结算任务列表
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 人工发送任务请求
+              description: >-
+                taskId、rid、id 至少有一个大于 0；服务端按 taskId → rid → id
+                取首个正数，同时传入不要求相等。前端新接入统一只传 taskId，取自 task/list.list[].id。
+              properties:
+                taskId:
+                  type: integer
+                  title: 任务主键
+                  description: 推荐字段，取任务列表 id；大于 0 时优先使用，其他别名不参与选择。省略或非正数时继续尝试 rid、id。
+                  format: int64
+                  examples:
+                    - 501
+                rid:
+                  type: integer
+                  title: 任务主键兼容别名
+                  description: 兼容字段，仅 taskId 无有效正数时使用；非正数或省略继续检查 id，新前端无需传入。
+                  format: int64
+                  examples:
+                    - 0
+                id:
+                  type: integer
+                  title: 任务主键第二兼容别名
+                  description: 兼容字段，仅 taskId、rid 都无有效正数时使用；三个值都无正数返回 400，新前端无需传入。
+                  format: int64
+                  examples:
+                    - 0
+              x-apifox-orders:
+                - taskId
+                - rid
+                - id
+              anyOf:
+                - required:
+                    - taskId
+                  properties:
+                    taskId:
+                      type: integer
+                      minimum: 1
+                      title: 任务主键条件校验
+                      description: 推荐字段，取任务列表 id；大于 0 时优先使用，其他别名不参与选择。省略或非正数时继续尝试 rid、id。
+                      examples:
+                        - 501
+                  x-apifox-orders:
+                    - taskId
+                  type: object
+                - required:
+                    - rid
+                  properties:
+                    rid:
+                      type: integer
+                      minimum: 1
+                      title: 任务主键兼容别名条件校验
+                      description: 兼容字段，仅 taskId 无有效正数时使用；非正数或省略继续检查 id，新前端无需传入。
+                      examples:
+                        - 501
+                  x-apifox-orders:
+                    - rid
+                  type: object
+                - required:
+                    - id
+                  properties:
+                    id:
+                      type: integer
+                      minimum: 1
+                      title: 任务主键第二兼容别名条件校验
+                      description: 兼容字段，仅 taskId、rid 都无有效正数时使用；三个值都无正数返回 400，新前端无需传入。
+                      examples:
+                        - 501
+                  x-apifox-orders:
+                    - id
+                  type: object
+              examples:
+                - taskId: 501
+                  rid: 0
+                  id: 0
+            examples:
+              main:
+                value:
+                  taskId: 501
+                summary: 本步骤联调请求（标识和地址均为虚构示例）
+      responses:
+        '200':
+          description: 结算转账请求已处理；请以任务的转账状态确认最终结果。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 成功统一响应 {code,msg,data,time}
+                description: 执行结算接口的成功统一响应，data 按本接口实际结构展开。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 成功固定为 200；这里只表示本接口处理成功，钱包是否结清以 data 中的发送状态为准。
+                    format: int32
+                    enum:
+                      - 200
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 成功时为“成功”。
+                    examples:
+                      - 成功
+                  data:
+                    type: object
+                    title: 归集任务快照
+                    description: >-
+                      任务保存的周期、金额、汇率及钱包指令。taskStatus 看建单，sendStatus 与 isSent
+                      看钱包结清；查询不取现价、不重写历史。
+                    properties:
+                      id:
+                        type: integer
+                        title: 归集任务主键
+                        description: >-
+                          任务列表返回的本地任务主键；传给 task/send.taskId 或
+                          task/resolve.taskId，不要用 taskNo 替代。
+                        format: int64
+                        examples:
+                          - 501
+                      taskNo:
+                        type: string
+                        title: 归集任务编号
+                        description: >-
+                          系统生成的唯一结算任务编号，用于 task/list 精确查询。仅 DETAIL 任务可按
+                          detail/list.collectTaskNo 查询明细。首次钱包请求号通常取任务编号，重试后请读取
+                          currentRequestId。
+                        examples:
+                          - FCT-DEMO-001
+                      bizType:
+                        type: string
+                        title: 结算业务类型
+                        description: >-
+                          结算业务类型。EXCHANGE_PRINCIPAL（兑换及出金本金）使用
+                          EXCHANGE_PRINCIPAL_TRANSFER；ASSET_EXCHANGE、WITHDRAW、STOCK_ORDER、IPO_SUBSCRIBE
+                          的实收手续费使用 FEE_REVENUE_COLLECTION；INTEREST 使用
+                          INTEREST_SETTLEMENT；USDT_REBATE_PAYOUT、OPENING_ACTIVITY_REWARD
+                          使用
+                          COMMISSION_SETTLEMENT；HKD_FEE_DEDUCTION/HKD_STOCK_DEDUCTION/USD_FEE_DEDUCTION/USD_STOCK_DEDUCTION
+                          使用
+                          COUPON_DEDUCTION_SETTLEMENT。24种合法组合中22种实际执行，另2种出金汇兑手续费组合不收费、不执行。股票交易及IPO认购本金禁止归集；FIAT_PAYMENT、POSITION_TRANSFER
+                          保留历史查询，暂停新归集和新提交。本地场景保留；非手续费映射为钱包CONVERSION_COLLECTION，费用映射为FEE_REVENUE_COLLECTION，须完整路线授权。
+                          此处为建单时保存的业务快照。
+                        examples:
+                          - WITHDRAW
+                      targetDate:
+                        type: string
+                        title: 任务归属上海日期
+                        description: >-
+                          yyyy-MM-dd；手动新任务为触发时所选自然日，自动任务为生成时周期起点上海日期，周、月自动任务为周期首日。历史任务按保存值展示，不改写；窗口以periodStart、periodEnd为准。
+                        format: date
+                        examples:
+                          - '2026-12-09'
+                      feeCurrency:
+                        type: string
+                        title: 归集目标币种
+                        description: 当前固定 USDT；与 sourceCurrency 原业务核算币种分别展示。
+                        examples:
+                          - USDT
+                      taskStatus:
+                        type: string
+                        title: 归集建单状态
+                        description: >-
+                          建单状态。PENDING 待处理、RUNNING 处理中、SUCCESS 建单成功、PARTIAL
+                          部分绑定、FAILED 建单失败。平账成功直接建单且无明细，钱包结清需看 sendStatus 和
+                          isSent。
+                        examples:
+                          - SUCCESS
+                      sendStatus:
+                        type: string
+                        title: 钱包执行状态
+                        description: >-
+                          钱包执行状态：PENDING 待提交；SENDING 已认领或已提交，等待终态；DEFERRED
+                          金额不足代币最小单位，转入同路线尾差余额；SUCCESS 已终态结清；FAILED
+                          已失败或提交被明确拒绝。结果未知时保持待核对，不得据此盲目重试。
+                        examples:
+                          - SENDING
+                      isSent:
+                        type: boolean
+                        title: 金额是否已终态结清
+                        description: >-
+                          true 表示钱包成功终态已确认；DEFERRED 任务的余额被后续同路线成功转账承接结清后也会为
+                          true。false 不一定表示从未提交，必须结合 sendStatus 判断。
+                        examples:
+                          - false
+                      autoSend:
+                        type: boolean
+                        title: 建单时自动发送标志
+                        description: >-
+                          任务保存的兼容标志；统一结算新任务取自生成时全局
+                          setting.autoSend。它是快照，不是当前开关；自动提交还检查当前全局开关、生成资格及钱包路线。
+                        examples:
+                          - false
+                      totalCount:
+                        type: integer
+                        title: 任务明细总条数
+                        description: 归集任务记录的明细总数；新任务为本事务成功绑定的明细数量，不是钱包发送次数。人工平账固定为 0。
+                        format: int64
+                        examples:
+                          - 2
+                      totalAmount:
+                        type: string
+                        title: 任务 USDT 总额
+                        description: >-
+                          固定 8 位小数。明细归集取已绑定明细的固定 USDT 总额，平账取录入的 USDT 金额。新任务与
+                          settlementAmount 数值一致，均不含同路线历史尾差。
+                        examples:
+                          - '6.12345678'
+                      successCount:
+                        type: integer
+                        title: 成功绑定明细条数
+                        description: 建单时已成功绑定到本任务的明细数量；不是转账成功次数，也不代表这些明细已经转出。人工平账固定为 0。
+                        format: int64
+                        examples:
+                          - 2
+                      failCount:
+                        type: integer
+                        title: 未成功绑定明细条数
+                        description: >-
+                          任务记录的建单未绑定明细数量；当前统一结算按分组事务整体绑定，成功新任务通常为 0，既有
+                          PARTIAL、FAILED 按保存值展示。人工平账固定为 0。
+                        format: int64
+                        examples:
+                          - 0
+                      walletOrderNo:
+                        type: string
+                        title: 钱包平台订单号
+                        description: >-
+                          平台受理后的订单号；有值不代表转账成功。DEFERRED
+                          余额结清时可能记录承接转账的平台单号；人工核对时若已有值必须保持一致。
+                        examples:
+                          - COBO-DEMO-001
+                      failReason:
+                        type: string
+                        title: 归集建单失败说明
+                        description: 建单、明细绑定阶段保存的失败说明；空串表示无该阶段失败说明，钱包执行问题另看 sendFailReason。
+                        examples:
+                          - ''
+                      sendFailReason:
+                        type: string
+                        title: 发送失败或待核对说明
+                        description: >-
+                          最近钱包执行失败或结果未确认的具体原因；首次发送及原号重发保留 Cobo 返回的 HTTP
+                          状态码、业务码及渠道错误信息，与当前发送尝试一致，最长 1000
+                          字符。发送接口的待核对提示保持原文案；新类型缺历史汇率快照时也提示待核对。成功后清空；有说明不等于可以换号重发。
+                        examples:
+                          - ''
+                      triggerMode:
+                        type: string
+                        title: 归集触发方式
+                        description: >-
+                          AUTO 定时触发，MANUAL 管理员触发。手动归集和手工平账均为 MANUAL，需用
+                          taskSource 区分，实际发送方式独立判断。
+                        examples:
+                          - MANUAL
+                      startTime:
+                        type: integer
+                        title: 建单开始时间
+                        description: >-
+                          Unix 秒，记录本任务开始处理时间；不是业务窗口起点，窗口字段为 periodStart。既有未知值可能为
+                          0。
+                        format: int64
+                        examples:
+                          - 1796840100
+                      endTime:
+                        type: integer
+                        title: 建单结束时间
+                        description: Unix 秒，记录建单处理结束时间；不是 periodEnd，也不是钱包终态时间；尚未记录时为 0。
+                        format: int64
+                        examples:
+                          - 1796840100
+                      walletConfigId:
+                        type: integer
+                        title: 建单使用的执行配置主键
+                        description: >-
+                          引用 FeeCollectWalletConfig.id，表示生成任务时使用的配置；既有缺配置任务可能为
+                          0。关联钱包以 sourceWalletId、targetWalletId 为准。
+                        format: int64
+                        examples:
+                          - 101
+                      walletType:
+                        type: string
+                        title: 钱包渠道快照
+                        description: 生成任务时固定的钱包渠道，当前新任务为 COBO；既有未知记录可能为空串。
+                        examples:
+                          - COBO
+                      walletId:
+                        type: string
+                        title: 源钱包兼容快照
+                        description: >-
+                          保留的源钱包兼容标识，新任务与 sourceWalletId 一致。前端使用 sourceWalletId
+                          作为转出钱包。
+                        examples:
+                          - wallet-source-demo
+                      walletAccount:
+                        type: string
+                        title: 目标钱包兼容快照
+                        description: 保留的目标钱包兼容标识，新任务与 targetWalletId 一致，不是用户交易账户。
+                        examples:
+                          - wallet-target-demo
+                      baseUrl:
+                        type: string
+                        title: 钱包接口地址快照
+                        description: >-
+                          生成任务时保存的受控 Cobo
+                          接口基础地址；提交和原单核对按保存地址执行，主机仍须通过当前白名单。查询页面不得将它替换成任意地址。
+                        examples:
+                          - https://wallet.invalid/api/extend
+                      sourceWalletId:
+                        type: string
+                        title: 源钱包标识快照
+                        description: >-
+                          生成任务时固定的转出 Cobo 钱包标识；使用 Cobo 钱包标识关联本地
+                          SettlementWallet.wallet_id，不是本地档案主键。多个执行配置可以复用同一钱包档案。
+                        examples:
+                          - wallet-source-demo
+                      targetWalletId:
+                        type: string
+                        title: 目标钱包标识快照
+                        description: >-
+                          生成任务时固定的转入 Cobo 钱包标识；不得用当前配置覆盖历史快照。使用 Cobo 钱包标识关联本地
+                          SettlementWallet.wallet_id，不是本地档案主键。多个执行配置可以复用同一钱包档案。
+                        examples:
+                          - wallet-target-demo
+                      tokenId:
+                        type: string
+                        title: 结算代币快照
+                        description: >-
+                          保存的实际 Cobo Token 标识，决定钱包精度；当前手续费新任务使用 _USDT
+                          代币，不代表原业务币种。
+                        examples:
+                          - TRON_USDT
+                      triggerUserId:
+                        type: integer
+                        title: 触发管理员编号
+                        description: MANUAL 时从鉴权身份保存的管理员编号，AUTO 时为 0；由服务端确定，不能通过请求自报。
+                        format: int64
+                        examples:
+                          - 9
+                      triggerUserName:
+                        type: string
+                        title: 触发人名称
+                        description: 管理员触发时展示管理员昵称或登录名，定时触发时为服务名；未知或未能补齐时可能为空串。
+                        examples:
+                          - 演示管理员
+                      canManualSend:
+                        type: boolean
+                        title: 当前人工发送资格提示
+                        description: >-
+                          人工发送的本地初筛结果；仅PENDING或已确认FAILED可发送。SENDING、结果未知、成功和DEFERRED均不可重发。FAILED发送时仍核对原单、当前路线及预留；明确未受理或查单异常人工关闭沿用原号，已建单失败终态创建关联新尝试。
+                          后端在管理端展示层处理重试按钮：sendStatus=FAILED、isSent=false且canManualSend=true时，返回currentRequestId为空字符串，使现有前端可直接显示手动发送按钮。仅清空响应副本，资产域和数据库仍保留原requestId及完整指令用于原号防重；task/send仍只需taskId。在途、成功及不可重试任务继续返回真实currentRequestId，用于确认转账和对账。
+                        examples:
+                          - false
+                      createdAt:
+                        type: integer
+                        title: 任务创建时间
+                        description: Unix 秒，任务记录创建时间，不是业务发生时点。
+                        format: int64
+                        examples:
+                          - 1796840100
+                      updatedAt:
+                        type: integer
+                        title: 任务最后更新时间
+                        description: Unix 秒，任务记录最近变更时间；不是并发版本或钱包确认凭据。
+                        format: int64
+                        examples:
+                          - 1796840100
+                      sendAmount:
+                        type: string
+                        title: 当前钱包提交金额
+                        description: >-
+                          普通十进制 USDT 字符串；按 Token
+                          精度向下截断，可包含同业务、任务类型及钱包路线的历史尾差，不能与 totalAmount
+                          简单等同。未发送或失败终态可为 "0"；失败后人工核对的 amount
+                          必须另从原平台单或发送凭据确认，不能取本字段零值。
+                        examples:
+                          - '6.123456'
+                      currentRequestId:
+                        type: string
+                        title: 当前钱包请求号
+                        description: >-
+                          用于人工核对或对账的当前钱包请求号。FAILED且canManualSend=true、isSent=false时，管理端展示返回空字符串，使既有前端允许手动发送；资产域和数据库保留真实原号，task/send只提交taskId并由后端恢复原号防重。SENDING等需核对状态继续返回真实请求号。
+                        examples:
+                          - FCT-DEMO-001
+                      taskType:
+                        type: string
+                        title: 关联任务类型快照
+                        description: >-
+                          关联结算任务类型，须与 bizType 匹配：EXCHANGE_PRINCIPAL 对应
+                          EXCHANGE_USDT_HKD、EXCHANGE_USDT_USD、EXCHANGE_USD_HKD、EXCHANGE_HKD_USD、WITHDRAW_USD_USDT、WITHDRAW_HKD_USDT
+                          六种本金组合；ASSET_EXCHANGE
+                          对应前四种普通兑换费用，WITHDRAW_USD_USDT、WITHDRAW_HKD_USDT
+                          两种出金汇兑费用仅分类、不执行；WITHDRAW 对应 WITHDRAW_USDT；STOCK_ORDER
+                          对应 TRADE_US、TRADE_HK；IPO_SUBSCRIBE 对应 IPO_HK；INTEREST
+                          对应 INTEREST_US、INTEREST_HK；USDT_REBATE_PAYOUT 对应
+                          REBATE_PAYOUT，OPENING_ACTIVITY_REWARD 对应
+                          OPENING_ACTIVITY_REWARD，四种HKD/USD券抵扣业务对应
+                          COUPON_REDEMPTION。EXCHANGE_PRINCIPAL 不得与
+                          TRADE_US、TRADE_HK、IPO_HK 组合。
+                          既有待分类记录为空串，页面保留未知，不按当前配置推断。
+                        examples:
+                          - WITHDRAW_USDT
+                      cycleType:
+                        type: string
+                        title: 结算周期快照
+                        description: >-
+                          手动新任务固定DAY；自动任务保存生成时全局HOUR、DAY、WEEK或MONTH周期。既有未知记录为空串，历史任务按保存值展示，不根据当前设置反推。
+                        examples:
+                          - DAY
+                      periodStart:
+                        type: integer
+                        title: 结算周期起点
+                        description: >-
+                          Unix毫秒，保存的业务窗口左边界，包含本时点；手动新任务为所选上海自然日零点，自动任务为对应周期起点。既有未知值为0，不用targetDate或当前设置补造。
+                        format: int64
+                        examples:
+                          - 1796745600000
+                      periodEnd:
+                        type: integer
+                        title: 结算周期终点
+                        description: >-
+                          Unix毫秒，保存的业务窗口右边界，不包含本时点；手动新任务为所选日次日上海零点，选择今天也保存全天边界，明细归集金额只含本次触发截止前实际绑定明细，平账金额取管理员录入值。自动任务为对应完整周期终点。与periodStart构成[起点,终点)，既有未知值为0。
+                        format: int64
+                        examples:
+                          - 1796832000000
+                      sourceCurrency:
+                        type: string
+                        title: 任务核算币种
+                        description: >-
+                          人工平账固定为 USDT。明细归集使用原业务核算币种，普通兑换本金按到账
+                          toCurrency，新出金本金按成功发送 USDT，费用按实收 feeCurrency，旧 USD/HKD
+                          本金保持原快照。既有未知为空串。
+                        examples:
+                          - USDT
+                      sourceAmount:
+                        type: string
+                        title: 任务核算金额
+                        description: >-
+                          人工平账按录入的 USDT 金额等额保存。明细归集按绑定明细的原币金额求和，普通兑换本金按已确认
+                          toAmount。返回最多 8 位小数的定点字符串，不补末尾零。既有空值保持空串。
+                        examples:
+                          - '6.12345678'
+                      settlementAmount:
+                        type: string
+                        title: 应结算 USDT 总额
+                        description: >-
+                          建单时固定的应结算 USDT 金额，最多 8
+                          位小数；不含同路线历史尾差。以普通十进制定点字符串返回保存值，不补满小数位、不重新取价；既有空值保持空串。零值不证明快照有效，须结合
+                          rateStatus、rateLockedAt 判断。人工平账直接固定录入的 USDT 金额。
+                        examples:
+                          - '6.12345678'
+                      settlementRate:
+                        type: string
+                        title: 汇总折算比值
+                        description: >-
+                          保存的 settlementAmount / sourceAmount，最多 12
+                          位小数；仅为任务汇总比值，不代表每笔业务的市场报价。以普通十进制定点字符串返回保存值，不补满小数位、不重新取价；既有空值保持空串。零值不证明快照有效，须结合
+                          rateStatus、rateLockedAt 判断。人工平账固定为 1。
+                        examples:
+                          - '1'
+                      rateStatus:
+                        type: string
+                        title: 汇率快照状态
+                        description: >-
+                          汇率快照状态：PENDING 待补业务时点历史价，LOCKED
+                          已固定；既有空值表示未知，按原值展示。LOCKED 只说明金额快照就绪，不表示已归集或已转账。
+                        examples:
+                          - LOCKED
+                      rateSource:
+                        type: string
+                        title: 汇率取价口径
+                        description: >-
+                          BUSINESS_TIME_HISTORICAL
+                          表示业务确认时点的历史快照，MANUAL_ADJUSTMENT 表示人工录入的 USDT
+                          等额快照。既有缺失值为空串。
+                        examples:
+                          - BUSINESS_TIME_HISTORICAL
+                      rateLockedAt:
+                        type: integer
+                        title: 汇率快照固定时间
+                        description: Unix 毫秒，任务金额快照固定时间；未固定或既有未知为 0，不是业务发生时间或钱包成功时间。
+                        format: int64
+                        examples:
+                          - 1796840100000
+                      sourceWalletAlias:
+                        type: string
+                        title: 源钱包别称快照
+                        description: >-
+                          任务生成时保存的转出钱包本地别称，不随钱包档案改名更新，不实时查询平台名称；历史任务未保存快照时返回空字符串，前端回退展示
+                          sourceWalletId。
+                        examples:
+                          - 客户资金钱包
+                      targetWalletAlias:
+                        type: string
+                        title: 目标钱包别称快照
+                        description: >-
+                          任务生成时保存的转入钱包本地别称，不随钱包档案改名更新，不实时查询平台名称；历史任务未保存快照时返回空字符串，前端回退展示
+                          targetWalletId。
+                        examples:
+                          - 平台大账户
+                      taskSource:
+                        type: string
+                        title: 任务来源
+                        description: >-
+                          DETAIL 为明细归集，ADJUSTMENT
+                          为人工平账。仅明细归集可查看关联明细，两种来源均可由管理员触发。
+                        enum:
+                          - DETAIL
+                          - ADJUSTMENT
+                        examples:
+                          - DETAIL
+                      remark:
+                        type: string
+                        title: 平账原因
+                        description: 管理员建单时填写的差额说明或核对依据。明细归集返回空字符串。人工确认转账结果的备注单独记录。
+                        examples:
+                          - ''
+                    required:
+                      - id
+                      - taskNo
+                      - bizType
+                      - targetDate
+                      - feeCurrency
+                      - taskStatus
+                      - sendStatus
+                      - isSent
+                      - autoSend
+                      - totalCount
+                      - totalAmount
+                      - successCount
+                      - failCount
+                      - walletOrderNo
+                      - failReason
+                      - sendFailReason
+                      - triggerMode
+                      - startTime
+                      - endTime
+                      - walletConfigId
+                      - walletType
+                      - walletId
+                      - walletAccount
+                      - baseUrl
+                      - sourceWalletId
+                      - targetWalletId
+                      - tokenId
+                      - triggerUserId
+                      - triggerUserName
+                      - canManualSend
+                      - createdAt
+                      - updatedAt
+                      - sendAmount
+                      - currentRequestId
+                      - taskType
+                      - cycleType
+                      - periodStart
+                      - periodEnd
+                      - sourceCurrency
+                      - sourceAmount
+                      - settlementAmount
+                      - settlementRate
+                      - rateStatus
+                      - rateSource
+                      - rateLockedAt
+                      - sourceWalletAlias
+                      - targetWalletAlias
+                      - taskSource
+                      - remark
+                    x-apifox-orders:
+                      - id
+                      - taskNo
+                      - bizType
+                      - targetDate
+                      - feeCurrency
+                      - taskStatus
+                      - sendStatus
+                      - isSent
+                      - autoSend
+                      - totalCount
+                      - totalAmount
+                      - successCount
+                      - failCount
+                      - walletOrderNo
+                      - failReason
+                      - sendFailReason
+                      - triggerMode
+                      - startTime
+                      - endTime
+                      - walletConfigId
+                      - walletType
+                      - walletId
+                      - walletAccount
+                      - baseUrl
+                      - sourceWalletId
+                      - targetWalletId
+                      - tokenId
+                      - triggerUserId
+                      - triggerUserName
+                      - canManualSend
+                      - createdAt
+                      - updatedAt
+                      - sendAmount
+                      - currentRequestId
+                      - taskType
+                      - cycleType
+                      - periodStart
+                      - periodEnd
+                      - sourceCurrency
+                      - sourceAmount
+                      - settlementAmount
+                      - settlementRate
+                      - rateStatus
+                      - rateSource
+                      - rateLockedAt
+                      - sourceWalletAlias
+                      - targetWalletAlias
+                      - taskSource
+                      - remark
+                    examples:
+                      - id: 501
+                        taskNo: FCT-DEMO-001
+                        bizType: WITHDRAW
+                        targetDate: '2026-12-09'
+                        feeCurrency: USDT
+                        taskStatus: SUCCESS
+                        sendStatus: SENDING
+                        isSent: false
+                        autoSend: false
+                        totalCount: 2
+                        totalAmount: '6.12345678'
+                        successCount: 2
+                        failCount: 0
+                        walletOrderNo: COBO-DEMO-001
+                        failReason: ''
+                        sendFailReason: ''
+                        triggerMode: MANUAL
+                        startTime: 1796840100
+                        endTime: 1796840100
+                        walletConfigId: 101
+                        walletType: COBO
+                        walletId: wallet-source-demo
+                        walletAccount: wallet-target-demo
+                        baseUrl: https://wallet.invalid/api/extend
+                        sourceWalletId: wallet-source-demo
+                        targetWalletId: wallet-target-demo
+                        tokenId: TRON_USDT
+                        triggerUserId: 9
+                        triggerUserName: 演示管理员
+                        canManualSend: false
+                        createdAt: 1796840100
+                        updatedAt: 1796840100
+                        sendAmount: '6.123456'
+                        currentRequestId: FCT-DEMO-001
+                        taskType: WITHDRAW_USDT
+                        cycleType: DAY
+                        periodStart: 1796745600000
+                        periodEnd: 1796832000000
+                        sourceCurrency: USDT
+                        sourceAmount: '6.12345678'
+                        settlementAmount: '6.12345678'
+                        settlementRate: '1'
+                        rateStatus: LOCKED
+                        rateSource: BUSINESS_TIME_HISTORICAL
+                        rateLockedAt: 1796840100000
+                        sourceWalletAlias: 客户资金钱包
+                        targetWalletAlias: 平台大账户
+                        taskSource: DETAIL
+                        remark: ''
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 200
+                    msg: 成功
+                    data:
+                      id: 501
+                      taskNo: FCT-DEMO-001
+                      bizType: WITHDRAW
+                      targetDate: '2026-12-09'
+                      feeCurrency: USDT
+                      taskStatus: SUCCESS
+                      sendStatus: SENDING
+                      isSent: false
+                      autoSend: false
+                      totalCount: 2
+                      totalAmount: '6.12345678'
+                      successCount: 2
+                      failCount: 0
+                      walletOrderNo: COBO-DEMO-001
+                      failReason: ''
+                      sendFailReason: ''
+                      triggerMode: MANUAL
+                      startTime: 1796840100
+                      endTime: 1796840100
+                      walletConfigId: 101
+                      walletType: COBO
+                      walletId: wallet-source-demo
+                      walletAccount: wallet-target-demo
+                      baseUrl: https://wallet.invalid/api/extend
+                      sourceWalletId: wallet-source-demo
+                      targetWalletId: wallet-target-demo
+                      tokenId: TRON_USDT
+                      triggerUserId: 9
+                      triggerUserName: 演示管理员
+                      canManualSend: false
+                      createdAt: 1796840100
+                      updatedAt: 1796840100
+                      sendAmount: '6.123456'
+                      currentRequestId: FCT-DEMO-001
+                      taskType: WITHDRAW_USDT
+                      cycleType: DAY
+                      periodStart: 1796745600000
+                      periodEnd: 1796832000000
+                      sourceCurrency: USDT
+                      sourceAmount: '6.12345678'
+                      settlementAmount: '6.12345678'
+                      settlementRate: '1'
+                      rateStatus: LOCKED
+                      rateSource: BUSINESS_TIME_HISTORICAL
+                      rateLockedAt: 1796840100000
+                      sourceWalletAlias: 客户资金钱包
+                      targetWalletAlias: 平台大账户
+                      taskSource: DETAIL
+                      remark: ''
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 本步骤成功结果
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      id: 501
+                      taskNo: FCT-DEMO-001
+                      bizType: WITHDRAW
+                      targetDate: '2026-12-09'
+                      feeCurrency: USDT
+                      taskStatus: SUCCESS
+                      sendStatus: SENDING
+                      isSent: false
+                      autoSend: false
+                      totalCount: 2
+                      totalAmount: '6.12345678'
+                      successCount: 2
+                      failCount: 0
+                      walletOrderNo: COBO-DEMO-001
+                      failReason: ''
+                      sendFailReason: ''
+                      triggerMode: MANUAL
+                      startTime: 1796840100
+                      endTime: 1796840100
+                      walletConfigId: 101
+                      walletType: COBO
+                      walletId: wallet-source-demo
+                      walletAccount: wallet-target-demo
+                      baseUrl: https://wallet.invalid/api/extend
+                      sourceWalletId: wallet-source-demo
+                      targetWalletId: wallet-target-demo
+                      tokenId: TRON_USDT
+                      triggerUserId: 9
+                      triggerUserName: 演示管理员
+                      canManualSend: false
+                      createdAt: 1796840100
+                      updatedAt: 1796840100
+                      sendAmount: '6.123456'
+                      currentRequestId: FCT-DEMO-001
+                      taskType: WITHDRAW_USDT
+                      cycleType: DAY
+                      periodStart: 1796745600000
+                      periodEnd: 1796832000000
+                      sourceCurrency: USDT
+                      sourceAmount: '6.12345678'
+                      settlementAmount: '6.12345678'
+                      settlementRate: '1'
+                      rateStatus: LOCKED
+                      rateSource: BUSINESS_TIME_HISTORICAL
+                      rateLockedAt: 1796840100000
+                      sourceWalletAlias: 客户资金钱包
+                      targetWalletAlias: 平台大账户
+                      taskSource: DETAIL
+                      remark: ''
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: >-
+            参数错误、发送中、原单仍在途或查询失败、同路线预留占用、原指令冲突或已有成功回报时拒绝发送，data=null。明确未受理重用原号；仅已建单且确认失败终态才创建新请求号。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 400错误统一响应 {code,msg,data,time}
+                description: >-
+                  参数错误、发送中、原单仍在途或查询失败、同路线预留占用、原指令冲突或已有成功回报时拒绝发送，data=null。明确未受理重用原号；仅已建单且确认失败终态才创建新请求号。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 400，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 400
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: >-
+                      当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                      同路线占用时会包含原任务编号及可取得的钱包请求号、钱包订单号，并说明到结算任务列表定位和确认转账结果；这些信息用于人工定位，不应通过解析文案自动重发或确认。
+                    examples:
+                      - taskId 必须大于 0
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 400
+                    msg: taskId 必须大于 0
+                    data: null
+                    time: 1796840100
+              examples:
+                case1:
+                  summary: 没有有效任务主键
+                  value:
+                    code: 400
+                    msg: taskId 必须大于 0
+                    data: null
+                    time: 1796840100
+                case2:
+                  summary: 任务不可发送
+                  value:
+                    code: 400
+                    msg: 当前手续费归集任务不可发送
+                    data: null
+                    time: 1796840100
+                case3:
+                  summary: 同路线原任务等待终态，按编号定位并核对
+                  value:
+                    code: 400
+                    msg: >-
+                      同路由归集任务 FCT-DEMO-001
+                      的钱包转账等待终态；钱包请求号：FCT-DEMO-001-A2；钱包订单号：WALLET-DEMO-001；请在“结算任务列表”按任务编号查询，核对原钱包订单后使用“确认转账结果”；未确认终态前请勿重新发送
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 管理员令牌缺失、无效或会话已失效。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 401错误统一响应 {code,msg,data,time}
+                description: 管理员令牌缺失、无效或会话已失效；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 401，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 401
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - 请先登录
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 401
+                    msg: 请先登录
+                    data: null
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 管理员令牌缺失、无效或会话已失效
+                  value:
+                    code: 401
+                    msg: 请先登录
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无该路由操作权限或管理员未满足谷歌验证器绑定要求。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 403错误统一响应 {code,msg,data,time}
+                description: 无该路由操作权限或管理员未满足谷歌验证器绑定要求；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 403，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 403
+                    examples:
+                      - 403
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - 接口权限不足
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 403
+                    msg: 接口权限不足
+                    data: null
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 无该路由操作权限或管理员未满足谷歌验证器绑定要求
+                  value:
+                    code: 403
+                    msg: 接口权限不足
+                    data: null
+                    time: 1796840100
+                googleBinding:
+                  summary: 管理员未绑定谷歌验证器
+                  value:
+                    code: 403
+                    msg: 请先绑定谷歌验证器
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 下游 RPC 不可用或调用超时。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 503错误统一响应 {code,msg,data,time}
+                description: 下游 RPC 不可用或调用超时；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 503，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 503
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - 服务暂时不可用
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 503
+                    msg: 服务暂时不可用
+                    data: null
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 下游 RPC 不可用或调用超时
+                  value:
+                    code: 503
+                    msg: 服务暂时不可用
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/结算管理/结算任务列表
+      x-apifox-status: testing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-546787028-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

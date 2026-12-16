@@ -1,0 +1,860 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/public/mobile/country-codes:
+    get:
+      summary: 手机区号获取
+      deprecated: false
+      description: ''
+      tags:
+        - App/授权登录
+      parameters:
+        - name: Accept-Language
+          in: header
+          description: ''
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  list:
+                    - code: '86'
+                      regionCode: CN
+                      name: 中国大陆
+                      regionId: 526
+                    - code: '44'
+                      regionCode: GB
+                      name: 英国
+                      regionId: 527
+                    - code: '852'
+                      regionCode: HK
+                      name: 中国香港
+                      regionId: 528
+                    - code: '65'
+                      regionCode: SG
+                      name: 新加坡
+                      regionId: 529
+                    - code: '93'
+                      regionCode: AF
+                      name: 阿富汗
+                      regionId: 530
+                    - code: '355'
+                      regionCode: AL
+                      name: 阿尔巴尼亚
+                      regionId: 531
+                    - code: '213'
+                      regionCode: DZ
+                      name: 阿尔及利亚
+                      regionId: 532
+                    - code: '376'
+                      regionCode: AD
+                      name: 安道尔
+                      regionId: 533
+                    - code: '244'
+                      regionCode: AO
+                      name: 安哥拉
+                      regionId: 534
+                    - code: '1'
+                      regionCode: AG
+                      name: 安提瓜和巴布达
+                      regionId: 535
+                    - code: '54'
+                      regionCode: AR
+                      name: 阿根廷
+                      regionId: 536
+                    - code: '374'
+                      regionCode: AM
+                      name: 亚美尼亚
+                      regionId: 537
+                    - code: '61'
+                      regionCode: AU
+                      name: 澳大利亚
+                      regionId: 538
+                    - code: '43'
+                      regionCode: AT
+                      name: 奥地利
+                      regionId: 539
+                    - code: '994'
+                      regionCode: AZ
+                      name: 阿塞拜疆
+                      regionId: 540
+                    - code: '1'
+                      regionCode: BS
+                      name: 巴哈马
+                      regionId: 541
+                    - code: '973'
+                      regionCode: BH
+                      name: 巴林
+                      regionId: 542
+                    - code: '880'
+                      regionCode: BD
+                      name: 孟加拉国
+                      regionId: 543
+                    - code: '1'
+                      regionCode: BB
+                      name: 巴巴多斯
+                      regionId: 544
+                    - code: '375'
+                      regionCode: BY
+                      name: 白俄罗斯
+                      regionId: 545
+                    - code: '32'
+                      regionCode: BE
+                      name: 比利时
+                      regionId: 546
+                    - code: '501'
+                      regionCode: BZ
+                      name: 伯利兹
+                      regionId: 547
+                    - code: '229'
+                      regionCode: BJ
+                      name: 贝宁
+                      regionId: 548
+                    - code: '975'
+                      regionCode: BT
+                      name: 不丹
+                      regionId: 549
+                    - code: '591'
+                      regionCode: BO
+                      name: 玻利维亚
+                      regionId: 550
+                    - code: '387'
+                      regionCode: BA
+                      name: 波斯尼亚和黑塞哥维那
+                      regionId: 551
+                    - code: '267'
+                      regionCode: BW
+                      name: 博茨瓦纳
+                      regionId: 552
+                    - code: '55'
+                      regionCode: BR
+                      name: 巴西
+                      regionId: 553
+                    - code: '673'
+                      regionCode: BN
+                      name: 文莱
+                      regionId: 554
+                    - code: '359'
+                      regionCode: BG
+                      name: 保加利亚
+                      regionId: 555
+                    - code: '226'
+                      regionCode: BF
+                      name: 布基纳法索
+                      regionId: 556
+                    - code: '257'
+                      regionCode: BI
+                      name: 布隆迪
+                      regionId: 557
+                    - code: '238'
+                      regionCode: CV
+                      name: 佛得角
+                      regionId: 558
+                    - code: '855'
+                      regionCode: KH
+                      name: 柬埔寨
+                      regionId: 559
+                    - code: '237'
+                      regionCode: CM
+                      name: 喀麦隆
+                      regionId: 560
+                    - code: '1'
+                      regionCode: CA
+                      name: 加拿大
+                      regionId: 561
+                    - code: '236'
+                      regionCode: CF
+                      name: 中非共和国
+                      regionId: 562
+                    - code: '235'
+                      regionCode: TD
+                      name: 乍得
+                      regionId: 563
+                    - code: '56'
+                      regionCode: CL
+                      name: 智利
+                      regionId: 564
+                    - code: '57'
+                      regionCode: CO
+                      name: 哥伦比亚
+                      regionId: 565
+                    - code: '269'
+                      regionCode: KM
+                      name: 科摩罗
+                      regionId: 566
+                    - code: '242'
+                      regionCode: CG
+                      name: 刚果（布）
+                      regionId: 567
+                    - code: '243'
+                      regionCode: CD
+                      name: 刚果（金）
+                      regionId: 568
+                    - code: '506'
+                      regionCode: CR
+                      name: 哥斯达黎加
+                      regionId: 569
+                    - code: '225'
+                      regionCode: CI
+                      name: 科特迪瓦
+                      regionId: 570
+                    - code: '385'
+                      regionCode: HR
+                      name: 克罗地亚
+                      regionId: 571
+                    - code: '53'
+                      regionCode: CU
+                      name: 古巴
+                      regionId: 572
+                    - code: '357'
+                      regionCode: CY
+                      name: 塞浦路斯
+                      regionId: 573
+                    - code: '420'
+                      regionCode: CZ
+                      name: 捷克
+                      regionId: 574
+                    - code: '45'
+                      regionCode: DK
+                      name: 丹麦
+                      regionId: 575
+                    - code: '253'
+                      regionCode: DJ
+                      name: 吉布提
+                      regionId: 576
+                    - code: '1'
+                      regionCode: DM
+                      name: 多米尼克
+                      regionId: 577
+                    - code: '1'
+                      regionCode: DO
+                      name: 多米尼加共和国
+                      regionId: 578
+                    - code: '593'
+                      regionCode: EC
+                      name: 厄瓜多尔
+                      regionId: 579
+                    - code: '20'
+                      regionCode: EG
+                      name: 埃及
+                      regionId: 580
+                    - code: '503'
+                      regionCode: SV
+                      name: 萨尔瓦多
+                      regionId: 581
+                    - code: '240'
+                      regionCode: GQ
+                      name: 赤道几内亚
+                      regionId: 582
+                    - code: '291'
+                      regionCode: ER
+                      name: 厄立特里亚
+                      regionId: 583
+                    - code: '372'
+                      regionCode: EE
+                      name: 爱沙尼亚
+                      regionId: 584
+                    - code: '268'
+                      regionCode: SZ
+                      name: 斯威士兰
+                      regionId: 585
+                    - code: '251'
+                      regionCode: ET
+                      name: 埃塞俄比亚
+                      regionId: 586
+                    - code: '679'
+                      regionCode: FJ
+                      name: 斐济
+                      regionId: 587
+                    - code: '358'
+                      regionCode: FI
+                      name: 芬兰
+                      regionId: 588
+                    - code: '33'
+                      regionCode: FR
+                      name: 法国
+                      regionId: 589
+                    - code: '241'
+                      regionCode: GA
+                      name: 加蓬
+                      regionId: 590
+                    - code: '220'
+                      regionCode: GM
+                      name: 冈比亚
+                      regionId: 591
+                    - code: '995'
+                      regionCode: GE
+                      name: 格鲁吉亚
+                      regionId: 592
+                    - code: '49'
+                      regionCode: DE
+                      name: 德国
+                      regionId: 593
+                    - code: '233'
+                      regionCode: GH
+                      name: 加纳
+                      regionId: 594
+                    - code: '30'
+                      regionCode: GR
+                      name: 希腊
+                      regionId: 595
+                    - code: '1'
+                      regionCode: GD
+                      name: 格林纳达
+                      regionId: 596
+                    - code: '502'
+                      regionCode: GT
+                      name: 危地马拉
+                      regionId: 597
+                    - code: '224'
+                      regionCode: GN
+                      name: 几内亚
+                      regionId: 598
+                    - code: '245'
+                      regionCode: GW
+                      name: 几内亚比绍
+                      regionId: 599
+                    - code: '592'
+                      regionCode: GY
+                      name: 圭亚那
+                      regionId: 600
+                    - code: '509'
+                      regionCode: HT
+                      name: 海地
+                      regionId: 601
+                    - code: '504'
+                      regionCode: HN
+                      name: 洪都拉斯
+                      regionId: 602
+                    - code: '36'
+                      regionCode: HU
+                      name: 匈牙利
+                      regionId: 603
+                    - code: '354'
+                      regionCode: IS
+                      name: 冰岛
+                      regionId: 604
+                    - code: '91'
+                      regionCode: IN
+                      name: 印度
+                      regionId: 605
+                    - code: '62'
+                      regionCode: ID
+                      name: 印度尼西亚
+                      regionId: 606
+                    - code: '98'
+                      regionCode: IR
+                      name: 伊朗
+                      regionId: 607
+                    - code: '964'
+                      regionCode: IQ
+                      name: 伊拉克
+                      regionId: 608
+                    - code: '353'
+                      regionCode: IE
+                      name: 爱尔兰
+                      regionId: 609
+                    - code: '972'
+                      regionCode: IL
+                      name: 以色列
+                      regionId: 610
+                    - code: '39'
+                      regionCode: IT
+                      name: 意大利
+                      regionId: 611
+                    - code: '1'
+                      regionCode: JM
+                      name: 牙买加
+                      regionId: 612
+                    - code: '81'
+                      regionCode: JP
+                      name: 日本
+                      regionId: 613
+                    - code: '962'
+                      regionCode: JO
+                      name: 约旦
+                      regionId: 614
+                    - code: '7'
+                      regionCode: KZ
+                      name: 哈萨克斯坦
+                      regionId: 615
+                    - code: '254'
+                      regionCode: KE
+                      name: 肯尼亚
+                      regionId: 616
+                    - code: '686'
+                      regionCode: KI
+                      name: 基里巴斯
+                      regionId: 617
+                    - code: '850'
+                      regionCode: KP
+                      name: 朝鲜
+                      regionId: 618
+                    - code: '82'
+                      regionCode: KR
+                      name: 韩国
+                      regionId: 619
+                    - code: '965'
+                      regionCode: KW
+                      name: 科威特
+                      regionId: 620
+                    - code: '996'
+                      regionCode: KG
+                      name: 吉尔吉斯斯坦
+                      regionId: 621
+                    - code: '856'
+                      regionCode: LA
+                      name: 老挝
+                      regionId: 622
+                    - code: '371'
+                      regionCode: LV
+                      name: 拉脱维亚
+                      regionId: 623
+                    - code: '961'
+                      regionCode: LB
+                      name: 黎巴嫩
+                      regionId: 624
+                    - code: '266'
+                      regionCode: LS
+                      name: 莱索托
+                      regionId: 625
+                    - code: '231'
+                      regionCode: LR
+                      name: 利比里亚
+                      regionId: 626
+                    - code: '218'
+                      regionCode: LY
+                      name: 利比亚
+                      regionId: 627
+                    - code: '423'
+                      regionCode: LI
+                      name: 列支敦士登
+                      regionId: 628
+                    - code: '370'
+                      regionCode: LT
+                      name: 立陶宛
+                      regionId: 629
+                    - code: '352'
+                      regionCode: LU
+                      name: 卢森堡
+                      regionId: 630
+                    - code: '261'
+                      regionCode: MG
+                      name: 马达加斯加
+                      regionId: 631
+                    - code: '265'
+                      regionCode: MW
+                      name: 马拉维
+                      regionId: 632
+                    - code: '60'
+                      regionCode: MY
+                      name: 马来西亚
+                      regionId: 633
+                    - code: '960'
+                      regionCode: MV
+                      name: 马尔代夫
+                      regionId: 634
+                    - code: '223'
+                      regionCode: ML
+                      name: 马里
+                      regionId: 635
+                    - code: '356'
+                      regionCode: MT
+                      name: 马耳他
+                      regionId: 636
+                    - code: '692'
+                      regionCode: MH
+                      name: 马绍尔群岛
+                      regionId: 637
+                    - code: '222'
+                      regionCode: MR
+                      name: 毛里塔尼亚
+                      regionId: 638
+                    - code: '230'
+                      regionCode: MU
+                      name: 毛里求斯
+                      regionId: 639
+                    - code: '52'
+                      regionCode: MX
+                      name: 墨西哥
+                      regionId: 640
+                    - code: '691'
+                      regionCode: FM
+                      name: 密克罗尼西亚
+                      regionId: 641
+                    - code: '373'
+                      regionCode: MD
+                      name: 摩尔多瓦
+                      regionId: 642
+                    - code: '377'
+                      regionCode: MC
+                      name: 摩纳哥
+                      regionId: 643
+                    - code: '976'
+                      regionCode: MN
+                      name: 蒙古
+                      regionId: 644
+                    - code: '382'
+                      regionCode: ME
+                      name: 黑山
+                      regionId: 645
+                    - code: '212'
+                      regionCode: MA
+                      name: 摩洛哥
+                      regionId: 646
+                    - code: '258'
+                      regionCode: MZ
+                      name: 莫桑比克
+                      regionId: 647
+                    - code: '95'
+                      regionCode: MM
+                      name: 缅甸
+                      regionId: 648
+                    - code: '264'
+                      regionCode: NA
+                      name: 纳米比亚
+                      regionId: 649
+                    - code: '674'
+                      regionCode: NR
+                      name: 瑙鲁
+                      regionId: 650
+                    - code: '977'
+                      regionCode: NP
+                      name: 尼泊尔
+                      regionId: 651
+                    - code: '31'
+                      regionCode: NL
+                      name: 荷兰
+                      regionId: 652
+                    - code: '64'
+                      regionCode: NZ
+                      name: 新西兰
+                      regionId: 653
+                    - code: '505'
+                      regionCode: NI
+                      name: 尼加拉瓜
+                      regionId: 654
+                    - code: '227'
+                      regionCode: NE
+                      name: 尼日尔
+                      regionId: 655
+                    - code: '234'
+                      regionCode: NG
+                      name: 尼日利亚
+                      regionId: 656
+                    - code: '389'
+                      regionCode: MK
+                      name: 北马其顿
+                      regionId: 657
+                    - code: '47'
+                      regionCode: 'NO'
+                      name: 挪威
+                      regionId: 658
+                    - code: '968'
+                      regionCode: OM
+                      name: 阿曼
+                      regionId: 659
+                    - code: '92'
+                      regionCode: PK
+                      name: 巴基斯坦
+                      regionId: 660
+                    - code: '680'
+                      regionCode: PW
+                      name: 帕劳
+                      regionId: 661
+                    - code: '970'
+                      regionCode: PS
+                      name: 巴勒斯坦领土
+                      regionId: 662
+                    - code: '507'
+                      regionCode: PA
+                      name: 巴拿马
+                      regionId: 663
+                    - code: '675'
+                      regionCode: PG
+                      name: 巴布亚新几内亚
+                      regionId: 664
+                    - code: '595'
+                      regionCode: PY
+                      name: 巴拉圭
+                      regionId: 665
+                    - code: '51'
+                      regionCode: PE
+                      name: 秘鲁
+                      regionId: 666
+                    - code: '63'
+                      regionCode: PH
+                      name: 菲律宾
+                      regionId: 667
+                    - code: '48'
+                      regionCode: PL
+                      name: 波兰
+                      regionId: 668
+                    - code: '351'
+                      regionCode: PT
+                      name: 葡萄牙
+                      regionId: 669
+                    - code: '974'
+                      regionCode: QA
+                      name: 卡塔尔
+                      regionId: 670
+                    - code: '40'
+                      regionCode: RO
+                      name: 罗马尼亚
+                      regionId: 671
+                    - code: '7'
+                      regionCode: RU
+                      name: 俄罗斯
+                      regionId: 672
+                    - code: '250'
+                      regionCode: RW
+                      name: 卢旺达
+                      regionId: 673
+                    - code: '1'
+                      regionCode: KN
+                      name: 圣基茨和尼维斯
+                      regionId: 674
+                    - code: '1'
+                      regionCode: LC
+                      name: 圣卢西亚
+                      regionId: 675
+                    - code: '1'
+                      regionCode: VC
+                      name: 圣文森特和格林纳丁斯
+                      regionId: 676
+                    - code: '685'
+                      regionCode: WS
+                      name: 萨摩亚
+                      regionId: 677
+                    - code: '378'
+                      regionCode: SM
+                      name: 圣马力诺
+                      regionId: 678
+                    - code: '239'
+                      regionCode: ST
+                      name: 圣多美和普林西比
+                      regionId: 679
+                    - code: '966'
+                      regionCode: SA
+                      name: 沙特阿拉伯
+                      regionId: 680
+                    - code: '221'
+                      regionCode: SN
+                      name: 塞内加尔
+                      regionId: 681
+                    - code: '381'
+                      regionCode: RS
+                      name: 塞尔维亚
+                      regionId: 682
+                    - code: '248'
+                      regionCode: SC
+                      name: 塞舌尔
+                      regionId: 683
+                    - code: '232'
+                      regionCode: SL
+                      name: 塞拉利昂
+                      regionId: 684
+                    - code: '421'
+                      regionCode: SK
+                      name: 斯洛伐克
+                      regionId: 685
+                    - code: '386'
+                      regionCode: SI
+                      name: 斯洛文尼亚
+                      regionId: 686
+                    - code: '677'
+                      regionCode: SB
+                      name: 所罗门群岛
+                      regionId: 687
+                    - code: '252'
+                      regionCode: SO
+                      name: 索马里
+                      regionId: 688
+                    - code: '27'
+                      regionCode: ZA
+                      name: 南非
+                      regionId: 689
+                    - code: '211'
+                      regionCode: SS
+                      name: 南苏丹
+                      regionId: 690
+                    - code: '34'
+                      regionCode: ES
+                      name: 西班牙
+                      regionId: 691
+                    - code: '94'
+                      regionCode: LK
+                      name: 斯里兰卡
+                      regionId: 692
+                    - code: '249'
+                      regionCode: SD
+                      name: 苏丹
+                      regionId: 693
+                    - code: '597'
+                      regionCode: SR
+                      name: 苏里南
+                      regionId: 694
+                    - code: '46'
+                      regionCode: SE
+                      name: 瑞典
+                      regionId: 695
+                    - code: '41'
+                      regionCode: CH
+                      name: 瑞士
+                      regionId: 696
+                    - code: '963'
+                      regionCode: SY
+                      name: 叙利亚
+                      regionId: 697
+                    - code: '886'
+                      regionCode: TW
+                      name: 台湾
+                      regionId: 698
+                    - code: '992'
+                      regionCode: TJ
+                      name: 塔吉克斯坦
+                      regionId: 699
+                    - code: '255'
+                      regionCode: TZ
+                      name: 坦桑尼亚
+                      regionId: 700
+                    - code: '66'
+                      regionCode: TH
+                      name: 泰国
+                      regionId: 701
+                    - code: '670'
+                      regionCode: TL
+                      name: 东帝汶
+                      regionId: 702
+                    - code: '228'
+                      regionCode: TG
+                      name: 多哥
+                      regionId: 703
+                    - code: '676'
+                      regionCode: TO
+                      name: 汤加
+                      regionId: 704
+                    - code: '1'
+                      regionCode: TT
+                      name: 特立尼达和多巴哥
+                      regionId: 705
+                    - code: '216'
+                      regionCode: TN
+                      name: 突尼斯
+                      regionId: 706
+                    - code: '90'
+                      regionCode: TR
+                      name: 土耳其
+                      regionId: 707
+                    - code: '993'
+                      regionCode: TM
+                      name: 土库曼斯坦
+                      regionId: 708
+                    - code: '688'
+                      regionCode: TV
+                      name: 图瓦卢
+                      regionId: 709
+                    - code: '256'
+                      regionCode: UG
+                      name: 乌干达
+                      regionId: 710
+                    - code: '380'
+                      regionCode: UA
+                      name: 乌克兰
+                      regionId: 711
+                    - code: '971'
+                      regionCode: AE
+                      name: 阿拉伯联合酋长国
+                      regionId: 712
+                    - code: '1'
+                      regionCode: US
+                      name: 美国
+                      regionId: 713
+                    - code: '598'
+                      regionCode: UY
+                      name: 乌拉圭
+                      regionId: 714
+                    - code: '998'
+                      regionCode: UZ
+                      name: 乌兹别克斯坦
+                      regionId: 715
+                    - code: '678'
+                      regionCode: VU
+                      name: 瓦努阿图
+                      regionId: 716
+                    - code: '379'
+                      regionCode: VA
+                      name: 梵蒂冈
+                      regionId: 717
+                    - code: '58'
+                      regionCode: VE
+                      name: 委内瑞拉
+                      regionId: 718
+                    - code: '84'
+                      regionCode: VN
+                      name: 越南
+                      regionId: 719
+                    - code: '967'
+                      regionCode: YE
+                      name: 也门
+                      regionId: 720
+                    - code: '260'
+                      regionCode: ZM
+                      name: 赞比亚
+                      regionId: 721
+                    - code: '263'
+                      regionCode: ZW
+                      name: 津巴布韦
+                      regionId: 722
+                    - code: '383'
+                      regionCode: XK
+                      name: 科索沃
+                      regionId: 723
+                    - code: '853'
+                      regionCode: MO
+                      name: 中国澳门
+                      regionId: 724
+                    - code: '00'
+                      regionCode: OTHERS
+                      name: 其他
+                      regionId: 725
+                time: 1795008899
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: App/授权登录
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-538432958-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

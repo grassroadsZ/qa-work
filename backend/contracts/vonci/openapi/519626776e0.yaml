@@ -1,0 +1,260 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/counter/risk/limit-codes/list:
+    post:
+      summary: 查询限额编码清单
+      deprecated: false
+      description: 返回柜台“限额代码”下拉框的数据源。编码是代码里的闭集（当前覆盖港股 HKEX 与美股 US 共 28 个），不是字典表，所以本接口不查库。
+      operationId: api_v1_counter_risk_limit_codes_list
+      tags:
+        - CounterAdmin/风控管理/限额编码
+        - 限额编码
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListCounterRiskLimitCodesReq'
+            examples: {}
+      responses:
+        '200':
+          description: 请求已受理。业务成败看 body 里的 code。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListCounterRiskLimitCodesRespEnvelope'
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: >-
+            入参校验失败：限额编码未知或不属于本维度、三档阈值全部留空、阈值不满足 提示<=批核<=拒绝、开关型编码填了非 0
+            阈值、限制组编码缺失或多余、枚举取值非法、page 超过上限等。
+          content:
+            application/json:
+              schema: &ref_0
+                $ref: '#/components/schemas/ErrorEnvelope'
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未携带或携带了无效的管理端 Token。
+          content:
+            application/json:
+              schema: *ref_0
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 当前角色的 role.apis 里没有这条路由的权限位。网关默认拒绝，新增路由必须先登记权限位。
+          content:
+            application/json:
+              schema: *ref_0
+          headers: {}
+          x-apifox-name: ''
+      security:
+        - bearerAuth: []
+          x-apifox:
+            schemeGroups:
+              - id: sZVCKIaWgC6qH4Md85due
+                schemeIds:
+                  - bearerAuth
+            required: true
+            use:
+              id: sZVCKIaWgC6qH4Md85due
+            scopes:
+              sZVCKIaWgC6qH4Md85due:
+                BearerAuth: []
+      x-apifox-folder: CounterAdmin/风控管理/限额编码
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-519626776-run
+components:
+  schemas:
+    ListCounterRiskLimitCodesReq:
+      type: object
+      title: ListCounterRiskLimitCodesReq
+      properties:
+        tenantId:
+          type: integer
+          description: >-
+            租户ID。管理员身份自带租户时可不传；传了必须与身份一致，不一致直接报错而不是被静默纠正。身份不带租户（历史单租户部署）时必须传且大于
+            0。
+          format: int64
+        scope:
+          type: integer
+          description: 按风控范围过滤：0=全部，1=公司，2=证券，3=账户。其它取值报错。
+          format: int32
+      x-apifox-orders:
+        - tenantId
+        - scope
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ListCounterRiskLimitCodesRespEnvelope:
+      type: object
+      title: ListCounterRiskLimitCodesResp 统一成功响应
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: 业务码，成功固定为 200。
+        msg:
+          type: string
+          description: 响应消息，成功固定为 成功。
+        data:
+          allOf:
+            - $ref: '#/components/schemas/ListCounterRiskLimitCodesResp'
+          description: 业务数据。
+        time:
+          type: integer
+          format: int64
+          description: 服务器响应时间，秒级 Unix 时间戳。
+      required:
+        - code
+        - msg
+        - data
+        - time
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+        - time
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ListCounterRiskLimitCodesResp:
+      type: object
+      title: ListCounterRiskLimitCodesResp
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/CounterRiskLimitCodeItem'
+          description: 结果列表。
+      x-apifox-orders:
+        - list
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    CounterRiskLimitCodeItem:
+      type: object
+      title: CounterRiskLimitCodeItem
+      properties:
+        code:
+          type: string
+          description: 限额编码。
+        name:
+          type: string
+          description: 限额编码的中文名，用于柜台下拉框展示。
+        scope:
+          type: integer
+          description: 风控范围：1=公司，2=证券，3=账户。
+          format: int32
+        period:
+          type: integer
+          description: 统计周期：1=本单，2=当日累计（已成交+在途+本单），3=不累计（名单类与费用比较类）。
+          format: int32
+        side:
+          type: string
+          description: 买卖方向：BUY / SELL，空串表示不限。
+        market:
+          type: string
+          description: 市场，当前仅支持 HKEX（港股）/ US（美股）。
+        metric:
+          type: integer
+          description: 度量类型：1=金额阈值比较，2=卖单金额与预计费用比较，3=限制组命中，4=限制组白名单放行。
+          format: int32
+        currency:
+          type: string
+          description: 阈值计价币种；证券维度编码为空串，表示跟随参数行所在市场的结算币种。
+        isSwitch:
+          type: boolean
+          description: true 表示三档阈值只当开关用、不参与数值比较（CSR / CSGW / CSLTF-*）。
+        description:
+          type: string
+          description: 该编码的中文口径说明：统计对象是什么、和什么比较、命中意味着什么。
+      x-apifox-orders:
+        - code
+        - name
+        - scope
+        - period
+        - side
+        - market
+        - metric
+        - currency
+        - isSwitch
+        - description
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ErrorEnvelope:
+      type: object
+      title: 统一失败响应
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: 业务码。参数校验失败、编码错配维度、阈值顺序不合法等返回 400；未登录返回 401；缺少 role.apis 权限位返回 403。
+        msg:
+          type: string
+          description: 失败原因的中文文案。数据库原始错误不会透出到这里，只进服务端日志。
+        data:
+          type: object
+          description: 失败时为空。
+          x-apifox-orders: []
+          properties: {}
+          x-apifox-ignore-properties: []
+          nullable: true
+        time:
+          type: integer
+          format: int64
+          description: 服务器响应时间，秒级 Unix 时间戳。
+      required:
+        - code
+        - msg
+        - time
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+        - time
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

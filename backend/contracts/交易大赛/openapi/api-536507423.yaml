@@ -1,0 +1,169 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/dictionary/set:
+    post:
+      summary: 编辑
+      deprecated: false
+      description: >-
+        只改类型、中文名称、配置值、说明及公共查询权限。配置键不能改。isWhitelist
+        控制该字典项能否从用户端字典接口查询；requireLogin 控制查询时是否必须登录。保存后清掉这条字典的缓存。
+      tags:
+        - Admin/系统配置/字典表
+        - Admin/系统配置/字典表
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录接口返回的 authorization，前面加上 Bearer 和一个空格
+          required: false
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+            title: 登录令牌
+        - name: Language
+          in: header
+          description: 语言
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+            title: 语言
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  title: 字典 id
+                type:
+                  type: integer
+                  title: 字典类型：0 系统配置，1 业务配置
+                name:
+                  type: string
+                  title: 中文名称，最多 64 个字
+                value:
+                  type: string
+                  title: 配置值，最多 1024 个字
+                description:
+                  type: string
+                  title: 配置说明，最多 2000 个字
+                isWhitelist:
+                  type: boolean
+                  title: 是否允许通过公共字典接口查询
+                  examples:
+                    - true
+                requireLogin:
+                  type: boolean
+                  title: 公共字典接口是否要求登录
+                  examples:
+                    - false
+              required:
+                - id
+                - type
+              x-apifox-orders:
+                - id
+                - type
+                - name
+                - value
+                - description
+                - isWhitelist
+                - requireLogin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应消息
+                    examples:
+                      - success
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        title: 主键ID
+                      createdAt:
+                        type: integer
+                        title: 创建时间
+                      updatedAt:
+                        type: integer
+                        title: 更新时间
+                      type:
+                        type: integer
+                        title: 字典类型，0系统配置，1业务配置
+                      key:
+                        type: string
+                        title: 配置键
+                      name:
+                        type: string
+                        title: 中文名称
+                      value:
+                        type: string
+                        title: 配置值
+                      description:
+                        type: string
+                        title: 配置说明
+                      isWhitelist:
+                        type: boolean
+                        title: 是否允许通过公共字典接口查询
+                      requireLogin:
+                        type: boolean
+                        title: 公共字典接口是否要求登录
+                    x-apifox-orders:
+                      - id
+                      - createdAt
+                      - updatedAt
+                      - type
+                      - key
+                      - name
+                      - value
+                      - description
+                      - isWhitelist
+                      - requireLogin
+                  time:
+                    type: integer
+                    title: 服务器时间
+                required:
+                  - code
+                  - msg
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/系统配置/字典表
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536507423-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

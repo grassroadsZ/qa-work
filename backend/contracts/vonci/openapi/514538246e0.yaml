@@ -1,0 +1,129 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appadmin/admins/create:
+    post:
+      summary: 新建管理员
+      deprecated: false
+      description: >-
+        登录名唯一；密码至少 8 位；roleIdList 非空时取第一个有效 roleId。rasManager / rasDataScope
+        可选，校验后写入（不传均为 0）。详见 app-admin-ras-admin-scope.md。
+      tags:
+        - AppAdmin/系统管理/管理员
+        - AppAdmin/系统管理/管理员
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录 token，引用全局变量 appAdminToken
+          required: false
+          example: '{{appAdminToken}}'
+          schema:
+            type: string
+            default: '{{appAdminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userName:
+                  type: string
+                  title: 登录名，必填且唯一
+                password:
+                  type: string
+                  title: 明文口令，至少 8 位
+                realName:
+                  type: string
+                  title: 显示名
+                avatar:
+                  type: string
+                  title: 头像 URL
+                roleIdList:
+                  type: array
+                  title: 角色 id 列表
+                  items:
+                    type: integer
+                    title: 角色 id
+                rasManager:
+                  type: integer
+                  title: 是否 RAS 渠道客户经理：0 否，1 是
+                rasDataScope:
+                  type: integer
+                  title: RAS 数据范围：0 无权限，1 本人负责或创建的渠道，2 全部渠道
+              required:
+                - userName
+                - password
+                - realName
+                - avatar
+                - roleIdList
+                - rasManager
+                - rasDataScope
+              x-apifox-orders:
+                - userName
+                - password
+                - realName
+                - avatar
+                - roleIdList
+                - rasManager
+                - rasDataScope
+              x-apifox-ignore-properties: []
+            example:
+              userName: testop
+              password: Test12345
+              realName: 测试运营
+              avatar: ''
+              roleIdList:
+                - 2
+              rasManager: 0
+              rasDataScope: 0
+      responses:
+        '200':
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+      security: []
+      x-apifox-folder: AppAdmin/系统管理/管理员
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-514538246-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

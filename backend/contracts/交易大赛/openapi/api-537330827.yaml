@@ -1,0 +1,291 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/public/competition/current:
+    get:
+      summary: 查询当前赛事
+      deprecated: false
+      description: |-
+        ## 业务说明
+
+        返回 ID 最新的一条启用赛事。
+
+        - Authorization 可选；有效 Token 返回本人状态，无效或不传按游客处理。
+        - signedUp 仅在本人存在该赛事未软删除、已启用且 confirmedAt>0 的报名记录时为 true。
+        - unreadNoticeCount 是本人全部未读赛事通知数，不按当前赛事过滤；游客为 0。
+        - 当前实现只筛选 isEnable=true，不额外限制 status。
+      operationId: competitionCurrent
+      tags:
+        - App/apis/赛事/公开赛事(UI 3)
+        - 公开赛事
+      parameters:
+        - name: Authorization
+          in: header
+          description: >-
+            可选用户登录凭据，格式 Bearer <JWT>。有效 Token 返回本人参赛状态及未读通知数；不传或无效 Token
+            按游客处理。变量 token 只填写 Token 本身。
+          required: false
+          example: Bearer {{token}}
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: >-
+            响应提示语种，优先于 lang；不传默认 zh-CN。支持
+            zh-CN、zh-HK、en、ja、ko、es、pt-BR、fr、de、ar，兼容 zh、zhHK。
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+            enum:
+              - zh-CN
+              - zh-HK
+              - en
+              - ja
+              - ko
+              - es
+              - pt-BR
+              - fr
+              - de
+              - ar
+              - zh
+              - zhHK
+        - name: lang
+          in: header
+          description: 兼容语种请求头，仅在 Language 为空时生效，取值同 Language。
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+        - name: X-Request-ID
+          in: header
+          description: 可选链路追踪号，最多 128 位字母、数字、点、下划线或短横线；不传或格式非法时由服务端生成。
+          required: false
+          example: competition-current-001
+          schema:
+            type: string
+            maxLength: 128
+            pattern: ^[A-Za-z0-9._-]+$
+      responses:
+        '200':
+          description: 成功和业务失败均使用 HTTP 200，通过响应体 code 区分。
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 统一响应。HTTP 状态为 200，客户端还需检查 code。
+                properties:
+                  code:
+                    type: integer
+                    title: 业务码
+                    description: 200 表示成功，500 表示业务或查询失败。
+                    enum:
+                      - 200
+                      - 500
+                  msg:
+                    type: string
+                    title: 提示信息
+                    description: 成功或失败提示，按请求语种返回。
+                  data:
+                    anyOf:
+                      - type: object
+                        description: 查询成功时的数据。
+                        properties:
+                          config:
+                            type: object
+                            title: 当前赛事配置
+                            description: ID 最新的一条启用赛事；不额外限制赛事状态。
+                            properties:
+                              id:
+                                type: integer
+                                title: 赛事 ID
+                                description: 赛事主键。
+                              name:
+                                type: string
+                                title: 赛事名称
+                                description: 赛事展示名称。
+                              startTime:
+                                type: integer
+                                title: 开始时间
+                                description: Unix 秒。
+                              endTime:
+                                type: integer
+                                title: 结束时间
+                                description: Unix 秒。
+                              status:
+                                type: integer
+                                title: 赛事状态
+                                description: 1 未开始、2 进行中、3 已结束。
+                                enum:
+                                  - 1
+                                  - 2
+                                  - 3
+                              isEnable:
+                                type: boolean
+                                title: 是否启用
+                                description: 当前接口只选择启用赛事，因此正常为 true。
+                              coverUrl:
+                                type: string
+                                title: 封面地址
+                                description: 未配置时为空字符串。
+                              liveUrl:
+                                type: string
+                                title: 直播地址
+                                description: 未配置时为空字符串。
+                              replayUrl:
+                                type: string
+                                title: 回放地址
+                                description: 未配置时为空字符串。
+                              turnoverUsd:
+                                type: string
+                                title: 累计成交额 USD
+                                description: 十进制字符串，避免浮点精度损失。
+                                pattern: ^-?[0-9]+(\.[0-9]+)?$
+                              prizePoolUsd:
+                                type: string
+                                title: 已解锁奖池 USD
+                                description: 十进制字符串，避免浮点精度损失。
+                                pattern: ^-?[0-9]+(\.[0-9]+)?$
+                            required:
+                              - id
+                              - name
+                              - startTime
+                              - endTime
+                              - status
+                              - isEnable
+                              - coverUrl
+                              - liveUrl
+                              - replayUrl
+                              - turnoverUsd
+                              - prizePoolUsd
+                            x-apifox-orders:
+                              - id
+                              - name
+                              - startTime
+                              - endTime
+                              - status
+                              - isEnable
+                              - coverUrl
+                              - liveUrl
+                              - replayUrl
+                              - turnoverUsd
+                              - prizePoolUsd
+                          unreadNoticeCount:
+                            type: integer
+                            title: 未读通知数
+                            description: 有效登录用户的全部未读赛事通知数，不按 competitionId 筛选；游客为 0。
+                            minimum: 0
+                          signedUp:
+                            type: boolean
+                            title: 是否已参赛
+                            description: >-
+                              当前登录用户是否存在该赛事未软删除、已启用且 confirmedAt>0 的报名记录；游客或无效
+                              Token 为 false。
+                        required:
+                          - config
+                          - unreadNoticeCount
+                          - signedUp
+                        x-apifox-orders:
+                          - config
+                          - unreadNoticeCount
+                          - signedUp
+                      - type: 'null'
+                        description: 业务失败时为 null。
+                    title: 响应数据
+                  time:
+                    type: integer
+                    title: 响应时间
+                    description: 服务端响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              examples:
+                '1':
+                  summary: 成功-登录用户已参赛
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      config:
+                        id: 12
+                        name: 2026年11月实盘交易挑战赛
+                        startTime: 1793462400
+                        endTime: 1796054399
+                        status: 2
+                        isEnable: true
+                        coverUrl: https://cdn.example.com/competition/12.png
+                        liveUrl: https://live.example.com/12
+                        replayUrl: ''
+                        turnoverUsd: '1000000'
+                        prizePoolUsd: '50000'
+                      unreadNoticeCount: 3
+                      signedUp: true
+                    time: 1795143715
+                '2':
+                  summary: 成功-游客
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      config:
+                        id: 12
+                        name: 2026年11月实盘交易挑战赛
+                        startTime: 1793462400
+                        endTime: 1796054399
+                        status: 2
+                        isEnable: true
+                        coverUrl: ''
+                        liveUrl: ''
+                        replayUrl: ''
+                        turnoverUsd: '0'
+                        prizePoolUsd: '0'
+                      unreadNoticeCount: 0
+                      signedUp: false
+                    time: 1795143715
+                '3':
+                  summary: 失败-没有启用赛事
+                  value:
+                    code: 500
+                    msg: 暂无进行中的赛事
+                    data: null
+                    time: 1795143715
+                '4':
+                  summary: 失败-未读通知查询异常
+                  value:
+                    code: 500
+                    msg: 未读消息查询失败
+                    data: null
+                    time: 1795143715
+          headers:
+            X-Request-ID:
+              required: false
+              description: 本次请求的链路追踪号。
+              schema:
+                type: string
+          x-apifox-name: 成功或业务失败
+      security: []
+      x-apifox-folder: App/apis/赛事/公开赛事(UI 3)
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-537330827-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

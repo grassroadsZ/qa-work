@@ -1,0 +1,206 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /quote.v1/time/line:
+    get:
+      summary: 证券分时线
+      deprecated: false
+      description: 查询单个证券的分时行情。新请求不传 securityType，由服务端证券目录选择股票、ETF 或指数数据源。
+      operationId: GetQuoteTimeLineV1
+      tags:
+        - MarketData/行情查询
+        - 行情查询
+      parameters:
+        - name: instrument
+          in: query
+          description: >-
+            单个精确标的，推荐格式为 symbol.market，例如
+            AAPL.US、BRK.B.US、00700.HKEX。服务端从最后一个点切分并解析 securityType；输入别名
+            HK/SH/SZ 会规范成 HKEX/SSE/SZSE。迁移期兼容 market.securityType.symbol 和
+            market|securityType|symbol。
+          required: true
+          example: AAPL.US
+          schema:
+            type: string
+        - name: period
+          in: query
+          description: 分时周期兼容参数；为空时使用接口默认周期。
+          required: false
+          example: 1d
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: 成功时 data.list 为分时点列表；格式错误时 code=0。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    title: 分时线成功响应
+                    required:
+                      - code
+                      - msg
+                      - data
+                    properties:
+                      code:
+                        type: integer
+                        description: 成功状态码，固定为 1。
+                        enum:
+                          - 1
+                        title: 成功状态码，固定为 1。
+                      msg:
+                        type: string
+                        description: 成功消息，固定为操作成功。
+                        enum:
+                          - 操作成功
+                        title: 成功消息，固定为操作成功。
+                      data:
+                        type: object
+                        required:
+                          - list
+                        properties:
+                          list:
+                            type: array
+                            description: 按时间升序排列的分时点。
+                            items:
+                              type: object
+                              title: 分时点
+                              required:
+                                - time
+                                - price
+                                - volume
+                                - amount
+                              properties:
+                                time:
+                                  type: integer
+                                  format: int64
+                                  description: 分时点 Unix 秒。
+                                  title: 分时点 Unix 秒。
+                                  examples:
+                                    - 1789693200
+                                price:
+                                  type: number
+                                  description: 该分时点价格。
+                                  title: 该分时点价格。
+                                  examples:
+                                    - 189.5
+                                volume:
+                                  type: integer
+                                  description: 该分时点成交量。
+                                  title: 该分时点成交量。
+                                  examples:
+                                    - 1200
+                                amount:
+                                  type: number
+                                  description: 该分时点成交额。
+                                  title: 该分时点成交额。
+                                  examples:
+                                    - 227400
+                                avgPrice:
+                                  type: number
+                                  description: 回退分时数据可能返回的均价。
+                                  title: 回退分时数据可能返回的均价。
+                                  examples:
+                                    - 188.9
+                              x-apifox-orders:
+                                - time
+                                - price
+                                - volume
+                                - amount
+                                - avgPrice
+                            title: 按时间升序排列的分时点。
+                        description: 分时线数据。
+                        title: 分时线数据。
+                        x-apifox-orders:
+                          - list
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+                  - type: object
+                    title: 标准行情业务失败响应
+                    description: 标准行情接口参数或上游业务失败时仍返回 HTTP 200。
+                    required:
+                      - code
+                      - msg
+                      - data
+                    properties:
+                      code:
+                        type: integer
+                        description: 业务失败状态码，固定为 0。
+                        enum:
+                          - 0
+                        title: 业务失败状态码，固定为 0。
+                        examples:
+                          - 0
+                      msg:
+                        type: string
+                        description: 面向调用方的失败原因。
+                        title: 面向调用方的失败原因。
+                        examples:
+                          - 'invalid instrument: US.AAPL'
+                      data:
+                        type: object
+                        description: 业务失败时固定为 null。
+                        title: 业务失败时固定为 null。
+                        x-apifox-orders: []
+                        examples:
+                          - null
+                        nullable: true
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: MarketData/行情查询
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518854934-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

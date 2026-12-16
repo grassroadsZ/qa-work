@@ -1,0 +1,368 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/asset/withdrawals/chain:
+    post:
+      summary: 虚拟币出金提交
+      deprecated: false
+      description: >-
+        虚拟币出金提交。鉴权：用户态鉴权。当前协议已预留，后续资产 RPC 接入只改 asset_posting_helper.go 的
+        createChainWithdrawAsset。平台手续费规则按扣款币种（USD/HKD）计算，按同一汇率折成 USDT
+        记录与扣收；提交前先调用出金试算（/api/v1/app/asset/withdrawals/chain/quote）展示金额，提交时按最新配置重新计算，以本接口返回的金额为准。
+      operationId: CreateAppAssetChainWithdraw
+      tags:
+        - AppAsset/出金
+        - 出金
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: CreateAppAssetChainWithdrawReq
+              properties:
+                fromCurrency:
+                  type: string
+                  description: 扣款币种编码。
+                  x-go-field: FromCurrency
+                  x-proto-field-number: 1
+                  examples:
+                    - USDT
+                amount:
+                  type: string
+                  description: 提币金额，正数定点字符串，最多 8 位小数。
+                  x-go-field: Amount
+                  x-proto-field-number: 2
+                  examples:
+                    - '100.00000000'
+                toChain:
+                  type: string
+                  description: 提币目标链编码。
+                  x-go-field: ToChain
+                  x-proto-field-number: 3
+                  examples:
+                    - TRON
+                toAddress:
+                  type: string
+                  description: 提币目标地址。
+                  x-go-field: ToAddress
+                  x-proto-field-number: 4
+                  examples:
+                    - TXYZabc123456789
+                verifyVideo:
+                  type: string
+                  description: 提币校验视频地址。
+                  x-go-field: VerifyVideo
+                  x-proto-field-number: 5
+                  examples:
+                    - https://files.example/verify.mp4
+                password:
+                  type: string
+                  format: password
+                  writeOnly: true
+                  description: 交易密码，仅透传给账户安全校验，不写入日志或持久化。
+                  x-go-field: Password
+                  x-proto-field-number: 6
+                  examples:
+                    - trade-password
+              required:
+                - fromCurrency
+                - amount
+                - toChain
+                - toAddress
+                - verifyVideo
+                - password
+              x-apifox-orders:
+                - fromCurrency
+                - amount
+                - toChain
+                - toAddress
+                - verifyVideo
+                - password
+              examples:
+                - fromCurrency: USDT
+                  amount: '100.00000000'
+                  toChain: TRON
+                  toAddress: TXYZabc123456789
+                  verifyVideo: https://files.example/verify.mp4
+                  password: trade-password
+            example:
+              fromCurrency: USDT
+              amount: '100.00000000'
+              toChain: TRON
+              toAddress: TXYZabc123456789
+              verifyVideo: https://files.example/verify.mp4
+              password: trade-password
+      responses:
+        '200':
+          description: 请求成功
+          content:
+            application/json:
+              schema:
+                type: object
+                description: CreateAppAssetChainWithdrawResp
+                properties:
+                  serialNo:
+                    type: string
+                    description: 业务流水号。
+                    x-go-field: SerialNo
+                    x-proto-field-number: 1
+                    examples:
+                      - '2099682248901234560'
+                  status:
+                    type: integer
+                    format: int32
+                    description: 业务状态码。
+                    x-go-field: Status
+                    x-proto-field-number: 2
+                    examples:
+                      - 3
+                  fromCurrency:
+                    type: string
+                    description: 扣款币种编码。
+                    x-go-field: FromCurrency
+                    x-proto-field-number: 3
+                    examples:
+                      - USDT
+                  toCurrency:
+                    type: string
+                    description: 到账币种编码。
+                    x-go-field: ToCurrency
+                    x-proto-field-number: 4
+                    examples:
+                      - USDT
+                  toChain:
+                    type: string
+                    description: 提币目标链编码。
+                    x-go-field: ToChain
+                    x-proto-field-number: 5
+                    examples:
+                      - TRON
+                  toAddress:
+                    type: string
+                    description: 提币目标地址。
+                    x-go-field: ToAddress
+                    x-proto-field-number: 6
+                    examples:
+                      - TXYZabc123456789
+                  amount:
+                    type: string
+                    description: 申请出金金额，保持定点字符串。
+                    x-go-field: Amount
+                    x-proto-field-number: 7
+                    examples:
+                      - '100.00000000'
+                  realAmount:
+                    type: string
+                    description: 实际到账金额，保持定点字符串。
+                    x-go-field: RealAmount
+                    x-proto-field-number: 8
+                    examples:
+                      - '99.00000000'
+                  exchangeAmount:
+                    type: string
+                    description: 兑换后金额，保持定点字符串。
+                    x-go-field: ExchangeAmount
+                    x-proto-field-number: 9
+                    examples:
+                      - '99.00000000'
+                  rate:
+                    type: string
+                    description: 汇率，保持定点字符串。
+                    x-go-field: Rate
+                    x-proto-field-number: 10
+                    examples:
+                      - '1.00000000'
+                  chargeFee:
+                    type: string
+                    description: 平台业务手续费，保持定点字符串。
+                    x-go-field: ChargeFee
+                    x-proto-field-number: 11
+                    examples:
+                      - '1.00000000'
+                  walletFee:
+                    type: string
+                    description: 钱包渠道手续费，保持定点字符串，仅用于钱包侧溯源。
+                    x-go-field: WalletFee
+                    x-proto-field-number: 12
+                    examples:
+                      - '0.10000000'
+                x-apifox-orders:
+                  - serialNo
+                  - status
+                  - fromCurrency
+                  - toCurrency
+                  - toChain
+                  - toAddress
+                  - amount
+                  - realAmount
+                  - exchangeAmount
+                  - rate
+                  - chargeFee
+                  - walletFee
+                examples:
+                  - serialNo: '2099682248901234560'
+                    status: 3
+                    fromCurrency: USDT
+                    toCurrency: USDT
+                    toChain: TRON
+                    toAddress: TXYZabc123456789
+                    amount: '100.00000000'
+                    realAmount: '99.00000000'
+                    exchangeAmount: '99.00000000'
+                    rate: '1.00000000'
+                    chargeFee: '1.00000000'
+                    walletFee: '0.10000000'
+              example:
+                serialNo: '2099682248901234560'
+                status: 3
+                fromCurrency: USDT
+                toCurrency: USDT
+                toChain: TRON
+                toAddress: TXYZabc123456789
+                amount: '100.00000000'
+                realAmount: '99.00000000'
+                exchangeAmount: '99.00000000'
+                rate: '1.00000000'
+                chargeFee: '1.00000000'
+                walletFee: '0.10000000'
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数错误或业务校验失败
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: 参数错误
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或身份无效
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: unauthenticated
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权限访问
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: permission denied
+          headers: {}
+          x-apifox-name: ''
+        '501':
+          description: >-
+            当前协议已预留，后续资产 RPC 接入只改 asset_posting_helper.go 的
+            createChainWithdrawAsset。
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: >-
+                  当前协议已预留，后续资产 RPC 接入只改 asset_posting_helper.go 的
+                  createChainWithdrawAsset。
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/出金
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516147248-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

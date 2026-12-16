@@ -1,0 +1,96 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/settlement/package/create:
+    post:
+      summary: 新建RAS结算套餐
+      deprecated: false
+      description: ''
+      operationId: CreateAppAdminRasSettlementPackage
+      tags:
+        - AppAdmin/RAS/RAS结算套餐
+        - RAS结算套餐
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRasSettlementPackageReq'
+            examples: {}
+      responses:
+        '200':
+          description: 成功响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RasSettlementPackageInfoResp'
+          headers: {}
+          x-apifox-name: RasSettlementPackageInfoResp
+        x-200:configJson说明:
+          description: ''
+          content:
+            '*/*':
+              schema:
+                type: object
+                properties: {}
+                x-apifox-orders: []
+                x-apifox-ignore-properties: []
+              example: >
+                # RAS 结算套餐 configJson 前端对接详解
+
+
+                本文供管理端前端开发和联调使用，按当前套餐保存、配置归一化和计佣实现说明 `configJson`。接口总览见
+                [结算与配置校验说明](RAS_SETTLEMENT_VALIDATION_API.md)，可导入定义见
+                [OpenAPI](RAS_SETTLEMENT_VALIDATION.openapi.json)。
+
+
+                ## 1. 接口与传输格式
+
+
+                以下接口均使用 `POST`，请求头携带 `Authorization: Bearer <token>` 和
+                `Content-Type: application/json`，登录管理员需要对应接口权限。
+
+
+                | 接口路径 | configJson 的用途 |
+
+                | --- | --- |
+
+                | `/api/v1/admin/asset/ras/settlement/package/create` |
+                请求提交配置，响应返回保存后的配置 |
+
+                | `/api/v1/admin/asset/ras/settlement/package/update` |
+                请求提交完整新配置，响应返回保存后的配置；仅未被渠道使用的套餐可更新 |
+
+                | `/api/v1/admin/asset/ras/settlement/package/detail` |
+                读取配置，支持通过 `id` 或 `packageCode` 查询 |
+
+                | `/api/v1/admin/asset/ras/settlement/package/list` | 列表记录包含配置 |
+
+                | `/api/v1/admin/asset/ras/settlement/package/copy` |
+                请求不传配置，后端复制源套餐并校验配置；响应返回新套餐配置 |
+
+                | `/api/v1/admin/asset/ras/settlement/package/status/update` |
+                请求不传配置；启用时后端重新校验已有配置 |
+
+
+                外层字段名为驼峰 `configJson`，类型是 **string**。字符串中的 JSON 对象使用下划线字段，例如
+                `reward_hkd`、`event_rewards`。请先在前端构造对象，再执行一次
+                `JSON.stringify`；不要直接传对象，也不要对结果再 stringify 一次。

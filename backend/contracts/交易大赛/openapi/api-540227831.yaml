@@ -1,0 +1,258 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/app/app_user_invite_record/find:
+    get:
+      summary: 邀请记录列表
+      deprecated: false
+      description: ''
+      tags:
+        - Admin/用户管理
+        - Admin/用户管理
+      parameters:
+        - name: current
+          in: query
+          description: 页码，从 1 开始
+          required: false
+          example: 1
+          schema:
+            type: integer
+            title: 页码，从 1 开始
+        - name: pageSize
+          in: query
+          description: 每页条数
+          required: false
+          example: 10
+          schema:
+            type: integer
+            title: 每页条数
+        - name: order
+          in: query
+          description: 排序，如 id desc
+          required: false
+          schema:
+            type: string
+            title: 排序，如 id desc
+        - name: id
+          in: query
+          description: 主键 id
+          required: false
+          schema:
+            type: integer
+            title: 主键 id
+        - name: beginTime
+          in: query
+          description: 创建时间起 unix
+          required: false
+          schema:
+            type: integer
+            title: 创建时间起 unix
+        - name: endTime
+          in: query
+          description: 创建时间止 unix
+          required: false
+          schema:
+            type: integer
+            title: 创建时间止 unix
+        - name: isExport
+          in: query
+          description: 是否导出
+          required: false
+          schema:
+            type: boolean
+            title: 是否导出
+        - name: fields
+          in: query
+          description: 导出字段，逗号分隔
+          required: false
+          schema:
+            type: string
+            title: 导出字段，逗号分隔
+        - name: userId
+          in: query
+          description: 被邀请人 id
+          required: false
+          schema:
+            type: string
+            title: 被邀请人 id
+        - name: code
+          in: query
+          description: 被邀请人邀请码
+          required: false
+          schema:
+            type: string
+            title: 被邀请人邀请码
+        - name: invitedUserId
+          in: query
+          description: 邀请人 id
+          required: false
+          schema:
+            type: integer
+            title: 邀请人 id
+        - name: invitedCode
+          in: query
+          description: 邀请人邀请码
+          required: false
+          schema:
+            type: string
+            title: 邀请人邀请码
+        - name: Authorization
+          in: header
+          description: ''
+          required: false
+          example: '{{Authorization}}'
+          schema:
+            type: string
+            default: '{{Authorization}}'
+        - name: Language
+          in: header
+          description: ''
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+      responses:
+        '200':
+          x-apifox-ordering: 0
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                  msg:
+                    type: string
+                    title: 响应消息
+                  data:
+                    type: object
+                    properties:
+                      url:
+                        type: string
+                        title: 导出文件地址，空=未导出
+                      cols:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              title: 字段名
+                            comment:
+                              type: string
+                              title: 列注释
+                          x-apifox-orders:
+                            - field
+                            - comment
+                      list:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                              title: id
+                            createdAt:
+                              type: integer
+                              title: 创建时间
+                            updatedAt:
+                              type: integer
+                              title: 更新时间
+                            deletedAt:
+                              type: string
+                              title: 删除时间
+                            userId:
+                              type: string
+                              title: '用户id:'
+                            code:
+                              type: string
+                              title: 平台邀请码
+                            invitedUserId:
+                              type: integer
+                              title: 邀请人
+                            invitedCode:
+                              type: string
+                              title: 邀请人的邀请码
+                            inviteDate:
+                              type: string
+                              title: 邀请日期
+                            remark:
+                              type: string
+                              title: 备注信息
+                          x-apifox-orders:
+                            - id
+                            - createdAt
+                            - updatedAt
+                            - deletedAt
+                            - userId
+                            - code
+                            - invitedUserId
+                            - invitedCode
+                            - inviteDate
+                            - remark
+                      paging:
+                        type: object
+                        properties:
+                          current:
+                            type: integer
+                            title: 当前页
+                          pageSize:
+                            type: integer
+                            title: 每页条数
+                          total:
+                            type: integer
+                            title: 总条数
+                          count:
+                            type: integer
+                            title: 总页数
+                          startNums:
+                            type: integer
+                            title: 起始条数
+                        x-apifox-orders:
+                          - current
+                          - pageSize
+                          - total
+                          - count
+                          - startNums
+                    x-apifox-orders:
+                      - url
+                      - cols
+                      - list
+                      - paging
+                  time:
+                    type: integer
+                    title: 服务器时间
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data: null
+                time: 0
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/用户管理
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-540227831-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

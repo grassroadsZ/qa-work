@@ -1,0 +1,1043 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/fee-collection/wallet-config/list:
+    post:
+      summary: 结算业务类型配置列表
+      deprecated: false
+      description: >-
+        查询本系统数据库保存的钱包执行配置，每条配置对应 bizType + taskType 的结算路线，包含源钱包、目标钱包、Token
+        等信息；本接口不实时读取 Cobo 钱包列表。
+
+
+        按 bizType、taskType 查询对应路线，使用返回的 id 修改原记录。taskType
+        省略、空串或纯空白时查询全部任务类型；指定值时去空白并转大写后精确匹配。同一业务与任务类型组合只允许一条记录，停用或软删除不会释放该组合。
+
+
+        鉴权：Authorization: Bearer <管理员令牌>，并按当前路由校验 role.apis 权限。请求使用
+        Content-Type: application/json。
+
+
+        列表返回
+        sourceWalletAlias、targetWalletAlias，分别为源、目标钱包档案的当前本地别名；停用档案仍可展示，档案缺失或空别名返回空字符串。批量查询档案失败时返回错误，不伪装为空别名成功。
+
+
+        首次预置通过仓库 docs/settlement/本地钱包配置初始化.sql 手动执行，不存在独立初始化 HTTP
+        接口。脚本首段按HEX(task_type)=HEX('')精确删除零字节空任务类型的历史兼容配置（含停用和软删除记录），纯空格等异常原文保留给E13审计，再执行三段
+        INSERT ...
+        VALUES。执行前保存待删除记录完整快照并核对历史任务关联；非空类型配置、已有钱包档案和全局设置遇重复键保留原值；先全局替换当前 App 的
+        Cobo 四类钱包 ID、名称、地址和 USDT Token 占位符，并确认联合唯一键已建立，再补齐 22
+        个可执行业务/任务组合；USD、HKD 出金兑换没有单独汇兑手续费，因此不初始化 ASSET_EXCHANGE +
+        WITHDRAW_USD_USDT / WITHDRAW_HKD_USDT
+        两个组合。已有这两类配置不会被本次脚本自动删除，执行保护继续拒绝保存、归集和发送。新增业务路线status=2停用，新增本地钱包档案status=1启用；已有全局设置保持原值。新增档案可能解除已有启用路线的暂挂，已有default时执行前须先通过setting/save关闭自动发送，并暂停归集调度、人工归集/发送和配置编辑。缺default时归集已暂停，脚本只在缺失时新建关闭自动发送的设置。非空类型的原配置及软删除记录保留。初始化后传空对象即可分页查询全部预置配置；仅在需要限定任务类型时传taskType，例如WITHDRAW_USDT。
+
+
+        本接口管理 alias_fee_collect_wallet_config 中的结算业务类型执行路线；单个钱包的本地别称、备注和启停状态由
+        wallet/list、wallet/save 管理，数据来自 alias_settlement_wallet。
+
+
+        场景由服务端按 bizType + taskType 派生，保存请求不增加 scene：
+
+
+        | 执行业务 | 组合数 | 固定scene |
+
+        | --- | --- | --- |
+
+        | 四种兑换及两种成功出金本金 EXCHANGE_PRINCIPAL | 6 | EXCHANGE_PRINCIPAL_TRANSFER |
+
+        | 四种兑换费用、一种提现费用、两种交易费用、一种IPO费用 | 8 | FEE_REVENUE_COLLECTION |
+
+        | INTEREST + INTEREST_US / INTEREST_HK | 2 | INTEREST_SETTLEMENT |
+
+        | USDT_REBATE_PAYOUT + REBATE_PAYOUT | 1 | COMMISSION_SETTLEMENT |
+
+        | OPENING_ACTIVITY_REWARD + OPENING_ACTIVITY_REWARD | 1 |
+        COMMISSION_SETTLEMENT |
+
+        | 四种HKD/USD手续费或股票券抵扣 + COUPON_REDEMPTION | 4 |
+        COUPON_DEDUCTION_SETTLEMENT |
+
+
+        24种合法组合中22种实际执行，另2种ASSET_EXCHANGE出金汇兑费用组合未收费、不执行。股票交易及IPO认购本金禁止归集；FIAT_PAYMENT、POSITION_TRANSFER继续暂停新归集和新提交。
+
+
+        这四种为本地业务场景，发送时统一映射为钱包 CONVERSION_COLLECTION；手续费场景使用
+        FEE_REVENUE_COLLECTION。平台须开通当前App、渠道scene、Token、源目标钱包和限额，本地保存或建单不代表真实转账成功。
+
+
+        本次指定开放范围：
+
+
+        本次明确开放兑换及出金本金6种、返佣1种、开户现金奖励1种及优惠券核销4种，共12种项目侧归集和发送组合：本金使用
+        EXCHANGE_PRINCIPAL_TRANSFER，佣金使用 COMMISSION_SETTLEMENT，四种券抵扣使用
+        COUPON_DEDUCTION_SETTLEMENT。已有费用8种、利息2种及五场景22组合规则继续保留；本次12种开放不表示其他来源Worker接入或真实钱包平台验收完成。准确任务类型为：本金
+        EXCHANGE_USDT_HKD、EXCHANGE_USDT_USD、EXCHANGE_USD_HKD、EXCHANGE_HKD_USD、WITHDRAW_USD_USDT、WITHDRAW_HKD_USDT；返佣
+        USDT_REBATE_PAYOUT 对应 REBATE_PAYOUT；开户现金奖励 OPENING_ACTIVITY_REWARD 对应
+        OPENING_ACTIVITY_REWARD；HKD_FEE_DEDUCTION、HKD_STOCK_DEDUCTION、USD_FEE_DEDUCTION、USD_STOCK_DEDUCTION
+        对应
+        COUPON_REDEMPTION。初始化SQL已预置这12种对应场景，新增路线默认停用；按原配置ID核对后启用，仍需历史金额快照、全局生效边界及钱包档案就绪；自动归集还须完整周期及runAt，手动归集按所选自然日领取。实际平台须授权映射后的钱包渠道scene、当前App、Token、源目标钱包组合及限额，本地成功不能证明真实平台验收。
+
+
+        本地结算场景与钱包渠道场景分开维护：配置、任务、管理端场景字典及尾差作用域继续使用本地五种场景，仅在构造钱包请求时映射。
+
+
+        | 本地结算场景 | 发送给钱包的 scene |
+
+        | --- | --- |
+
+        | `FEE_REVENUE_COLLECTION` | `FEE_REVENUE_COLLECTION`（手续费归集） |
+
+        | `EXCHANGE_PRINCIPAL_TRANSFER` | `CONVERSION_COLLECTION`（资金归集） |
+
+        | `INTEREST_SETTLEMENT` | `CONVERSION_COLLECTION`（资金归集） |
+
+        | `COMMISSION_SETTLEMENT` | `CONVERSION_COLLECTION`（资金归集） |
+
+        | `COUPON_DEDUCTION_SETTLEMENT` | `CONVERSION_COLLECTION`（资金归集） |
+
+
+        发送尝试的 `scene`
+        与指令摘要固定实际提交给钱包的渠道场景；查询结果和回调按该尝试核对。本地业务分类、钱包方向、金额、幂等请求号及跨业务尾差隔离保持原规则。既有在途尝试保留原场景和请求号，按原指令核对，不重新映射或直接重发。钱包仅支持上述两种渠道场景，但仍须开通当前
+        App、渠道 scene、Token、源钱包、目标钱包组合及限额；钱包列表方向权限或本地建单成功不代表完整路线授权。
+      operationId: wallet-config_list
+      tags:
+        - AppAdmin/结算管理/结算钱包管理
+        - 结算管理/结算业务类型管理
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 查询钱包执行配置请求
+              description: >-
+                分页查询当前未软删除的配置；省略或空白taskType时查询全部任务类型，非空时精确筛选。返回 id
+                用于后续修改原配置，不能为同一组合重复新增。
+              properties:
+                paging:
+                  type: object
+                  title: 分页参数
+                  description: 可省略或传空对象；页码与每页条数分别归一化，列表按主键 id 倒序返回。
+                  properties:
+                    page:
+                      type: integer
+                      title: 页码
+                      description: 从 1 开始；省略或小于等于 0 按 1，超过 100000 返回参数错误。
+                      format: int64
+                      maximum: 100000
+                      examples:
+                        - 1
+                    size:
+                      type: integer
+                      title: 每页条数
+                      description: 省略或小于等于 0 按 20；超过 100 自动按 100 返回，不因超限报错。
+                      format: int64
+                      examples:
+                        - 20
+                  x-apifox-orders:
+                    - page
+                    - size
+                  examples:
+                    - page: 1
+                      size: 20
+                bizType:
+                  type: string
+                  title: 结算业务类型
+                  description: >-
+                    可选精确匹配筛选，省略或空串不过滤此字段。结算业务类型。EXCHANGE_PRINCIPAL（兑换及出金本金）使用
+                    EXCHANGE_PRINCIPAL_TRANSFER；ASSET_EXCHANGE、WITHDRAW、STOCK_ORDER、IPO_SUBSCRIBE
+                    的实收手续费使用 FEE_REVENUE_COLLECTION；INTEREST 使用
+                    INTEREST_SETTLEMENT；USDT_REBATE_PAYOUT、OPENING_ACTIVITY_REWARD
+                    使用
+                    COMMISSION_SETTLEMENT；HKD_FEE_DEDUCTION/HKD_STOCK_DEDUCTION/USD_FEE_DEDUCTION/USD_STOCK_DEDUCTION
+                    使用
+                    COUPON_DEDUCTION_SETTLEMENT。24种合法组合中22种实际执行，另2种出金汇兑手续费组合不收费、不执行。股票交易及IPO认购本金禁止归集；FIAT_PAYMENT、POSITION_TRANSFER
+                    保留历史查询，暂停新归集和新提交。本地场景保留；非手续费映射为钱包CONVERSION_COLLECTION，费用映射为FEE_REVENUE_COLLECTION，须完整路线授权。
+                  examples:
+                    - WITHDRAW
+                walletType:
+                  type: string
+                  title: 钱包渠道类型
+                  description: 可选精确匹配筛选，省略或空串不过滤此字段。当前执行渠道为 COBO，不代表币种或钱包转入、转出权限。
+                  examples:
+                    - COBO
+                walletId:
+                  type: string
+                  title: 源钱包兼容标识
+                  description: >-
+                    可选精确匹配筛选，省略或空串不过滤此字段。保留的兼容字段，未单独填写时保存为
+                    sourceWalletId。页面选择源钱包及新接口对接统一使用 sourceWalletId。
+                  examples:
+                    - wallet-source-demo
+                walletAccount:
+                  type: string
+                  title: 目标钱包兼容标识
+                  description: >-
+                    可选精确匹配筛选，省略或空串不过滤此字段。保留的兼容字段，未单独填写时保存为
+                    targetWalletId。它是钱包标识，不是用户交易账户；新对接统一使用 targetWalletId。
+                  examples:
+                    - wallet-target-demo
+                baseUrl:
+                  type: string
+                  title: 钱包接口基础地址
+                  description: >-
+                    可选，空串不过滤；非空按与保存相同的 /api/extend 规则归一化后精确匹配，非法 URL 返回 400。Cobo
+                    接口基础地址，必须为不带账号、查询参数和片段的 http(s) 地址，并通过服务端主机白名单；保存时统一为以
+                    /api/extend 结尾。示例为虚构地址，联调时替换为当前环境获准地址；App 凭据由服务端维护。
+                  examples:
+                    - https://wallet.invalid/api/extend
+                sourceWalletId:
+                  type: string
+                  title: 源钱包标识
+                  description: >-
+                    可选精确匹配筛选，省略或空串不过滤此字段。转出钱包的 Cobo walletId；来自可用钱包列表且
+                    transferOutEnable=true。使用 Cobo 钱包标识关联本地
+                    SettlementWallet.wallet_id，不是本地档案主键。多个执行配置可以复用同一钱包档案。
+                  examples:
+                    - wallet-source-demo
+                targetWalletId:
+                  type: string
+                  title: 目标钱包标识
+                  description: >-
+                    可选精确匹配筛选，省略或空串不过滤此字段。转入钱包的 Cobo walletId；来自可用钱包列表且
+                    transferInEnable=true，不能与源钱包相同。使用 Cobo 钱包标识关联本地
+                    SettlementWallet.wallet_id，不是本地档案主键。多个执行配置可以复用同一钱包档案。
+                  examples:
+                    - wallet-target-demo
+                tokenId:
+                  type: string
+                  title: 结算代币标识
+                  description: >-
+                    可选精确匹配筛选，省略或空串不过滤此字段。实际 Cobo Token 标识；已分类执行配置仅支持以 _USDT
+                    结尾的代币。需与钱包路线和当前平台授权相符，不等同于业务原币种。
+                  examples:
+                    - TRON_USDT
+                currency:
+                  type: string
+                  title: 归集目标币种
+                  description: 可选，省略或空串也固定筛选 USDT，其他币种返回 400；不是省略即所有币种。
+                  examples:
+                    - USDT
+                status:
+                  type: integer
+                  title: 执行配置状态筛选
+                  description: 0 或省略不按状态过滤；1 只查启用、2 只查停用，其他值报错。仍只返回未软删除且符合 taskType 的配置。
+                  format: int32
+                  enum:
+                    - 0
+                    - 1
+                    - 2
+                  examples:
+                    - 0
+                autoSend:
+                  type: integer
+                  title: 兼容自动发送标志筛选
+                  description: >-
+                    0 或省略不过滤；1 筛保存值为 true、2 筛保存值为
+                    false，其他值报错。查询的是配置兼容标志，不代表全局开关或新任务自动资格。
+                  format: int32
+                  enum:
+                    - 0
+                    - 1
+                    - 2
+                  examples:
+                    - 0
+                taskType:
+                  type: string
+                  title: 关联结算任务类型
+                  description: >-
+                    可选的关联任务类型筛选，去空白并转大写。省略、空串或纯空白时不过滤任务类型，包含已分类配置及仍存在的历史空类型配置；非空时精确匹配，例如
+                    WITHDRAW_USDT。关联结算任务类型，须与 bizType 匹配：EXCHANGE_PRINCIPAL 对应
+                    EXCHANGE_USDT_HKD、EXCHANGE_USDT_USD、EXCHANGE_USD_HKD、EXCHANGE_HKD_USD、WITHDRAW_USD_USDT、WITHDRAW_HKD_USDT
+                    六种本金组合；ASSET_EXCHANGE
+                    对应前四种普通兑换费用，WITHDRAW_USD_USDT、WITHDRAW_HKD_USDT
+                    两种出金汇兑费用仅分类、不执行；WITHDRAW 对应 WITHDRAW_USDT；STOCK_ORDER 对应
+                    TRADE_US、TRADE_HK；IPO_SUBSCRIBE 对应 IPO_HK；INTEREST 对应
+                    INTEREST_US、INTEREST_HK；USDT_REBATE_PAYOUT 对应
+                    REBATE_PAYOUT，OPENING_ACTIVITY_REWARD 对应
+                    OPENING_ACTIVITY_REWARD，四种HKD/USD券抵扣业务对应
+                    COUPON_REDEMPTION。EXCHANGE_PRINCIPAL 不得与
+                    TRADE_US、TRADE_HK、IPO_HK 组合。
+                  examples:
+                    - WITHDRAW_USDT
+              x-apifox-orders:
+                - paging
+                - bizType
+                - walletType
+                - walletId
+                - walletAccount
+                - baseUrl
+                - sourceWalletId
+                - targetWalletId
+                - tokenId
+                - currency
+                - status
+                - autoSend
+                - taskType
+              examples:
+                - paging:
+                    page: 1
+                    size: 20
+            examples:
+              main:
+                value: {}
+                summary: 默认查询全部任务类型
+              paging:
+                value:
+                  paging:
+                    page: 1
+                    size: 20
+                summary: 全部任务类型分页查询
+              byTaskType:
+                value:
+                  bizType: WITHDRAW
+                  taskType: WITHDRAW_USDT
+                summary: 仅查询USDT提现配置
+      responses:
+        '200':
+          description: 查询结算业务类型配置列表成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 成功统一响应 {code,msg,data,time}
+                description: 结算业务类型配置列表接口的成功统一响应，data 按本接口实际结构展开。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 成功固定为 200；这里只表示本接口处理成功，钱包是否结清以 data 中的发送状态为准。
+                    format: int32
+                    enum:
+                      - 200
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 成功时为“成功”。
+                    examples:
+                      - 成功
+                  data:
+                    type: object
+                    title: 结算业务类型配置分页数据
+                    description: 返回符合筛选条件的配置与总数；省略或空白taskType时不限制任务类型。
+                    properties:
+                      list:
+                        type: array
+                        title: 执行配置分页数据列表
+                        description: 当前页记录，按 id 倒序；无匹配记录时为 []，不以空数组替代下游错误。
+                        items:
+                          type: object
+                          title: 钱包执行配置
+                          description: >-
+                            一个 bizType + taskType 对应一条执行配置，定义从哪个钱包向哪个钱包划转、使用的
+                            Token 及状态；多个组合可共用钱包档案。返回已有记录，不代表已发送。
+                          properties:
+                            id:
+                              type: integer
+                              title: 执行配置主键
+                              description: >-
+                                本地 FeeCollectWalletConfig 主键。修改原配置时回传为
+                                wallet-config/save.id；不等于钱包标识或任务主键。
+                              format: int64
+                              examples:
+                                - 101
+                            bizType:
+                              type: string
+                              title: 结算业务类型
+                              description: >-
+                                结算业务类型。EXCHANGE_PRINCIPAL（兑换及出金本金）使用
+                                EXCHANGE_PRINCIPAL_TRANSFER；ASSET_EXCHANGE、WITHDRAW、STOCK_ORDER、IPO_SUBSCRIBE
+                                的实收手续费使用 FEE_REVENUE_COLLECTION；INTEREST 使用
+                                INTEREST_SETTLEMENT；USDT_REBATE_PAYOUT、OPENING_ACTIVITY_REWARD
+                                使用
+                                COMMISSION_SETTLEMENT；HKD_FEE_DEDUCTION/HKD_STOCK_DEDUCTION/USD_FEE_DEDUCTION/USD_STOCK_DEDUCTION
+                                使用
+                                COUPON_DEDUCTION_SETTLEMENT。24种合法组合中22种实际执行，另2种出金汇兑手续费组合不收费、不执行。股票交易及IPO认购本金禁止归集；FIAT_PAYMENT、POSITION_TRANSFER
+                                保留历史查询，暂停新归集和新提交。本地场景保留；非手续费映射为钱包CONVERSION_COLLECTION，费用映射为FEE_REVENUE_COLLECTION，须完整路线授权。
+                              examples:
+                                - WITHDRAW
+                            walletType:
+                              type: string
+                              title: 钱包渠道类型
+                              description: 当前执行渠道为 COBO，不代表币种或钱包转入、转出权限。
+                              examples:
+                                - COBO
+                            walletId:
+                              type: string
+                              title: 源钱包兼容标识
+                              description: >-
+                                保留的兼容字段，未单独填写时保存为
+                                sourceWalletId。页面选择源钱包及新接口对接统一使用 sourceWalletId。
+                              examples:
+                                - wallet-source-demo
+                            walletAccount:
+                              type: string
+                              title: 目标钱包兼容标识
+                              description: >-
+                                保留的兼容字段，未单独填写时保存为
+                                targetWalletId。它是钱包标识，不是用户交易账户；新对接统一使用
+                                targetWalletId。
+                              examples:
+                                - wallet-target-demo
+                            baseUrl:
+                              type: string
+                              title: 钱包接口基础地址
+                              description: >-
+                                Cobo 接口基础地址，必须为不带账号、查询参数和片段的 http(s)
+                                地址，并通过服务端主机白名单；保存时统一为以 /api/extend
+                                结尾。示例为虚构地址，联调时替换为当前环境获准地址；App 凭据由服务端维护。
+                              examples:
+                                - https://wallet.invalid/api/extend
+                            sourceWalletId:
+                              type: string
+                              title: 源钱包标识
+                              description: >-
+                                转出钱包的 Cobo walletId；来自可用钱包列表且
+                                transferOutEnable=true。使用 Cobo 钱包标识关联本地
+                                SettlementWallet.wallet_id，不是本地档案主键。多个执行配置可以复用同一钱包档案。
+                              examples:
+                                - wallet-source-demo
+                            targetWalletId:
+                              type: string
+                              title: 目标钱包标识
+                              description: >-
+                                转入钱包的 Cobo walletId；来自可用钱包列表且
+                                transferInEnable=true，不能与源钱包相同。使用 Cobo 钱包标识关联本地
+                                SettlementWallet.wallet_id，不是本地档案主键。多个执行配置可以复用同一钱包档案。
+                              examples:
+                                - wallet-target-demo
+                            tokenId:
+                              type: string
+                              title: 结算代币标识
+                              description: >-
+                                实际 Cobo Token 标识；已分类执行配置仅支持以 _USDT
+                                结尾的代币。需与钱包路线和当前平台授权相符，不等同于业务原币种。
+                              examples:
+                                - TRON_USDT
+                            currency:
+                              type: string
+                              title: 归集目标币种
+                              description: >-
+                                当前固定 USDT；不表示原业务金额的核算币种，原币种在明细 feeCurrency、任务
+                                sourceCurrency 中展示。
+                              examples:
+                                - USDT
+                            status:
+                              type: integer
+                              title: 执行配置状态
+                              description: >-
+                                1 启用、2 停用。启用不代表当前已有业务事实或平台已授予全部
+                                Token、场景组合权限；停用阻止对应新归集和新提交，在途仍持续核对。
+                              format: int32
+                              enum:
+                                - 1
+                                - 2
+                              examples:
+                                - 1
+                            autoSend:
+                              type: boolean
+                              title: 配置兼容自动发送标志
+                              description: >-
+                                保存并返回的既有配置字段，统一结算新任务不读取它决定自动发送。页面必须与
+                                setting.autoSend 的全局开关区分，不能据此显示当前会自动提交。
+                              examples:
+                                - false
+                            remark:
+                              type: string
+                              title: 执行配置备注
+                              description: 当前业务与任务类型组合的说明；省略或空串保存后为无备注。
+                              examples:
+                                - USDT 提现手续费归集
+                            createdAt:
+                              type: integer
+                              title: 配置创建时间
+                              description: Unix 秒；仅用于展示，区别于全局设置的毫秒时间。
+                              format: int64
+                              examples:
+                                - 1796840100
+                            updatedAt:
+                              type: integer
+                              title: 配置最后更新时间
+                              description: Unix 秒；修改原配置后的最后保存时间，不是并发版本。
+                              format: int64
+                              examples:
+                                - 1796840100
+                            taskType:
+                              type: string
+                              title: 关联结算任务类型
+                              description: >-
+                                关联结算任务类型，须与 bizType 匹配：EXCHANGE_PRINCIPAL 对应
+                                EXCHANGE_USDT_HKD、EXCHANGE_USDT_USD、EXCHANGE_USD_HKD、EXCHANGE_HKD_USD、WITHDRAW_USD_USDT、WITHDRAW_HKD_USDT
+                                六种本金组合；ASSET_EXCHANGE
+                                对应前四种普通兑换费用，WITHDRAW_USD_USDT、WITHDRAW_HKD_USDT
+                                两种出金汇兑费用仅分类、不执行；WITHDRAW 对应
+                                WITHDRAW_USDT；STOCK_ORDER 对应
+                                TRADE_US、TRADE_HK；IPO_SUBSCRIBE 对应
+                                IPO_HK；INTEREST 对应
+                                INTEREST_US、INTEREST_HK；USDT_REBATE_PAYOUT 对应
+                                REBATE_PAYOUT，OPENING_ACTIVITY_REWARD 对应
+                                OPENING_ACTIVITY_REWARD，四种HKD/USD券抵扣业务对应
+                                COUPON_REDEMPTION。EXCHANGE_PRINCIPAL 不得与
+                                TRADE_US、TRADE_HK、IPO_HK 组合。
+                                空串表示既有待人工分类配置；不能据当前钱包方向猜测类型。
+                              examples:
+                                - WITHDRAW_USDT
+                            sourceWalletAlias:
+                              type: string
+                              title: 源钱包本地别名
+                              description: >-
+                                列表查询时按 sourceWalletId
+                                读取本地钱包档案的当前别名；停用档案仍展示，档案缺失或别名为空时返回空字符串。不是任务生成时的快照，也不会实时查询
+                                Cobo 平台名称。保存响应中此字段为空，保存后重新查询列表取得别名。
+                              examples:
+                                - 客户资金钱包
+                            targetWalletAlias:
+                              type: string
+                              title: 目标钱包本地别名
+                              description: >-
+                                列表查询时按 targetWalletId
+                                读取本地钱包档案的当前别名；停用档案仍展示，档案缺失或别名为空时返回空字符串。不是任务生成时的快照，也不会实时查询
+                                Cobo 平台名称。保存响应中此字段为空，保存后重新查询列表取得别名。
+                              examples:
+                                - 手续费钱包
+                          required:
+                            - id
+                            - bizType
+                            - walletType
+                            - walletId
+                            - walletAccount
+                            - baseUrl
+                            - sourceWalletId
+                            - targetWalletId
+                            - tokenId
+                            - currency
+                            - status
+                            - autoSend
+                            - remark
+                            - createdAt
+                            - updatedAt
+                            - taskType
+                            - sourceWalletAlias
+                            - targetWalletAlias
+                          x-apifox-orders:
+                            - id
+                            - bizType
+                            - walletType
+                            - walletId
+                            - walletAccount
+                            - baseUrl
+                            - sourceWalletId
+                            - targetWalletId
+                            - tokenId
+                            - currency
+                            - status
+                            - autoSend
+                            - remark
+                            - createdAt
+                            - updatedAt
+                            - taskType
+                            - sourceWalletAlias
+                            - targetWalletAlias
+                          examples:
+                            - id: 101
+                              bizType: WITHDRAW
+                              walletType: COBO
+                              walletId: wallet-source-demo
+                              walletAccount: wallet-target-demo
+                              baseUrl: https://wallet.invalid/api/extend
+                              sourceWalletId: wallet-source-demo
+                              targetWalletId: wallet-target-demo
+                              tokenId: TRON_USDT
+                              currency: USDT
+                              status: 1
+                              autoSend: false
+                              remark: USDT 提现手续费归集
+                              createdAt: 1796840100
+                              updatedAt: 1796840100
+                              taskType: WITHDRAW_USDT
+                              sourceWalletAlias: 客户资金钱包
+                              targetWalletAlias: 手续费钱包
+                        examples:
+                          - - id: 101
+                              bizType: WITHDRAW
+                              walletType: COBO
+                              walletId: wallet-source-demo
+                              walletAccount: wallet-target-demo
+                              baseUrl: https://wallet.invalid/api/extend
+                              sourceWalletId: wallet-source-demo
+                              targetWalletId: wallet-target-demo
+                              tokenId: TRON_USDT
+                              currency: USDT
+                              status: 1
+                              autoSend: false
+                              remark: USDT 提现手续费归集
+                              createdAt: 1796840100
+                              updatedAt: 1796840100
+                              taskType: WITHDRAW_USDT
+                              sourceWalletAlias: 客户资金钱包
+                              targetWalletAlias: 手续费钱包
+                      count:
+                        type: integer
+                        title: 匹配记录总数
+                        description: 满足当前筛选条件的总条数，不是本页数组长度；空页可能仍有正数总量，完全无匹配时为 0。
+                        format: int64
+                        examples:
+                          - 1
+                    required:
+                      - list
+                      - count
+                    x-apifox-orders:
+                      - list
+                      - count
+                    examples:
+                      - list:
+                          - id: 101
+                            bizType: WITHDRAW
+                            walletType: COBO
+                            walletId: wallet-source-demo
+                            walletAccount: wallet-target-demo
+                            baseUrl: https://wallet.invalid/api/extend
+                            sourceWalletId: wallet-source-demo
+                            targetWalletId: wallet-target-demo
+                            tokenId: TRON_USDT
+                            currency: USDT
+                            status: 1
+                            autoSend: false
+                            remark: USDT 提现手续费归集
+                            createdAt: 1796840100
+                            updatedAt: 1796840100
+                            taskType: WITHDRAW_USDT
+                            sourceWalletAlias: 客户资金钱包
+                            targetWalletAlias: 手续费钱包
+                        count: 1
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 200
+                    msg: 成功
+                    data:
+                      list:
+                        - id: 101
+                          bizType: WITHDRAW
+                          walletType: COBO
+                          walletId: wallet-source-demo
+                          walletAccount: wallet-target-demo
+                          baseUrl: https://wallet.invalid/api/extend
+                          sourceWalletId: wallet-source-demo
+                          targetWalletId: wallet-target-demo
+                          tokenId: TRON_USDT
+                          currency: USDT
+                          status: 1
+                          autoSend: false
+                          remark: USDT 提现手续费归集
+                          createdAt: 1796840100
+                          updatedAt: 1796840100
+                          taskType: WITHDRAW_USDT
+                          sourceWalletAlias: 客户资金钱包
+                          targetWalletAlias: 手续费钱包
+                      count: 1
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 本步骤成功结果
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      list:
+                        - id: 101
+                          bizType: WITHDRAW
+                          walletType: COBO
+                          walletId: wallet-source-demo
+                          walletAccount: wallet-target-demo
+                          baseUrl: https://wallet.invalid/api/extend
+                          sourceWalletId: wallet-source-demo
+                          targetWalletId: wallet-target-demo
+                          tokenId: TRON_USDT
+                          currency: USDT
+                          status: 1
+                          autoSend: false
+                          remark: USDT 提现手续费归集
+                          createdAt: 1796840100
+                          updatedAt: 1796840100
+                          taskType: WITHDRAW_USDT
+                          sourceWalletAlias: 客户资金钱包
+                          targetWalletAlias: 手续费钱包
+                      count: 1
+                    time: 1796840100
+                empty:
+                  summary: 无匹配记录或无可用绑定
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      list: []
+                      count: 0
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数错误或当前业务条件不满足。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 400错误统一响应 {code,msg,data,time}
+                description: 参数错误或当前业务条件不满足；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 400，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 400
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - status 只能为 0、1 或 2
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 400
+                    msg: status 只能为 0、1 或 2
+                    data: null
+                    time: 1796840100
+              examples:
+                case1:
+                  summary: 筛选值非法
+                  value:
+                    code: 400
+                    msg: status 只能为 0、1 或 2
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 管理员令牌缺失、无效或会话已失效。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 401错误统一响应 {code,msg,data,time}
+                description: 管理员令牌缺失、无效或会话已失效；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 401，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 401
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - 请先登录
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 401
+                    msg: 请先登录
+                    data: null
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 管理员令牌缺失、无效或会话已失效
+                  value:
+                    code: 401
+                    msg: 请先登录
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无该路由操作权限或管理员未满足谷歌验证器绑定要求。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 403错误统一响应 {code,msg,data,time}
+                description: 无该路由操作权限或管理员未满足谷歌验证器绑定要求；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 403，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 403
+                    examples:
+                      - 403
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - 接口权限不足
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 403
+                    msg: 接口权限不足
+                    data: null
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 无该路由操作权限或管理员未满足谷歌验证器绑定要求
+                  value:
+                    code: 403
+                    msg: 接口权限不足
+                    data: null
+                    time: 1796840100
+                googleBinding:
+                  summary: 管理员未绑定谷歌验证器
+                  value:
+                    code: 403
+                    msg: 请先绑定谷歌验证器
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 下游 RPC 不可用或调用超时。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 503错误统一响应 {code,msg,data,time}
+                description: 下游 RPC 不可用或调用超时；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 503，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 503
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - 服务暂时不可用
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 503
+                    msg: 服务暂时不可用
+                    data: null
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 下游 RPC 不可用或调用超时
+                  value:
+                    code: 503
+                    msg: 服务暂时不可用
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/结算管理/结算钱包管理
+      x-apifox-status: testing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-546787033-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -1,0 +1,157 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/user/risk-assessment/submit:
+    post:
+      summary: 提交问卷
+      deprecated: false
+      description: >-
+        | 参数 | 类型 | 必填 | 说明 |
+
+        |---|---|---|---|
+
+        | requestNo | string | 是 |
+        客户端幂等请求号，1～64位；首位字母或数字，其余允许字母、数字、`_`、`-`。重试保持不变，重新测评生成新号 |
+
+        | version | string | 是 | 获取问卷返回的64位小写摘要，不要自行计算 |
+
+        | answers | array | 是 | 完整答案，必须覆盖全部启用题目，最多100题 |
+
+        | answers[].questionId | int64 | 是 | 题目ID，不是sort序号 |
+
+        | answers[].value | string | 是 | 该题选项value；每题只能提交一次 |
+
+
+        返回
+
+        {
+          "code": 200,
+          "msg": "成功",
+          "data": {
+            "id": 1,                         // 答卷记录ID
+            "score": 32,                     // 服务器计算总分
+            "riskLevel": 4,                  // 平衡型
+            "submittedAt": 1792454400000,     // 首次提交时间，Unix毫秒
+            "title": "平衡型",                 // 当前语言的测评结果标题
+            "desc": "您具备一定的风险承受能力，能够接受适度的资产波动，以期在风险与收益之间取得平衡。",
+            "type": "普通投资者",              // 投资者类型，当前所有档位均为普通投资者
+            "level": "A3",                    // 展示用风险等级A1～A5，不是数字riskLevel
+            "profile": "平衡型",               // 风险偏好
+            "products": "R3 中风险"            // 适用产品风险等级文案，不是产品列表或交易准入规则
+          },
+      tags:
+        - AppSystem/风险评估问卷
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: Bearer $APP_TOKEN
+          schema:
+            type: string
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestNo:
+                  type: string
+                version:
+                  type: string
+                answers:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      questionId:
+                        type: integer
+                      value:
+                        type: string
+                    required:
+                      - questionId
+                      - value
+              required:
+                - requestNo
+                - version
+                - answers
+            example:
+              requestNo: risk-20261020-001
+              version: $QUESTIONNAIRE_VERSION
+              answers:
+                - questionId: 1
+                  value: '3'
+                - questionId: 2
+                  value: '3'
+                - questionId: 3
+                  value: '3'
+                - questionId: 4
+                  value: '3'
+                - questionId: 5
+                  value: '3'
+                - questionId: 6
+                  value: '3'
+                - questionId: 7
+                  value: '3'
+                - questionId: 8
+                  value: '3'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppSystem/风险评估问卷
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-527137227-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

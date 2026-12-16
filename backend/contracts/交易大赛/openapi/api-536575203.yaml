@@ -1,0 +1,219 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/public/trader/chart:
+    get:
+      summary: 认证交易员赛事折线图
+      deprecated: false
+      description: >
+        # 认证交易员赛事折线图 GetTraderChart
+
+
+        登录后查询带单员本场赛事每日收益率折线，以及本期净利润、最大回撤。需要 `Authorization: Bearer <token>`。
+
+
+        | 参数 | 必填 | 说明 |
+
+        | --- | --- | --- |
+
+        | traderId | 是 | 带单员用户ID |
+
+        | competitionId | 是 | 赛事ID |
+
+
+        折线来自 `competition_daily_return`，按 `statDate` 升序。`returnRate`
+        取最后一个点，即本期参赛收益率。
+
+
+        `netPnlUsd`、`maxDrawdown` 来自 `competition_ranking_list` 本场收益榜、当前赛期。无快照时为
+        0。
+
+
+        `returnRate` `0.126` 展示 12.60%；`maxDrawdown` `0.032` 展示 3.20%。金额、比率为
+        decimal 字符串。
+
+
+        无折线时 `list` 为空，`returnRate` 为 `0`。未登录 HTTP 401，`{error}`。业务失败 HTTP
+        200、`code=500`。
+      tags:
+        - App/apis/交易员/交易员业绩预览(UI 4)
+        - 赛事
+      parameters:
+        - name: traderId
+          in: query
+          description: 带单员用户ID，必填
+          required: true
+          example: 1
+          schema:
+            type: integer
+        - name: competitionId
+          in: query
+          description: 赛事ID，必填
+          required: true
+          example: 2
+          schema:
+            type: integer
+        - name: Authorization
+          in: header
+          description: Bearer JWT。先登录拿到 token，填入环境变量 token。
+          required: true
+          example: Bearer {{token}}
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 统一响应。HTTP 恒为 200，业务结果看 code。
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    description: 业务码：200 成功，500 失败
+                  msg:
+                    type: string
+                    description: 提示文案
+                  time:
+                    type: integer
+                    format: int64
+                    description: 服务器时间，unix 秒
+                  data:
+                    type: object
+                    description: 赛事折线图及本期成绩汇总
+                    required:
+                      - traderId
+                      - competitionId
+                      - returnRate
+                      - netPnlUsd
+                      - maxDrawdown
+                      - list
+                    properties:
+                      traderId:
+                        type: integer
+                        format: int64
+                        description: 带单员用户ID
+                      competitionId:
+                        type: integer
+                        format: int64
+                        description: 赛事ID
+                      returnRate:
+                        type: string
+                        description: 本期参赛收益率，取折线最后一点。0.126 展示为 12.60%
+                      netPnlUsd:
+                        type: string
+                        description: 净利润USD。来自 ranking_list 本场收益榜当前赛期，无快照为 0
+                      maxDrawdown:
+                        type: string
+                        description: 最大回撤，小数。0.032 展示为 3.20%。来自 ranking_list，无快照为 0
+                      list:
+                        type: array
+                        description: 按 statDate 升序的折线点，来自 competition_daily_return
+                        items:
+                          type: object
+                          description: 折线一个点
+                          required:
+                            - statDate
+                            - returnRate
+                          properties:
+                            statDate:
+                              type: string
+                              description: 统计日期，折线横轴
+                            returnRate:
+                              type: string
+                              description: 截至当日的赛期累计收益率，小数。0.126 展示为 12.60%
+                          x-apifox-orders:
+                            - statDate
+                            - returnRate
+                    x-apifox-orders:
+                      - traderId
+                      - competitionId
+                      - returnRate
+                      - netPnlUsd
+                      - maxDrawdown
+                      - list
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: 成功
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 未登录或 Token 失效。HTTP 401，不是统一信封。
+                required:
+                  - error
+                properties:
+                  error:
+                    type: string
+                    description: 认证失败原因
+                x-apifox-orders:
+                  - error
+          headers: {}
+          x-apifox-name: 未登录
+        x-200:业务失败:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 业务失败。HTTP 仍为 200，code=500。
+                required:
+                  - code
+                  - msg
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    description: 业务码，失败为 500
+                    enum:
+                      - 500
+                  msg:
+                    type: string
+                    description: 失败原因
+                  time:
+                    type: integer
+                    format: int64
+                    description: 服务器时间，unix 秒
+                  data:
+                    type: string
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: 业务失败
+      security:
+        - bearer: []
+      x-apifox-folder: App/apis/交易员/交易员业绩预览(UI 4)
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536575203-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+    bearer:
+      type: http
+      scheme: bearer
+servers: []
+security: []

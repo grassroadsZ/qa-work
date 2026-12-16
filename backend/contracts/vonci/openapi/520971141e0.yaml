@@ -1,0 +1,319 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/asset/withdrawals/chain/quote:
+    post:
+      summary: 虚拟币出金试算
+      deprecated: false
+      description: >-
+        虚拟币出金试算。鉴权：用户态鉴权，需已完成开户。出金页展示汇率、兑换后金额、平台手续费与预计到账金额，前端只展示本接口返回的金额。计算口径与出金提交完全一致：汇率
+        = USD/HKD 兑 USDT 牌价 × 滑点（出金场景 bizType=3，滑点按提币链取值，保留 8 位）；兑换后金额 = 提币金额 ×
+        汇率；平台手续费按当前账户的出金手续费规则以扣款币种（USD/HKD）计算（固定值与最低、最高收费都是扣款币种金额），本口径随本接口一并上线，此前创建的出金单按兑换后的
+        USDT 金额计算、历史记录不重算，保留 4 位后按同一汇率折成 USDT 记录与扣收；预计到账金额 =（兑换后金额 − 平台手续费）按链上
+        USDT 精度向下截断，零头记为 walletFee。钱包渠道如另收网络手续费，链上实收会再减去该手续费（当前配置为
+        0）。只读：不校验余额、入金后提现限制与待审核提币，不校验交易密码，不保存提币地址，不落单、不冻结；出金提交时按最新配置重新计算，以出金提交返回的金额为准。未开户返回
+        HTTP 200 + code=1301。限频：同一用户每秒最多 10 次，超出返回
+        400「请求过于频繁，请稍后再试」，兑换试算与出金试算分别计数。
+      operationId: QuoteAppAssetChainWithdraw
+      tags:
+        - AppAsset/出金
+        - 出金
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: QuoteAppAssetChainWithdrawReq
+              properties:
+                fromCurrency:
+                  type: string
+                  description: 扣款币种编码：USD 或 HKD。
+                  x-go-field: FromCurrency
+                  x-proto-field-number: 1
+                  examples:
+                    - USD
+                amount:
+                  type: string
+                  description: 提币金额（扣款币种），正数定点字符串，最多 8 位小数。
+                  x-go-field: Amount
+                  x-proto-field-number: 2
+                  examples:
+                    - '100'
+                toChain:
+                  type: string
+                  description: 提币目标链编码，例如 TRON、BSC；滑点与到账精度按链取值。
+                  x-go-field: ToChain
+                  x-proto-field-number: 3
+                  examples:
+                    - TRON
+              required:
+                - fromCurrency
+                - amount
+                - toChain
+              x-apifox-orders:
+                - fromCurrency
+                - amount
+                - toChain
+              examples:
+                - fromCurrency: USD
+                  amount: '100'
+                  toChain: TRON
+            example:
+              fromCurrency: USD
+              amount: '100'
+              toChain: TRON
+      responses:
+        '200':
+          description: 请求成功
+          content:
+            application/json:
+              schema:
+                type: object
+                description: QuoteAppAssetChainWithdrawResp
+                properties:
+                  fromCurrency:
+                    type: string
+                    description: 扣款币种编码。
+                    x-go-field: FromCurrency
+                    x-proto-field-number: 1
+                    examples:
+                      - USD
+                  toCurrency:
+                    type: string
+                    description: 到账币种编码，当前固定为 USDT。
+                    x-go-field: ToCurrency
+                    x-proto-field-number: 2
+                    examples:
+                      - USDT
+                  toChain:
+                    type: string
+                    description: 提币目标链编码。
+                    x-go-field: ToChain
+                    x-proto-field-number: 3
+                    examples:
+                      - TRON
+                  amount:
+                    type: string
+                    description: 提币金额（扣款币种），申请时冻结、成功后扣减的金额，保持定点字符串。
+                    x-go-field: Amount
+                    x-proto-field-number: 4
+                    examples:
+                      - '100'
+                  rate:
+                    type: string
+                    description: 汇率（牌价乘以按链取的滑点），保持定点字符串。
+                    x-go-field: Rate
+                    x-proto-field-number: 5
+                    examples:
+                      - '0.99'
+                  exchangeAmount:
+                    type: string
+                    description: 兑换后金额，等于提币金额 × 汇率，保持定点字符串。
+                    x-go-field: ExchangeAmount
+                    x-proto-field-number: 6
+                    examples:
+                      - '99'
+                  chargeFee:
+                    type: string
+                    description: 平台手续费（USDT），按扣款币种规则计算后按同一汇率折算，从兑换后金额中扣除，保持定点字符串。
+                    x-go-field: ChargeFee
+                    x-proto-field-number: 7
+                    examples:
+                      - '1.98'
+                  feeCurrency:
+                    type: string
+                    description: 平台手续费币种，即到账币种 USDT。
+                    x-go-field: FeeCurrency
+                    x-proto-field-number: 8
+                    examples:
+                      - USDT
+                  walletFee:
+                    type: string
+                    description: 按链上精度截断到账金额时舍去的零头，保持定点字符串。
+                    x-go-field: WalletFee
+                    x-proto-field-number: 9
+                    examples:
+                      - '0'
+                  realAmount:
+                    type: string
+                    description: >-
+                      预计到账金额，等于兑换后金额减平台手续费后按链上精度截断，保持定点字符串；钱包渠道若另收网络手续费，链上实收会再减去该手续费。
+                    x-go-field: RealAmount
+                    x-proto-field-number: 10
+                    examples:
+                      - '97.02'
+                x-apifox-orders:
+                  - fromCurrency
+                  - toCurrency
+                  - toChain
+                  - amount
+                  - rate
+                  - exchangeAmount
+                  - chargeFee
+                  - feeCurrency
+                  - walletFee
+                  - realAmount
+                examples:
+                  - fromCurrency: USD
+                    toCurrency: USDT
+                    toChain: TRON
+                    amount: '100'
+                    rate: '0.99'
+                    exchangeAmount: '99'
+                    chargeFee: '1.98'
+                    feeCurrency: USDT
+                    walletFee: '0'
+                    realAmount: '97.02'
+              example:
+                fromCurrency: USD
+                toCurrency: USDT
+                toChain: TRON
+                amount: '100'
+                rate: '0.99'
+                exchangeAmount: '99'
+                chargeFee: '1.98'
+                feeCurrency: USDT
+                walletFee: '0'
+                realAmount: '97.02'
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数错误或业务校验失败
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: >-
+                      错误提示文案：扣款币种不支持（「fromCurrency 仅支持 USD/HKD
+                      法币作为扣款币种」）、提币链不可用或不支持 USDT
+                      提币（「该链暂不支持提币」等）、必填字段缺失或金额格式错误（如「amount 必须大于
+                      0」）、提币金额不足以覆盖手续费（「扣除手续费后的实际到账金额必须大于 0」）；同一用户每秒调用超过 10
+                      次时为「请求过于频繁，请稍后再试」。
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: fromCurrency 仅支持 USD/HKD 法币作为扣款币种
+              example:
+                message: fromCurrency 仅支持 USD/HKD 法币作为扣款币种
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或身份无效
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: unauthenticated
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权限访问
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 参数错误
+              example:
+                message: permission denied
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 柜台或下游服务不可用，汇率、滑点或手续费规则查询失败
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 通用错误响应
+                properties:
+                  message:
+                    type: string
+                    description: 错误提示文案，固定为「服务暂时不可用」。
+                    examples:
+                      - 参数错误
+                x-apifox-orders:
+                  - message
+                examples:
+                  - message: 服务暂时不可用
+              example:
+                message: 服务暂时不可用
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/出金
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-520971141-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

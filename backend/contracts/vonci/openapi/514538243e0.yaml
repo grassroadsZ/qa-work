@@ -1,0 +1,229 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/auth/app/admin/login:
+    post:
+      summary: 管理员登录
+      deprecated: false
+      description: >-
+        公网。必须先调 /captcha。captcha 空返回 401「请输入验证码」。已绑谷歌时须带 googleCode（6 位
+        TOTP；测试可与 ADMIN_2FA_UNIVERSAL_CODE 一致如 666666）。失败 3 次锁 1 分钟。userName
+        优先，也接受 username。登录响应扁平，不再返回 expiresIn/kind/apis。
+      tags:
+        - AppAdmin/认证
+        - AppAdmin/认证
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userName:
+                  type: string
+                  title: 登录名，也接受 username
+                password:
+                  type: string
+                  title: 密码
+                captchaId:
+                  type: string
+                  title: 图形验证码 id，来自 /captcha 的 data.id
+                captcha:
+                  type: string
+                  title: 图形验证码答案；测试环境万能码 666666
+                googleCode:
+                  type: string
+                  title: 谷歌验证码；googleBound=true 时必填，未绑可传空串
+              required:
+                - userName
+                - password
+                - captchaId
+                - captcha
+                - googleCode
+              x-apifox-orders:
+                - userName
+                - password
+                - captchaId
+                - captcha
+                - googleCode
+            example: |-
+              {
+                  "userName": "admin",
+                  "password": "Admin1234",
+                  "captchaId": "a1b2c3d4e5f678901234567890abcdef",
+                  "captcha": "666666",
+                  "googleCode": "666666",
+
+              }
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                        title: 登录 token，存入全局变量 appAdminToken 供后续接口使用
+                      id:
+                        type: integer
+                        title: 管理员 id
+                      userName:
+                        type: string
+                        title: 登录名
+                      realName:
+                        type: string
+                        title: 显示名
+                      avatar:
+                        type: string
+                        title: 头像 URL
+                      status:
+                        type: integer
+                        title: 1 启用 2 锁定
+                      isInit:
+                        type: integer
+                        title: 1 种子管理员 2 普通
+                      googleBound:
+                        type: boolean
+                        title: 是否已绑谷歌验证器
+                      roleList:
+                        type: array
+                        title: 角色列表，当前最多 1 项
+                        items:
+                          type: object
+                          title: 角色
+                          properties:
+                            id:
+                              type: integer
+                              title: 角色 id
+                            name:
+                              type: string
+                              title: 角色名
+                          x-apifox-orders:
+                            - id
+                            - name
+                      createTime:
+                        type: integer
+                        title: 创建时间（毫秒）
+                      updateTime:
+                        type: integer
+                        title: 更新时间（毫秒）
+                      scene:
+                        type: string
+                        title: 兼容老 CMS，恒为 cms；无多后台场景，前端勿用于路由或鉴权
+                    required:
+                      - token
+                      - id
+                      - userName
+                      - realName
+                      - avatar
+                      - status
+                      - isInit
+                      - googleBound
+                      - roleList
+                      - createTime
+                      - updateTime
+                      - scene
+                    x-apifox-orders:
+                      - token
+                      - id
+                      - userName
+                      - realName
+                      - avatar
+                      - status
+                      - isInit
+                      - googleBound
+                      - roleList
+                      - createTime
+                      - updateTime
+                      - scene
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  token: 9c90f6a3...
+                  id: 1
+                  userName: admin
+                  realName: 超管
+                  avatar: ''
+                  status: 1
+                  isInit: 1
+                  googleBound: false
+                  roleList:
+                    - id: 1
+                      name: 超级管理员
+                  createTime: 1700000000000
+                  updateTime: 1700000000000
+                  scene: cms
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/认证
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-514538243-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

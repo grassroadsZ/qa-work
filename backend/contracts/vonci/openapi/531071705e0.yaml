@@ -1,0 +1,273 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/ras/auth/login:
+    post:
+      summary: 新增：渠道密码登录
+      deprecated: false
+      description: ''
+      tags:
+        - AppRas/登录注册
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - loginMode
+                - password
+                - deviceId
+              properties:
+                loginMode:
+                  type: string
+                  enum:
+                    - channel
+                    - mobile
+                  description: channel仅传channelCode；mobile仅传countryCode和mobile
+                channelCode:
+                  type: string
+                  description: 渠道号登录标识
+                countryCode:
+                  type: string
+                  description: 手机号登录区号
+                mobile:
+                  type: string
+                  description: 手机号登录标识
+                password:
+                  type: string
+                  format: password
+                  description: 已有密码
+                deviceId:
+                  type: string
+                  description: 设备限流标识
+              x-apifox-orders:
+                - loginMode
+                - channelCode
+                - countryCode
+                - mobile
+                - password
+                - deviceId
+      responses:
+        '200':
+          description: 登录成功；data含token、expiresAt及安全account（不含AuthVersion或完整手机号）
+          content:
+            application/json:
+              schema:
+                title: 统一成功响应
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    description: 成功为200
+                  msg:
+                    type: string
+                    description: 提示
+                  data:
+                    title: 登录会话
+                    type: object
+                    required:
+                      - token
+                      - expiresAt
+                      - account
+                    properties:
+                      token:
+                        type: string
+                        description: 后续渠道接口使用的Bearer Token，仅本次返回
+                      expiresAt:
+                        type: integer
+                        format: int64
+                        description: 当前Token截止时间，Unix秒
+                      account:
+                        title: 安全渠道账号展示信息
+                        type: object
+                        required:
+                          - channelAccountId
+                          - channelId
+                          - channelCode
+                          - channelName
+                          - channelLevel
+                          - parentChannelId
+                          - mobileMasked
+                        properties:
+                          channelAccountId:
+                            type: integer
+                            format: int64
+                            description: 渠道工作台账号ID
+                          channelId:
+                            type: integer
+                            format: int64
+                            description: 关联渠道ID
+                          channelCode:
+                            type: string
+                            description: 渠道号
+                          channelName:
+                            type: string
+                            description: 渠道名称
+                          channelLevel:
+                            type: integer
+                            format: int32
+                            enum:
+                              - 1
+                              - 2
+                            description: 渠道层级：1一级，2二级
+                          parentChannelId:
+                            type: integer
+                            format: int64
+                            description: 所属一级渠道ID，一级为0
+                          mobileMasked:
+                            type: string
+                            description: 脱敏预留手机号
+                        x-apifox-orders:
+                          - channelAccountId
+                          - channelId
+                          - channelCode
+                          - channelName
+                          - channelLevel
+                          - parentChannelId
+                          - mobileMasked
+                    x-apifox-orders:
+                      - token
+                      - expiresAt
+                      - account
+                  time:
+                    type: integer
+                    description: 响应Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 账号密码错误或定位字段互斥错误
+          content:
+            application/json:
+              schema:
+                title: 统一失败响应
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    description: '400'
+                  msg:
+                    type: string
+                    description: 统一错误文案
+                  data:
+                    description: 失败为空
+                    type: 'null'
+                  time:
+                    type: integer
+                    description: 响应Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '429':
+          description: 密码失败已锁定
+          content:
+            application/json:
+              schema:
+                title: 统一失败响应
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    description: '429'
+                  msg:
+                    type: string
+                    description: 锁定提示
+                  data:
+                    description: 失败为空
+                    type: 'null'
+                  time:
+                    type: integer
+                    description: 响应Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 认证依赖不可用
+          content:
+            application/json:
+              schema:
+                title: 统一失败响应
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    description: '503'
+                  msg:
+                    type: string
+                    description: 暂时不可用
+                  data:
+                    description: 失败为空
+                    type: 'null'
+                  time:
+                    type: integer
+                    description: 响应Unix秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppRas/登录注册
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-531071705-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -1,0 +1,13 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/user/risk-assessment/list:
+    post:
+      summary: 获取问卷
+      deprecated: false
+      description: |-
+
+        `POST /api/v1/app/user/info` 请求及包装不变，仅在 `data.user` 中增加 `riskLevel`：

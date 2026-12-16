@@ -1,0 +1,131 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/public/dev/competition/rebate/run:
+    get:
+      summary: 执行带单返佣处理-最后执行
+      deprecated: false
+      description: 扫描未返佣跟单成交，按启用配置生成应计返佣并回写成交状态。按成交幂等，不执行支付或到账确认。无请求体、无需登录。
+      operationId: runCompetitionRebate
+      tags:
+        - App/apis/赛事手动触发任务
+        - 赛事开发任务
+      parameters:
+        - name: Authorization
+          in: header
+          description: 可选 JWT，格式为 Bearer <Token>；接口不依赖登录身份。
+          required: false
+          example: Bearer <Token>
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: 统一成功文案语种，优先于 lang；失败提示固定为简体中文。
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+        - name: lang
+          in: header
+          description: 兼容语种头，仅 Language 为空时生效。
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+        - name: X-Request-ID
+          in: header
+          description: 日志追踪号，最多 128 字符；缺失或非法时自动生成，不作为幂等键。
+          required: false
+          example: rebate-dev-001
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        '200':
+          description: HTTP 200；code=200 成功，code=500 处理失败。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    description: 业务码：200成功，500失败。
+                    enum:
+                      - 200
+                      - 500
+                  msg:
+                    type: string
+                    description: 业务提示；失败为返佣处理失败。
+                  data:
+                    type: object
+                    description: 成功时为本次处理统计，失败时为 null。
+                    properties:
+                      trades:
+                        type: integer
+                        minimum: 0
+                        description: 本次扫描到的未返佣跟单成交数。
+                      written:
+                        type: integer
+                        minimum: 0
+                        description: 本次新增的返佣记录数。
+                    x-apifox-orders:
+                      - trades
+                      - written
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    description: 服务器响应 Unix 秒时间戳。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              examples:
+                success:
+                  summary: 处理成功
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      trades: 3
+                      written: 2
+                    time: 1796688000
+                failure:
+                  summary: 处理失败
+                  value:
+                    code: 500
+                    msg: 返佣处理失败
+                    data: null
+                    time: 1796688000
+          headers: {}
+          x-apifox-name: ''
+        '404':
+          description: env 不是 dev，Router 未注册该路径。
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: App/apis/赛事手动触发任务
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-546129939-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

@@ -1,0 +1,138 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/competition/trader-apply/audit:
+    post:
+      summary: 审核
+      deprecated: false
+      description: >-
+        审核通过和驳回共用一个接口，用 action 区分。只有 0 待审核和 3
+        资料更新待审核可以审。通过时没有带单员信息就新建一条并开放跟单，已经有就更新公开资料；驳回不改带单员信息。真实姓名、联系方式和证明原件不写入公开资料。驳回原因的多语言译文写进
+        sys_i18n，用户端按请求语言取，缺译文回退 auditReason 原文。
+      tags:
+        - Admin/交易员管理/带单员审核
+        - Admin/交易员管理/带单员审核
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录接口返回的 authorization，前面加上 Bearer 和一个空格
+          required: false
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+            title: 登录令牌
+        - name: Language
+          in: header
+          description: 语言
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+            title: 语言
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                applyId:
+                  type: integer
+                  title: 申请 id
+                action:
+                  type: string
+                  title: 审核动作：approve 通过，reject 驳回
+                auditReason:
+                  type: string
+                  title: 审核原因，驳回时必填，最多 255 个字
+                langs:
+                  type: array
+                  title: 驳回原因多语言，可选，仅驳回时生效，格式与赛制文本的 langs 一致
+                  items:
+                    type: object
+                    properties:
+                      lang:
+                        type: string
+                        title: 语言代码，最多 16 个字符，建议用规范码：en、zh-HK、ja、ko、es、pt-BR、fr、de、ar
+                      reason:
+                        type: string
+                        title: 该语言的驳回原因，最多 255 个字
+                    x-apifox-orders:
+                      - lang
+                      - reason
+              required:
+                - applyId
+                - action
+              x-apifox-orders:
+                - applyId
+                - action
+                - auditReason
+                - langs
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应消息
+                    examples:
+                      - success
+                  data:
+                    type: object
+                    properties:
+                      applyId:
+                        type: integer
+                        title: 申请 id
+                      auditStatus:
+                        type: integer
+                        title: 审核后状态：1 通过，2 驳回
+                      traderId:
+                        type: integer
+                        title: 带单员 id，仅审核通过时返回
+                    x-apifox-orders:
+                      - applyId
+                      - auditStatus
+                      - traderId
+                  time:
+                    type: integer
+                    title: 服务器时间
+                required:
+                  - code
+                  - msg
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/交易员管理/带单员审核
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-538814623-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

@@ -1,0 +1,2704 @@
+[
+  {
+    "id": "api-534334868",
+    "title": "开发超级登陆",
+    "markdown_file": "markdown/api-534334868.md",
+    "openapi_file": "openapi/api-534334868.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/pub/dev/auth",
+        "summary": "开发超级登陆",
+        "api_key": "交易大赛 POST /pub/dev/auth"
+      }
+    ]
+  },
+  {
+    "id": "api-534334869",
+    "title": "触发日任务",
+    "markdown_file": "markdown/api-534334869.md",
+    "openapi_file": "openapi/api-534334869.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/pub/dev/daily/job",
+        "summary": "触发日任务",
+        "api_key": "交易大赛 GET /pub/dev/daily/job"
+      }
+    ]
+  },
+  {
+    "id": "api-534334870",
+    "title": "触发期任务",
+    "markdown_file": "markdown/api-534334870.md",
+    "openapi_file": "openapi/api-534334870.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/pub/dev/period/job",
+        "summary": "触发期任务",
+        "api_key": "交易大赛 GET /pub/dev/period/job"
+      }
+    ]
+  },
+  {
+    "id": "api-534334871",
+    "title": "触发指标任务",
+    "markdown_file": "markdown/api-534334871.md",
+    "openapi_file": "openapi/api-534334871.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/pub/dev/quota/job",
+        "summary": "触发指标任务",
+        "api_key": "交易大赛 GET /pub/dev/quota/job"
+      }
+    ]
+  },
+  {
+    "id": "api-535797980",
+    "title": "登录验证码",
+    "markdown_file": "markdown/api-535797980.md",
+    "openapi_file": "openapi/api-535797980.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/session/captcha",
+        "summary": "登录验证码",
+        "api_key": "交易大赛 POST /api/v1/session/captcha"
+      }
+    ]
+  },
+  {
+    "id": "api-535797981",
+    "title": "登录",
+    "markdown_file": "markdown/api-535797981.md",
+    "openapi_file": "openapi/api-535797981.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/session/login",
+        "summary": "登录",
+        "api_key": "交易大赛 POST /api/v1/session/login"
+      }
+    ]
+  },
+  {
+    "id": "api-535797982",
+    "title": "检查是否绑定谷歌验证",
+    "markdown_file": "markdown/api-535797982.md",
+    "openapi_file": "openapi/api-535797982.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/session/check",
+        "summary": "检查是否绑定谷歌验证",
+        "api_key": "交易大赛 POST /api/v1/session/check"
+      }
+    ]
+  },
+  {
+    "id": "api-535797983",
+    "title": "退出登录",
+    "markdown_file": "markdown/api-535797983.md",
+    "openapi_file": "openapi/api-535797983.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/session/logout",
+        "summary": "退出登录",
+        "api_key": "交易大赛 POST /api/v1/session/logout"
+      }
+    ]
+  },
+  {
+    "id": "api-535797984",
+    "title": "当前管理员",
+    "markdown_file": "markdown/api-535797984.md",
+    "openapi_file": "openapi/api-535797984.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/user/info",
+        "summary": "当前管理员",
+        "api_key": "交易大赛 GET /api/v1/user/info"
+      }
+    ]
+  },
+  {
+    "id": "api-535797985",
+    "title": "当前菜单",
+    "markdown_file": "markdown/api-535797985.md",
+    "openapi_file": "openapi/api-535797985.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/user/menus",
+        "summary": "当前菜单",
+        "api_key": "交易大赛 GET /api/v1/user/menus"
+      }
+    ]
+  },
+  {
+    "id": "api-535797986",
+    "title": "修改资料",
+    "markdown_file": "markdown/api-535797986.md",
+    "openapi_file": "openapi/api-535797986.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/user/set",
+        "summary": "修改资料",
+        "api_key": "交易大赛 POST /api/v1/user/set"
+      }
+    ]
+  },
+  {
+    "id": "api-535797987",
+    "title": "谷歌验证密钥",
+    "markdown_file": "markdown/api-535797987.md",
+    "openapi_file": "openapi/api-535797987.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/user/google/secret",
+        "summary": "谷歌验证密钥",
+        "api_key": "交易大赛 GET /api/v1/user/google/secret"
+      }
+    ]
+  },
+  {
+    "id": "api-535797988",
+    "title": "绑定谷歌验证",
+    "markdown_file": "markdown/api-535797988.md",
+    "openapi_file": "openapi/api-535797988.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/user/google/bind",
+        "summary": "绑定谷歌验证",
+        "api_key": "交易大赛 POST /api/v1/user/google/bind"
+      }
+    ]
+  },
+  {
+    "id": "api-535797989",
+    "title": "换绑谷歌验证",
+    "markdown_file": "markdown/api-535797989.md",
+    "openapi_file": "openapi/api-535797989.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/user/google/rebind",
+        "summary": "换绑谷歌验证",
+        "api_key": "交易大赛 POST /api/v1/user/google/rebind"
+      }
+    ]
+  },
+  {
+    "id": "api-535798014",
+    "title": "菜单树",
+    "markdown_file": "markdown/api-535798014.md",
+    "openapi_file": "openapi/api-535798014.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/menu/tree",
+        "summary": "菜单树",
+        "api_key": "交易大赛 GET /api/v1/menu/tree"
+      }
+    ]
+  },
+  {
+    "id": "api-535798015",
+    "title": "新增菜单",
+    "markdown_file": "markdown/api-535798015.md",
+    "openapi_file": "openapi/api-535798015.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/menu/create",
+        "summary": "新增菜单",
+        "api_key": "交易大赛 POST /api/v1/menu/create"
+      }
+    ]
+  },
+  {
+    "id": "api-535798016",
+    "title": "修改菜单",
+    "markdown_file": "markdown/api-535798016.md",
+    "openapi_file": "openapi/api-535798016.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/menu/set",
+        "summary": "修改菜单",
+        "api_key": "交易大赛 POST /api/v1/menu/set"
+      }
+    ]
+  },
+  {
+    "id": "api-535798017",
+    "title": "删除菜单",
+    "markdown_file": "markdown/api-535798017.md",
+    "openapi_file": "openapi/api-535798017.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/menu/delete",
+        "summary": "删除菜单",
+        "api_key": "交易大赛 POST /api/v1/menu/delete"
+      }
+    ]
+  },
+  {
+    "id": "api-535798018",
+    "title": "角色列表",
+    "markdown_file": "markdown/api-535798018.md",
+    "openapi_file": "openapi/api-535798018.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/role/find",
+        "summary": "角色列表",
+        "api_key": "交易大赛 GET /api/v1/role/find"
+      }
+    ]
+  },
+  {
+    "id": "api-535798019",
+    "title": "新增角色",
+    "markdown_file": "markdown/api-535798019.md",
+    "openapi_file": "openapi/api-535798019.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/role/create",
+        "summary": "新增角色",
+        "api_key": "交易大赛 POST /api/v1/role/create"
+      }
+    ]
+  },
+  {
+    "id": "api-535798020",
+    "title": "修改角色",
+    "markdown_file": "markdown/api-535798020.md",
+    "openapi_file": "openapi/api-535798020.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/role/set",
+        "summary": "修改角色",
+        "api_key": "交易大赛 POST /api/v1/role/set"
+      }
+    ]
+  },
+  {
+    "id": "api-535798021",
+    "title": "删除角色",
+    "markdown_file": "markdown/api-535798021.md",
+    "openapi_file": "openapi/api-535798021.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/role/delete",
+        "summary": "删除角色",
+        "api_key": "交易大赛 POST /api/v1/role/delete"
+      }
+    ]
+  },
+  {
+    "id": "api-535798022",
+    "title": "管理员列表",
+    "markdown_file": "markdown/api-535798022.md",
+    "openapi_file": "openapi/api-535798022.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/administrator/find",
+        "summary": "管理员列表",
+        "api_key": "交易大赛 GET /api/v1/administrator/find"
+      }
+    ]
+  },
+  {
+    "id": "api-535798023",
+    "title": "新增管理员",
+    "markdown_file": "markdown/api-535798023.md",
+    "openapi_file": "openapi/api-535798023.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/administrator/create",
+        "summary": "新增管理员",
+        "api_key": "交易大赛 POST /api/v1/administrator/create"
+      }
+    ]
+  },
+  {
+    "id": "api-535798024",
+    "title": "修改管理员",
+    "markdown_file": "markdown/api-535798024.md",
+    "openapi_file": "openapi/api-535798024.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/administrator/set",
+        "summary": "修改管理员",
+        "api_key": "交易大赛 POST /api/v1/administrator/set"
+      }
+    ]
+  },
+  {
+    "id": "api-535798025",
+    "title": "删除管理员",
+    "markdown_file": "markdown/api-535798025.md",
+    "openapi_file": "openapi/api-535798025.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/administrator/delete",
+        "summary": "删除管理员",
+        "api_key": "交易大赛 POST /api/v1/administrator/delete"
+      }
+    ]
+  },
+  {
+    "id": "api-535798026",
+    "title": "阿里云上传凭证",
+    "markdown_file": "markdown/api-535798026.md",
+    "openapi_file": "openapi/api-535798026.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/file/oss/auth",
+        "summary": "阿里云上传凭证",
+        "api_key": "交易大赛 GET /api/v1/file/oss/auth"
+      }
+    ]
+  },
+  {
+    "id": "api-535798027",
+    "title": "AWS 表单直传参数",
+    "markdown_file": "markdown/api-535798027.md",
+    "openapi_file": "openapi/api-535798027.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/file/aws/auth",
+        "summary": "AWS 表单直传参数",
+        "api_key": "交易大赛 GET /api/v1/file/aws/auth"
+      }
+    ]
+  },
+  {
+    "id": "api-535798028",
+    "title": "查看",
+    "markdown_file": "markdown/api-535798028.md",
+    "openapi_file": "openapi/api-535798028.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/adi-administrator-login-logs/find",
+        "summary": "查看",
+        "api_key": "交易大赛 GET /api/v1/tables/adi-administrator-login-logs/find"
+      }
+    ]
+  },
+  {
+    "id": "api-535798029",
+    "title": "导出",
+    "markdown_file": "markdown/api-535798029.md",
+    "openapi_file": "openapi/api-535798029.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/adi-administrator-login-logs/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/adi-administrator-login-logs/export"
+      }
+    ]
+  },
+  {
+    "id": "api-535798030",
+    "title": "查看",
+    "markdown_file": "markdown/api-535798030.md",
+    "openapi_file": "openapi/api-535798030.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/adi-administrator-operation-logs/find",
+        "summary": "查看",
+        "api_key": "交易大赛 GET /api/v1/tables/adi-administrator-operation-logs/find"
+      }
+    ]
+  },
+  {
+    "id": "api-535798031",
+    "title": "导出",
+    "markdown_file": "markdown/api-535798031.md",
+    "openapi_file": "openapi/api-535798031.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/adi-administrator-operation-logs/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/adi-administrator-operation-logs/export"
+      }
+    ]
+  },
+  {
+    "id": "api-535936492",
+    "title": "查询奖池，奖池规则",
+    "markdown_file": "markdown/api-535936492.md",
+    "openapi_file": "openapi/api-535936492.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/competition/config",
+        "summary": "查询奖池，奖池规则",
+        "api_key": "交易大赛 GET /api/v1/public/competition/config"
+      }
+    ]
+  },
+  {
+    "id": "api-536063091",
+    "title": "查询",
+    "markdown_file": "markdown/api-536063091.md",
+    "openapi_file": "openapi/api-536063091.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-config/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-config/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536063092",
+    "title": "导出",
+    "markdown_file": "markdown/api-536063092.md",
+    "openapi_file": "openapi/api-536063092.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-config/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-config/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536063093",
+    "title": "编辑",
+    "markdown_file": "markdown/api-536063093.md",
+    "openapi_file": "openapi/api-536063093.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/competition/config/set",
+        "summary": "编辑",
+        "api_key": "交易大赛 POST /api/v1/competition/config/set"
+      }
+    ]
+  },
+  {
+    "id": "api-536063094",
+    "title": "新增",
+    "markdown_file": "markdown/api-536063094.md",
+    "openapi_file": "openapi/api-536063094.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/competition/config/create",
+        "summary": "新增",
+        "api_key": "交易大赛 POST /api/v1/competition/config/create"
+      }
+    ]
+  },
+  {
+    "id": "api-536063095",
+    "title": "删除",
+    "markdown_file": "markdown/api-536063095.md",
+    "openapi_file": "openapi/api-536063095.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/competition/config/delete",
+        "summary": "删除",
+        "api_key": "交易大赛 POST /api/v1/competition/config/delete"
+      }
+    ]
+  },
+  {
+    "id": "api-536063096",
+    "title": "查询",
+    "markdown_file": "markdown/api-536063096.md",
+    "openapi_file": "openapi/api-536063096.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-document/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-document/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536063097",
+    "title": "导出",
+    "markdown_file": "markdown/api-536063097.md",
+    "openapi_file": "openapi/api-536063097.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-document/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-document/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536063098",
+    "title": "详情",
+    "markdown_file": "markdown/api-536063098.md",
+    "openapi_file": "openapi/api-536063098.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/competition/document/detail",
+        "summary": "详情",
+        "api_key": "交易大赛 GET /api/v1/competition/document/detail"
+      }
+    ]
+  },
+  {
+    "id": "api-536063099",
+    "title": "编辑",
+    "markdown_file": "markdown/api-536063099.md",
+    "openapi_file": "openapi/api-536063099.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/competition/document/save",
+        "summary": "编辑",
+        "api_key": "交易大赛 POST /api/v1/competition/document/save"
+      }
+    ]
+  },
+  {
+    "id": "api-536063100",
+    "title": "查询",
+    "markdown_file": "markdown/api-536063100.md",
+    "openapi_file": "openapi/api-536063100.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-order/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-order/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536063101",
+    "title": "导出",
+    "markdown_file": "markdown/api-536063101.md",
+    "openapi_file": "openapi/api-536063101.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-order/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-order/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536063102",
+    "title": "查询",
+    "markdown_file": "markdown/api-536063102.md",
+    "openapi_file": "openapi/api-536063102.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-order-operation/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-order-operation/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536063103",
+    "title": "导出",
+    "markdown_file": "markdown/api-536063103.md",
+    "openapi_file": "openapi/api-536063103.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-order-operation/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-order-operation/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536063104",
+    "title": "查询",
+    "markdown_file": "markdown/api-536063104.md",
+    "openapi_file": "openapi/api-536063104.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-position/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-position/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536063105",
+    "title": "导出",
+    "markdown_file": "markdown/api-536063105.md",
+    "openapi_file": "openapi/api-536063105.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-position/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-position/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536063106",
+    "title": "查询",
+    "markdown_file": "markdown/api-536063106.md",
+    "openapi_file": "openapi/api-536063106.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-ranking-list/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-ranking-list/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536063107",
+    "title": "导出",
+    "markdown_file": "markdown/api-536063107.md",
+    "openapi_file": "openapi/api-536063107.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-ranking-list/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-ranking-list/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536063108",
+    "title": "查询",
+    "markdown_file": "markdown/api-536063108.md",
+    "openapi_file": "openapi/api-536063108.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-score/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-score/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536063109",
+    "title": "导出",
+    "markdown_file": "markdown/api-536063109.md",
+    "openapi_file": "openapi/api-536063109.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-score/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-score/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536063110",
+    "title": "查询",
+    "markdown_file": "markdown/api-536063110.md",
+    "openapi_file": "openapi/api-536063110.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-sign-up/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-sign-up/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536063111",
+    "title": "导出",
+    "markdown_file": "markdown/api-536063111.md",
+    "openapi_file": "openapi/api-536063111.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-sign-up/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-sign-up/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536063112",
+    "title": "查询",
+    "markdown_file": "markdown/api-536063112.md",
+    "openapi_file": "openapi/api-536063112.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-stock/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-stock/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536063113",
+    "title": "导出",
+    "markdown_file": "markdown/api-536063113.md",
+    "openapi_file": "openapi/api-536063113.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-stock/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-stock/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536063114",
+    "title": "查询",
+    "markdown_file": "markdown/api-536063114.md",
+    "openapi_file": "openapi/api-536063114.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-trade/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-trade/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536063115",
+    "title": "导出",
+    "markdown_file": "markdown/api-536063115.md",
+    "openapi_file": "openapi/api-536063115.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-trade/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-trade/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536093676",
+    "title": "通过code换取token",
+    "markdown_file": "markdown/api-536093676.md",
+    "openapi_file": "openapi/api-536093676.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/public/login/vonci",
+        "summary": "通过code换取token",
+        "api_key": "交易大赛 POST /api/v1/public/login/vonci"
+      }
+    ]
+  },
+  {
+    "id": "api-536122433",
+    "title": "个人信息",
+    "markdown_file": "markdown/api-536122433.md",
+    "openapi_file": "openapi/api-536122433.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/user/info",
+        "summary": "个人信息",
+        "api_key": "交易大赛 GET /api/v1/user/info"
+      }
+    ]
+  },
+  {
+    "id": "api-536126193",
+    "title": "查询赛事规则",
+    "markdown_file": "markdown/api-536126193.md",
+    "openapi_file": "openapi/api-536126193.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/competition/rule",
+        "summary": "查询赛事规则",
+        "api_key": "交易大赛 GET /api/v1/public/competition/rule"
+      }
+    ]
+  },
+  {
+    "id": "api-536126194",
+    "title": "查询往期赛事列表",
+    "markdown_file": "markdown/api-536126194.md",
+    "openapi_file": "openapi/api-536126194.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/competition/history",
+        "summary": "查询往期赛事列表",
+        "api_key": "交易大赛 GET /api/v1/public/competition/history"
+      }
+    ]
+  },
+  {
+    "id": "api-536126195",
+    "title": "查询赛事详情",
+    "markdown_file": "markdown/api-536126195.md",
+    "openapi_file": "openapi/api-536126195.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/competition/{id}",
+        "summary": "查询赛事详情",
+        "api_key": "交易大赛 GET /api/v1/public/competition/{id}"
+      }
+    ]
+  },
+  {
+    "id": "api-536126196",
+    "title": "查询得奖名单前 20",
+    "markdown_file": "markdown/api-536126196.md",
+    "openapi_file": "openapi/api-536126196.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/competition/{id}/prizes",
+        "summary": "查询得奖名单前 20",
+        "api_key": "交易大赛 GET /api/v1/public/competition/{id}/prizes"
+      }
+    ]
+  },
+  {
+    "id": "api-536130508",
+    "title": "申请交易员（资料变更提交）",
+    "markdown_file": "markdown/api-536130508.md",
+    "openapi_file": "openapi/api-536130508.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/user/trader/apply",
+        "summary": "申请交易员（资料变更提交）",
+        "api_key": "交易大赛 POST /api/v1/user/trader/apply"
+      }
+    ]
+  },
+  {
+    "id": "api-536228499",
+    "title": "查询排行榜 Top 50",
+    "markdown_file": "markdown/api-536228499.md",
+    "openapi_file": "openapi/api-536228499.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/competition/ranking",
+        "summary": "查询排行榜 Top 50",
+        "api_key": "交易大赛 GET /api/v1/public/competition/ranking"
+      }
+    ]
+  },
+  {
+    "id": "api-536232824",
+    "title": "跟单概览",
+    "markdown_file": "markdown/api-536232824.md",
+    "openapi_file": "openapi/api-536232824.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/follow/overview",
+        "summary": "跟单概览",
+        "api_key": "交易大赛 GET /api/v1/follow/overview"
+      }
+    ]
+  },
+  {
+    "id": "api-536242282",
+    "title": "查询我的竞赛成绩",
+    "markdown_file": "markdown/api-536242282.md",
+    "openapi_file": "openapi/api-536242282.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/user/competition/{id}/performance",
+        "summary": "查询我的竞赛成绩",
+        "api_key": "交易大赛 GET /api/v1/user/competition/{id}/performance"
+      }
+    ]
+  },
+  {
+    "id": "api-536340795",
+    "title": "查询",
+    "markdown_file": "markdown/api-536340795.md",
+    "openapi_file": "openapi/api-536340795.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-prize-tier/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-prize-tier/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536340796",
+    "title": "导出",
+    "markdown_file": "markdown/api-536340796.md",
+    "openapi_file": "openapi/api-536340796.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-prize-tier/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-prize-tier/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536340797",
+    "title": "编辑",
+    "markdown_file": "markdown/api-536340797.md",
+    "openapi_file": "openapi/api-536340797.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/competition/prize-tier/set",
+        "summary": "编辑",
+        "api_key": "交易大赛 POST /api/v1/competition/prize-tier/set"
+      }
+    ]
+  },
+  {
+    "id": "api-536340798",
+    "title": "查询",
+    "markdown_file": "markdown/api-536340798.md",
+    "openapi_file": "openapi/api-536340798.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-prize/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-prize/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536340799",
+    "title": "导出",
+    "markdown_file": "markdown/api-536340799.md",
+    "openapi_file": "openapi/api-536340799.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-prize/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-prize/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536340804",
+    "title": "查询",
+    "markdown_file": "markdown/api-536340804.md",
+    "openapi_file": "openapi/api-536340804.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-trader/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-trader/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536340805",
+    "title": "导出",
+    "markdown_file": "markdown/api-536340805.md",
+    "openapi_file": "openapi/api-536340805.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-trader/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-trader/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536340806",
+    "title": "查询",
+    "markdown_file": "markdown/api-536340806.md",
+    "openapi_file": "openapi/api-536340806.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-follow-strategy/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-follow-strategy/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536340807",
+    "title": "导出",
+    "markdown_file": "markdown/api-536340807.md",
+    "openapi_file": "openapi/api-536340807.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-follow-strategy/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-follow-strategy/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536340808",
+    "title": "查询",
+    "markdown_file": "markdown/api-536340808.md",
+    "openapi_file": "openapi/api-536340808.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-follow-strategy-exec/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-follow-strategy-exec/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536340809",
+    "title": "导出",
+    "markdown_file": "markdown/api-536340809.md",
+    "openapi_file": "openapi/api-536340809.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-follow-strategy-exec/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-follow-strategy-exec/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536340810",
+    "title": "查看",
+    "markdown_file": "markdown/api-536340810.md",
+    "openapi_file": "openapi/api-536340810.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/app-users/find",
+        "summary": "查看",
+        "api_key": "交易大赛 GET /api/v1/tables/app-users/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536340811",
+    "title": "导出",
+    "markdown_file": "markdown/api-536340811.md",
+    "openapi_file": "openapi/api-536340811.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/app-users/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/app-users/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536340812",
+    "title": "查看",
+    "markdown_file": "markdown/api-536340812.md",
+    "openapi_file": "openapi/api-536340812.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/app-user-quotas/find",
+        "summary": "查看",
+        "api_key": "交易大赛 GET /api/v1/tables/app-user-quotas/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536340813",
+    "title": "导出",
+    "markdown_file": "markdown/api-536340813.md",
+    "openapi_file": "openapi/api-536340813.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/app-user-quotas/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/app-user-quotas/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536504975",
+    "title": "选择赛事列表",
+    "markdown_file": "markdown/api-536504975.md",
+    "openapi_file": "openapi/api-536504975.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/listCompetition",
+        "summary": "选择赛事列表",
+        "api_key": "交易大赛 GET /api/v1/public/listCompetition"
+      }
+    ]
+  },
+  {
+    "id": "api-536504976",
+    "title": "认证交易员列表",
+    "markdown_file": "markdown/api-536504976.md",
+    "openapi_file": "openapi/api-536504976.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/traders",
+        "summary": "认证交易员列表",
+        "api_key": "交易大赛 GET /api/v1/public/traders"
+      }
+    ]
+  },
+  {
+    "id": "api-536507421",
+    "title": "查询",
+    "markdown_file": "markdown/api-536507421.md",
+    "openapi_file": "openapi/api-536507421.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/sys-dictionaries/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/sys-dictionaries/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536507422",
+    "title": "导出",
+    "markdown_file": "markdown/api-536507422.md",
+    "openapi_file": "openapi/api-536507422.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/sys-dictionaries/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/sys-dictionaries/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536507423",
+    "title": "编辑",
+    "markdown_file": "markdown/api-536507423.md",
+    "openapi_file": "openapi/api-536507423.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/dictionary/set",
+        "summary": "编辑",
+        "api_key": "交易大赛 POST /api/v1/dictionary/set"
+      }
+    ]
+  },
+  {
+    "id": "api-536575202",
+    "title": "查询认证交易员详情",
+    "markdown_file": "markdown/api-536575202.md",
+    "openapi_file": "openapi/api-536575202.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/traderInfo",
+        "summary": "查询认证交易员详情",
+        "api_key": "交易大赛 GET /api/v1/public/traderInfo"
+      }
+    ]
+  },
+  {
+    "id": "api-536575203",
+    "title": "认证交易员赛事折线图",
+    "markdown_file": "markdown/api-536575203.md",
+    "openapi_file": "openapi/api-536575203.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/trader/chart",
+        "summary": "认证交易员赛事折线图",
+        "api_key": "交易大赛 GET /api/v1/public/trader/chart"
+      }
+    ]
+  },
+  {
+    "id": "api-536623143",
+    "title": "查询可兑换余额",
+    "markdown_file": "markdown/api-536623143.md",
+    "openapi_file": "openapi/api-536623143.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/exchange/overview",
+        "summary": "查询可兑换余额",
+        "api_key": "交易大赛 POST /api/v1/exchange/overview"
+      }
+    ]
+  },
+  {
+    "id": "api-536623144",
+    "title": "查询兑换参考汇率",
+    "markdown_file": "markdown/api-536623144.md",
+    "openapi_file": "openapi/api-536623144.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/exchange/rate",
+        "summary": "查询兑换参考汇率",
+        "api_key": "交易大赛 POST /api/v1/exchange/rate"
+      }
+    ]
+  },
+  {
+    "id": "api-536623145",
+    "title": "试算实时兑换金额",
+    "markdown_file": "markdown/api-536623145.md",
+    "openapi_file": "openapi/api-536623145.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/exchange/quote",
+        "summary": "试算实时兑换金额",
+        "api_key": "交易大赛 POST /api/v1/exchange/quote"
+      }
+    ]
+  },
+  {
+    "id": "api-536623146",
+    "title": "幂等提交兑换申请",
+    "markdown_file": "markdown/api-536623146.md",
+    "openapi_file": "openapi/api-536623146.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/exchange/orders",
+        "summary": "幂等提交兑换申请",
+        "api_key": "交易大赛 POST /api/v1/exchange/orders"
+      }
+    ]
+  },
+  {
+    "id": "api-536623147",
+    "title": "按原请求号查询订单",
+    "markdown_file": "markdown/api-536623147.md",
+    "openapi_file": "openapi/api-536623147.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/exchange/orders/detail",
+        "summary": "按原请求号查询订单",
+        "api_key": "交易大赛 POST /api/v1/exchange/orders/detail"
+      }
+    ]
+  },
+  {
+    "id": "api-536623198",
+    "title": "投资组合按股票",
+    "markdown_file": "markdown/api-536623198.md",
+    "openapi_file": "openapi/api-536623198.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/trader/positions/stock",
+        "summary": "投资组合按股票",
+        "api_key": "交易大赛 GET /api/v1/public/trader/positions/stock"
+      }
+    ]
+  },
+  {
+    "id": "api-536623199",
+    "title": "投资组合按市场",
+    "markdown_file": "markdown/api-536623199.md",
+    "openapi_file": "openapi/api-536623199.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/trader/positions/market",
+        "summary": "投资组合按市场",
+        "api_key": "交易大赛 GET /api/v1/public/trader/positions/market"
+      }
+    ]
+  },
+  {
+    "id": "api-536646527",
+    "title": "公开持仓列表",
+    "markdown_file": "markdown/api-536646527.md",
+    "openapi_file": "openapi/api-536646527.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/trader/positions",
+        "summary": "公开持仓列表",
+        "api_key": "交易大赛 GET /api/v1/public/trader/positions"
+      }
+    ]
+  },
+  {
+    "id": "api-536657713",
+    "title": "近7天成交列表",
+    "markdown_file": "markdown/api-536657713.md",
+    "openapi_file": "openapi/api-536657713.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/trader/listTrades",
+        "summary": "近7天成交列表",
+        "api_key": "交易大赛 GET /api/v1/public/trader/listTrades"
+      }
+    ]
+  },
+  {
+    "id": "api-536665296",
+    "title": "认证交易员专业资料",
+    "markdown_file": "markdown/api-536665296.md",
+    "openapi_file": "openapi/api-536665296.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/trader/profile",
+        "summary": "认证交易员专业资料",
+        "api_key": "交易大赛 GET /api/v1/public/trader/profile"
+      }
+    ]
+  },
+  {
+    "id": "api-536696939",
+    "title": "我的跟单",
+    "markdown_file": "markdown/api-536696939.md",
+    "openapi_file": "openapi/api-536696939.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/follow/my-follows",
+        "summary": "我的跟单",
+        "api_key": "交易大赛 GET /api/v1/follow/my-follows"
+      }
+    ]
+  },
+  {
+    "id": "api-536778075",
+    "title": "查询",
+    "markdown_file": "markdown/api-536778075.md",
+    "openapi_file": "openapi/api-536778075.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-rebate-config/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-rebate-config/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536778076",
+    "title": "导出",
+    "markdown_file": "markdown/api-536778076.md",
+    "openapi_file": "openapi/api-536778076.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-rebate-config/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-rebate-config/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536778077",
+    "title": "字段查询",
+    "markdown_file": "markdown/api-536778077.md",
+    "openapi_file": "openapi/api-536778077.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-rebate-config/columns",
+        "summary": "字段查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-rebate-config/columns"
+      }
+    ]
+  },
+  {
+    "id": "api-536778078",
+    "title": "编辑",
+    "markdown_file": "markdown/api-536778078.md",
+    "openapi_file": "openapi/api-536778078.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/competition/rebate-config/set",
+        "summary": "编辑",
+        "api_key": "交易大赛 POST /api/v1/competition/rebate-config/set"
+      }
+    ]
+  },
+  {
+    "id": "api-536778079",
+    "title": "查询",
+    "markdown_file": "markdown/api-536778079.md",
+    "openapi_file": "openapi/api-536778079.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-rebate/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-rebate/find"
+      }
+    ]
+  },
+  {
+    "id": "api-536778080",
+    "title": "导出",
+    "markdown_file": "markdown/api-536778080.md",
+    "openapi_file": "openapi/api-536778080.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-rebate/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-rebate/export"
+      }
+    ]
+  },
+  {
+    "id": "api-536778081",
+    "title": "字段查询",
+    "markdown_file": "markdown/api-536778081.md",
+    "openapi_file": "openapi/api-536778081.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-rebate/columns",
+        "summary": "字段查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-rebate/columns"
+      }
+    ]
+  },
+  {
+    "id": "api-536796583",
+    "title": "我的持仓",
+    "markdown_file": "markdown/api-536796583.md",
+    "openapi_file": "openapi/api-536796583.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/follow/holdings",
+        "summary": "我的持仓",
+        "api_key": "交易大赛 GET /api/v1/follow/holdings"
+      }
+    ]
+  },
+  {
+    "id": "api-536809402",
+    "title": "订单",
+    "markdown_file": "markdown/api-536809402.md",
+    "openapi_file": "openapi/api-536809402.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/follow/orders",
+        "summary": "订单",
+        "api_key": "交易大赛 GET /api/v1/follow/orders"
+      }
+    ]
+  },
+  {
+    "id": "api-536812006",
+    "title": "我的跟单详情",
+    "markdown_file": "markdown/api-536812006.md",
+    "openapi_file": "openapi/api-536812006.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/follow/orders/detail",
+        "summary": "我的跟单详情",
+        "api_key": "交易大赛 GET /api/v1/follow/orders/detail"
+      }
+    ]
+  },
+  {
+    "id": "api-536828533",
+    "title": "持仓",
+    "markdown_file": "markdown/api-536828533.md",
+    "openapi_file": "openapi/api-536828533.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/follow/strategy-holdings",
+        "summary": "持仓",
+        "api_key": "交易大赛 GET /api/v1/follow/strategy-holdings"
+      }
+    ]
+  },
+  {
+    "id": "api-536829474",
+    "title": "主动停止跟单",
+    "markdown_file": "markdown/api-536829474.md",
+    "openapi_file": "openapi/api-536829474.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/follow/strategies/stop",
+        "summary": "主动停止跟单",
+        "api_key": "交易大赛 POST /api/v1/follow/strategies/stop"
+      }
+    ]
+  },
+  {
+    "id": "api-536829875",
+    "title": "开启跟单/重新开启跟单",
+    "markdown_file": "markdown/api-536829875.md",
+    "openapi_file": "openapi/api-536829875.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/follow/strategies/settings",
+        "summary": "开启跟单/重新开启跟单",
+        "api_key": "交易大赛 POST /api/v1/follow/strategies/settings"
+      }
+    ]
+  },
+  {
+    "id": "api-536830482",
+    "title": "成交明细（近期跟单订单）",
+    "markdown_file": "markdown/api-536830482.md",
+    "openapi_file": "openapi/api-536830482.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/follow/orders/trades",
+        "summary": "成交明细（近期跟单订单）",
+        "api_key": "交易大赛 GET /api/v1/follow/orders/trades"
+      }
+    ]
+  },
+  {
+    "id": "api-536971869",
+    "title": "选择股票与搜索",
+    "markdown_file": "markdown/api-536971869.md",
+    "openapi_file": "openapi/api-536971869.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/stocks",
+        "summary": "选择股票与搜索",
+        "api_key": "交易大赛 GET /api/v1/stocks"
+      }
+    ]
+  },
+  {
+    "id": "api-536971872",
+    "title": "交易表单预览",
+    "markdown_file": "markdown/api-536971872.md",
+    "openapi_file": "openapi/api-536971872.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/trade/orders/preview",
+        "summary": "交易表单预览",
+        "api_key": "交易大赛 GET /api/v1/trade/orders/preview"
+      }
+    ]
+  },
+  {
+    "id": "api-536971873",
+    "title": "提交自主订单",
+    "markdown_file": "markdown/api-536971873.md",
+    "openapi_file": "openapi/api-536971873.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/trade/orders",
+        "summary": "提交自主订单",
+        "api_key": "交易大赛 POST /api/v1/trade/orders"
+      }
+    ]
+  },
+  {
+    "id": "api-536977794",
+    "title": "持仓列表",
+    "markdown_file": "markdown/api-536977794.md",
+    "openapi_file": "openapi/api-536977794.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/trade/positions",
+        "summary": "持仓列表",
+        "api_key": "交易大赛 GET /api/v1/trade/positions"
+      }
+    ]
+  },
+  {
+    "id": "api-536977795",
+    "title": "持仓详情",
+    "markdown_file": "markdown/api-536977795.md",
+    "openapi_file": "openapi/api-536977795.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/trade/positions/{id}",
+        "summary": "持仓详情",
+        "api_key": "交易大赛 GET /api/v1/trade/positions/{id}"
+      }
+    ]
+  },
+  {
+    "id": "api-536977796",
+    "title": "订单列表",
+    "markdown_file": "markdown/api-536977796.md",
+    "openapi_file": "openapi/api-536977796.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/trade/orders",
+        "summary": "订单列表",
+        "api_key": "交易大赛 GET /api/v1/trade/orders"
+      }
+    ]
+  },
+  {
+    "id": "api-536977797",
+    "title": "订单详情与分笔成交",
+    "markdown_file": "markdown/api-536977797.md",
+    "openapi_file": "openapi/api-536977797.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/trade/orders/{id}",
+        "summary": "订单详情与分笔成交",
+        "api_key": "交易大赛 GET /api/v1/trade/orders/{id}"
+      }
+    ]
+  },
+  {
+    "id": "api-536977798",
+    "title": "撤单（尚未接入）",
+    "markdown_file": "markdown/api-536977798.md",
+    "openapi_file": "openapi/api-536977798.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/trade/orders/{id}/cancel",
+        "summary": "撤单（尚未接入）",
+        "api_key": "交易大赛 POST /api/v1/trade/orders/{id}/cancel"
+      }
+    ]
+  },
+  {
+    "id": "api-536977799",
+    "title": "成交列表",
+    "markdown_file": "markdown/api-536977799.md",
+    "openapi_file": "openapi/api-536977799.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/trade/trades",
+        "summary": "成交列表",
+        "api_key": "交易大赛 GET /api/v1/trade/trades"
+      }
+    ]
+  },
+  {
+    "id": "api-536977800",
+    "title": "成交详情",
+    "markdown_file": "markdown/api-536977800.md",
+    "openapi_file": "openapi/api-536977800.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/trade/trades/{id}",
+        "summary": "成交详情",
+        "api_key": "交易大赛 GET /api/v1/trade/trades/{id}"
+      }
+    ]
+  },
+  {
+    "id": "api-537271555",
+    "title": "参赛经历",
+    "markdown_file": "markdown/api-537271555.md",
+    "openapi_file": "openapi/api-537271555.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/trader/competitions",
+        "summary": "参赛经历",
+        "api_key": "交易大赛 GET /api/v1/public/trader/competitions"
+      }
+    ]
+  },
+  {
+    "id": "api-537330827",
+    "title": "查询当前赛事",
+    "markdown_file": "markdown/api-537330827.md",
+    "openapi_file": "openapi/api-537330827.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/competition/current",
+        "summary": "查询当前赛事",
+        "api_key": "交易大赛 GET /api/v1/public/competition/current"
+      }
+    ]
+  },
+  {
+    "id": "api-537366271",
+    "title": "下单接口",
+    "markdown_file": "markdown/api-537366271.md",
+    "openapi_file": "openapi/api-537366271.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/follow/orders/place",
+        "summary": "下单接口",
+        "api_key": "交易大赛 POST /api/v1/follow/orders/place"
+      }
+    ]
+  },
+  {
+    "id": "api-537367519",
+    "title": "我的跟单概览",
+    "markdown_file": "markdown/api-537367519.md",
+    "openapi_file": "openapi/api-537367519.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/lead/overview",
+        "summary": "我的跟单概览",
+        "api_key": "交易大赛 GET /api/v1/lead/overview"
+      }
+    ]
+  },
+  {
+    "id": "api-537661886",
+    "title": "翻译",
+    "markdown_file": "markdown/api-537661886.md",
+    "openapi_file": "openapi/api-537661886.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/i18n/translate",
+        "summary": "翻译",
+        "api_key": "交易大赛 POST /api/v1/i18n/translate"
+      }
+    ]
+  },
+  {
+    "id": "api-537914011",
+    "title": "我的持仓分布",
+    "markdown_file": "markdown/api-537914011.md",
+    "openapi_file": "openapi/api-537914011.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/follow/holding-distribution",
+        "summary": "我的持仓分布",
+        "api_key": "交易大赛 GET /api/v1/follow/holding-distribution"
+      }
+    ]
+  },
+  {
+    "id": "api-537922399",
+    "title": "跟单用户",
+    "markdown_file": "markdown/api-537922399.md",
+    "openapi_file": "openapi/api-537922399.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/lead/followers",
+        "summary": "跟单用户",
+        "api_key": "交易大赛 GET /api/v1/lead/followers"
+      }
+    ]
+  },
+  {
+    "id": "api-537923257",
+    "title": "手续费返佣",
+    "markdown_file": "markdown/api-537923257.md",
+    "openapi_file": "openapi/api-537923257.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/lead/rebates",
+        "summary": "手续费返佣",
+        "api_key": "交易大赛 GET /api/v1/lead/rebates"
+      }
+    ]
+  },
+  {
+    "id": "api-538236185",
+    "title": "前置校验",
+    "markdown_file": "markdown/api-538236185.md",
+    "openapi_file": "openapi/api-538236185.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/public/vonci/login/device/check",
+        "summary": "前置校验",
+        "api_key": "交易大赛 POST /api/v1/public/vonci/login/device/check"
+      }
+    ]
+  },
+  {
+    "id": "api-538239704",
+    "title": "消息类别",
+    "markdown_file": "markdown/api-538239704.md",
+    "openapi_file": "openapi/api-538239704.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/user/notification-categories",
+        "summary": "消息类别",
+        "api_key": "交易大赛 GET /api/v1/user/notification-categories"
+      }
+    ]
+  },
+  {
+    "id": "api-538239705",
+    "title": "消息列表",
+    "markdown_file": "markdown/api-538239705.md",
+    "openapi_file": "openapi/api-538239705.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/user/notifications",
+        "summary": "消息列表",
+        "api_key": "交易大赛 POST /api/v1/user/notifications"
+      }
+    ]
+  },
+  {
+    "id": "api-538239706",
+    "title": "未读消息数量",
+    "markdown_file": "markdown/api-538239706.md",
+    "openapi_file": "openapi/api-538239706.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/user/notifications/unread-count",
+        "summary": "未读消息数量",
+        "api_key": "交易大赛 GET /api/v1/user/notifications/unread-count"
+      }
+    ]
+  },
+  {
+    "id": "api-538239707",
+    "title": "全部消息标记已读",
+    "markdown_file": "markdown/api-538239707.md",
+    "openapi_file": "openapi/api-538239707.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/user/notifications/read-all",
+        "summary": "全部消息标记已读",
+        "api_key": "交易大赛 POST /api/v1/user/notifications/read-all"
+      }
+    ]
+  },
+  {
+    "id": "api-538239708",
+    "title": "消息详情",
+    "markdown_file": "markdown/api-538239708.md",
+    "openapi_file": "openapi/api-538239708.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/user/notifications/{id}",
+        "summary": "消息详情",
+        "api_key": "交易大赛 GET /api/v1/user/notifications/{id}"
+      }
+    ]
+  },
+  {
+    "id": "api-538239709",
+    "title": "单条消息标记已读",
+    "markdown_file": "markdown/api-538239709.md",
+    "openapi_file": "openapi/api-538239709.yaml",
+    "operations": [
+      {
+        "method": "PATCH",
+        "path": "/api/v1/user/notifications/{id}/read",
+        "summary": "单条消息标记已读",
+        "api_key": "交易大赛 PATCH /api/v1/user/notifications/{id}/read"
+      }
+    ]
+  },
+  {
+    "id": "api-538245954",
+    "title": "邮箱验证码+滑块验证",
+    "markdown_file": "markdown/api-538245954.md",
+    "openapi_file": "openapi/api-538245954.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/public/vonci/login/email/send",
+        "summary": "邮箱验证码+滑块验证",
+        "api_key": "交易大赛 POST /api/v1/public/vonci/login/email/send"
+      }
+    ]
+  },
+  {
+    "id": "api-538262495",
+    "title": "邮箱验证码登录",
+    "markdown_file": "markdown/api-538262495.md",
+    "openapi_file": "openapi/api-538262495.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/public/login/vonci/email",
+        "summary": "邮箱验证码登录",
+        "api_key": "交易大赛 POST /api/v1/public/login/vonci/email"
+      }
+    ]
+  },
+  {
+    "id": "api-538263477",
+    "title": "短信验证码+滑块校验",
+    "markdown_file": "markdown/api-538263477.md",
+    "openapi_file": "openapi/api-538263477.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/public/vonci/login/sms/send",
+        "summary": "短信验证码+滑块校验",
+        "api_key": "交易大赛 POST /api/v1/public/vonci/login/sms/send"
+      }
+    ]
+  },
+  {
+    "id": "api-538264092",
+    "title": "短信验证码登录",
+    "markdown_file": "markdown/api-538264092.md",
+    "openapi_file": "openapi/api-538264092.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/public/login/vonci/sms",
+        "summary": "短信验证码登录",
+        "api_key": "交易大赛 POST /api/v1/public/login/vonci/sms"
+      }
+    ]
+  },
+  {
+    "id": "api-538296397",
+    "title": "账号密码登录",
+    "markdown_file": "markdown/api-538296397.md",
+    "openapi_file": "openapi/api-538296397.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/public/login/vonci/password",
+        "summary": "账号密码登录",
+        "api_key": "交易大赛 POST /api/v1/public/login/vonci/password"
+      }
+    ]
+  },
+  {
+    "id": "api-538431881",
+    "title": "结算记录",
+    "markdown_file": "markdown/api-538431881.md",
+    "openapi_file": "openapi/api-538431881.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/lead/settlements",
+        "summary": "结算记录",
+        "api_key": "交易大赛 GET /api/v1/lead/settlements"
+      }
+    ]
+  },
+  {
+    "id": "api-538432958",
+    "title": "手机区号获取",
+    "markdown_file": "markdown/api-538432958.md",
+    "openapi_file": "openapi/api-538432958.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/mobile/country-codes",
+        "summary": "手机区号获取",
+        "api_key": "交易大赛 GET /api/v1/public/mobile/country-codes"
+      }
+    ]
+  },
+  {
+    "id": "api-538433438",
+    "title": "我的带单持仓",
+    "markdown_file": "markdown/api-538433438.md",
+    "openapi_file": "openapi/api-538433438.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/lead/holding-positions",
+        "summary": "我的带单持仓",
+        "api_key": "交易大赛 GET /api/v1/lead/holding-positions"
+      }
+    ]
+  },
+  {
+    "id": "api-538433957",
+    "title": "我的带单",
+    "markdown_file": "markdown/api-538433957.md",
+    "openapi_file": "openapi/api-538433957.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/lead/orders",
+        "summary": "我的带单",
+        "api_key": "交易大赛 GET /api/v1/lead/orders"
+      }
+    ]
+  },
+  {
+    "id": "api-538434425",
+    "title": "带单成交",
+    "markdown_file": "markdown/api-538434425.md",
+    "openapi_file": "openapi/api-538434425.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/lead/order-trades",
+        "summary": "带单成交",
+        "api_key": "交易大赛 GET /api/v1/lead/order-trades"
+      }
+    ]
+  },
+  {
+    "id": "api-538627352",
+    "title": "确认参加当前大赛",
+    "markdown_file": "markdown/api-538627352.md",
+    "openapi_file": "openapi/api-538627352.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/competition/signup",
+        "summary": "确认参加当前大赛",
+        "api_key": "交易大赛 POST /api/v1/competition/signup"
+      }
+    ]
+  },
+  {
+    "id": "api-538745476",
+    "title": "上传文件（通用）",
+    "markdown_file": "markdown/api-538745476.md",
+    "openapi_file": "openapi/api-538745476.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/file/upload",
+        "summary": "上传文件（通用）",
+        "api_key": "交易大赛 POST /api/v1/file/upload"
+      }
+    ]
+  },
+  {
+    "id": "api-538759243",
+    "title": "查询交易员状态",
+    "markdown_file": "markdown/api-538759243.md",
+    "openapi_file": "openapi/api-538759243.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/user/trader/apply",
+        "summary": "查询交易员状态",
+        "api_key": "交易大赛 GET /api/v1/user/trader/apply"
+      }
+    ]
+  },
+  {
+    "id": "api-538814621",
+    "title": "查询",
+    "markdown_file": "markdown/api-538814621.md",
+    "openapi_file": "openapi/api-538814621.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-trader-apply/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-trader-apply/find"
+      }
+    ]
+  },
+  {
+    "id": "api-538814622",
+    "title": "导出",
+    "markdown_file": "markdown/api-538814622.md",
+    "openapi_file": "openapi/api-538814622.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-trader-apply/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-trader-apply/export"
+      }
+    ]
+  },
+  {
+    "id": "api-538814623",
+    "title": "审核",
+    "markdown_file": "markdown/api-538814623.md",
+    "openapi_file": "openapi/api-538814623.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/competition/trader-apply/audit",
+        "summary": "审核",
+        "api_key": "交易大赛 POST /api/v1/competition/trader-apply/audit"
+      }
+    ]
+  },
+  {
+    "id": "api-538954786",
+    "title": "退出登录",
+    "markdown_file": "markdown/api-538954786.md",
+    "openapi_file": "openapi/api-538954786.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/public/logout",
+        "summary": "退出登录",
+        "api_key": "交易大赛 POST /api/v1/public/logout"
+      }
+    ]
+  },
+  {
+    "id": "api-538960079",
+    "title": "查询协议",
+    "markdown_file": "markdown/api-538960079.md",
+    "openapi_file": "openapi/api-538960079.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/user/agreement",
+        "summary": "查询协议",
+        "api_key": "交易大赛 GET /api/v1/user/agreement"
+      }
+    ]
+  },
+  {
+    "id": "api-538960354",
+    "title": "修改昵称、头像",
+    "markdown_file": "markdown/api-538960354.md",
+    "openapi_file": "openapi/api-538960354.yaml",
+    "operations": [
+      {
+        "method": "PATCH",
+        "path": "/api/v1//user/profile",
+        "summary": "修改昵称、头像",
+        "api_key": "交易大赛 PATCH /api/v1//user/profile"
+      }
+    ]
+  },
+  {
+    "id": "api-538962172",
+    "title": "协议列表",
+    "markdown_file": "markdown/api-538962172.md",
+    "openapi_file": "openapi/api-538962172.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/agreements/find",
+        "summary": "协议列表",
+        "api_key": "交易大赛 GET /api/v1/tables/agreements/find"
+      }
+    ]
+  },
+  {
+    "id": "api-538962173",
+    "title": "导出",
+    "markdown_file": "markdown/api-538962173.md",
+    "openapi_file": "openapi/api-538962173.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/agreements/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/agreements/export"
+      }
+    ]
+  },
+  {
+    "id": "api-538962174",
+    "title": "协议详情",
+    "markdown_file": "markdown/api-538962174.md",
+    "openapi_file": "openapi/api-538962174.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/agreement/detail",
+        "summary": "协议详情",
+        "api_key": "交易大赛 GET /api/v1/agreement/detail"
+      }
+    ]
+  },
+  {
+    "id": "api-538962175",
+    "title": "新建",
+    "markdown_file": "markdown/api-538962175.md",
+    "openapi_file": "openapi/api-538962175.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/agreement/create",
+        "summary": "新建",
+        "api_key": "交易大赛 POST /api/v1/agreement/create"
+      }
+    ]
+  },
+  {
+    "id": "api-538962176",
+    "title": "编辑",
+    "markdown_file": "markdown/api-538962176.md",
+    "openapi_file": "openapi/api-538962176.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/agreement/set",
+        "summary": "编辑",
+        "api_key": "交易大赛 POST /api/v1/agreement/set"
+      }
+    ]
+  },
+  {
+    "id": "api-539292668",
+    "title": "查询当前赛事参赛文件",
+    "markdown_file": "markdown/api-539292668.md",
+    "openapi_file": "openapi/api-539292668.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/competition/documents",
+        "summary": "查询当前赛事参赛文件",
+        "api_key": "交易大赛 GET /api/v1/public/competition/documents"
+      }
+    ]
+  },
+  {
+    "id": "api-539370422",
+    "title": "用户协议+隐私协议",
+    "markdown_file": "markdown/api-539370422.md",
+    "openapi_file": "openapi/api-539370422.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/public/agreement/info",
+        "summary": "用户协议+隐私协议",
+        "api_key": "交易大赛 POST /api/v1/public/agreement/info"
+      }
+    ]
+  },
+  {
+    "id": "api-540148887",
+    "title": "下单表单查询（新增，原样返回VONCI data）",
+    "markdown_file": "markdown/api-540148887.md",
+    "openapi_file": "openapi/api-540148887.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/trade/orders/before-create",
+        "summary": "下单表单查询（新增，原样返回VONCI data）",
+        "api_key": "交易大赛 GET /api/v1/trade/orders/before-create"
+      }
+    ]
+  },
+  {
+    "id": "api-540227830",
+    "title": "用户实名列表",
+    "markdown_file": "markdown/api-540227830.md",
+    "openapi_file": "openapi/api-540227830.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/app/app_user_identity/find",
+        "summary": "用户实名列表",
+        "api_key": "交易大赛 GET /api/app/app_user_identity/find"
+      }
+    ]
+  },
+  {
+    "id": "api-540227831",
+    "title": "邀请记录列表",
+    "markdown_file": "markdown/api-540227831.md",
+    "openapi_file": "openapi/api-540227831.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/app/app_user_invite_record/find",
+        "summary": "邀请记录列表",
+        "api_key": "交易大赛 GET /api/app/app_user_invite_record/find"
+      }
+    ]
+  },
+  {
+    "id": "api-540227832",
+    "title": "用户记录列表",
+    "markdown_file": "markdown/api-540227832.md",
+    "openapi_file": "openapi/api-540227832.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/app/app_user_logs/find",
+        "summary": "用户记录列表",
+        "api_key": "交易大赛 GET /api/app/app_user_logs/find"
+      }
+    ]
+  },
+  {
+    "id": "api-540227833",
+    "title": "用户指标列表",
+    "markdown_file": "markdown/api-540227833.md",
+    "openapi_file": "openapi/api-540227833.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/app/app_user_quota/find",
+        "summary": "用户指标列表",
+        "api_key": "交易大赛 GET /api/app/app_user_quota/find"
+      }
+    ]
+  },
+  {
+    "id": "api-540227834",
+    "title": "锁定/设置等级",
+    "markdown_file": "markdown/api-540227834.md",
+    "openapi_file": "openapi/api-540227834.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/proxy/adi/set/level",
+        "summary": "锁定/设置等级",
+        "api_key": "交易大赛 POST /api/proxy/adi/set/level"
+      }
+    ]
+  },
+  {
+    "id": "api-540227835",
+    "title": "有效ABC下级明细",
+    "markdown_file": "markdown/api-540227835.md",
+    "openapi_file": "openapi/api-540227835.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/app/app_user_quota/team_effective_list",
+        "summary": "有效ABC下级明细",
+        "api_key": "交易大赛 GET /api/app/app_user_quota/team_effective_list"
+      }
+    ]
+  },
+  {
+    "id": "api-540227846",
+    "title": "实名提交记录列表",
+    "markdown_file": "markdown/api-540227846.md",
+    "openapi_file": "openapi/api-540227846.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/app/app_user_identity_record/find",
+        "summary": "实名提交记录列表",
+        "api_key": "交易大赛 GET /api/app/app_user_identity_record/find"
+      }
+    ]
+  },
+  {
+    "id": "api-540227847",
+    "title": "实名审核",
+    "markdown_file": "markdown/api-540227847.md",
+    "openapi_file": "openapi/api-540227847.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/proxy/adi/handler/identity/audit",
+        "summary": "实名审核",
+        "api_key": "交易大赛 POST /api/proxy/adi/handler/identity/audit"
+      }
+    ]
+  },
+  {
+    "id": "api-540227852",
+    "title": "App版本包列表",
+    "markdown_file": "markdown/api-540227852.md",
+    "openapi_file": "openapi/api-540227852.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/app/sys_app_version/find",
+        "summary": "App版本包列表",
+        "api_key": "交易大赛 GET /api/app/sys_app_version/find"
+      }
+    ]
+  },
+  {
+    "id": "api-540227853",
+    "title": "创建热更/APK/iOS版本",
+    "markdown_file": "markdown/api-540227853.md",
+    "openapi_file": "openapi/api-540227853.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/proxy/adi/create/app/version",
+        "summary": "创建热更/APK/iOS版本",
+        "api_key": "交易大赛 POST /api/proxy/adi/create/app/version"
+      }
+    ]
+  },
+  {
+    "id": "api-540227854",
+    "title": "修改热更/APK/iOS版本",
+    "markdown_file": "markdown/api-540227854.md",
+    "openapi_file": "openapi/api-540227854.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/proxy/adi/update/app/version",
+        "summary": "修改热更/APK/iOS版本",
+        "api_key": "交易大赛 POST /api/proxy/adi/update/app/version"
+      }
+    ]
+  },
+  {
+    "id": "api-540227855",
+    "title": "删除热更/APK版本",
+    "markdown_file": "markdown/api-540227855.md",
+    "openapi_file": "openapi/api-540227855.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/proxy/adi/delete/app/version",
+        "summary": "删除热更/APK版本",
+        "api_key": "交易大赛 POST /api/proxy/adi/delete/app/version"
+      }
+    ]
+  },
+  {
+    "id": "api-540371518",
+    "title": "我的带单持仓分布",
+    "markdown_file": "markdown/api-540371518.md",
+    "openapi_file": "openapi/api-540371518.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/lead/holdings",
+        "summary": "我的带单持仓分布",
+        "api_key": "交易大赛 GET /api/v1/lead/holdings"
+      }
+    ]
+  },
+  {
+    "id": "api-541757563",
+    "title": "查询字典",
+    "markdown_file": "markdown/api-541757563.md",
+    "openapi_file": "openapi/api-541757563.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/public/dictionary/value",
+        "summary": "查询字典",
+        "api_key": "交易大赛 POST /api/v1/public/dictionary/value"
+      }
+    ]
+  },
+  {
+    "id": "api-545516347",
+    "title": "设置谷歌密钥",
+    "markdown_file": "markdown/api-545516347.md",
+    "openapi_file": "openapi/api-545516347.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/administrator/google/set",
+        "summary": "设置谷歌密钥",
+        "api_key": "交易大赛 POST /api/v1/administrator/google/set"
+      }
+    ]
+  },
+  {
+    "id": "api-545516348",
+    "title": "重置谷歌密钥",
+    "markdown_file": "markdown/api-545516348.md",
+    "openapi_file": "openapi/api-545516348.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/administrator/google/reset",
+        "summary": "重置谷歌密钥",
+        "api_key": "交易大赛 POST /api/v1/administrator/google/reset"
+      }
+    ]
+  },
+  {
+    "id": "api-545565267",
+    "title": "查询",
+    "markdown_file": "markdown/api-545565267.md",
+    "openapi_file": "openapi/api-545565267.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-trader-apply-audit/find",
+        "summary": "查询",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-trader-apply-audit/find"
+      }
+    ]
+  },
+  {
+    "id": "api-545565268",
+    "title": "导出",
+    "markdown_file": "markdown/api-545565268.md",
+    "openapi_file": "openapi/api-545565268.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-trader-apply-audit/export",
+        "summary": "导出",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-trader-apply-audit/export"
+      }
+    ]
+  },
+  {
+    "id": "api-545565269",
+    "title": "查询字段",
+    "markdown_file": "markdown/api-545565269.md",
+    "openapi_file": "openapi/api-545565269.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/tables/competition-trader-apply-audit/columns",
+        "summary": "查询字段",
+        "api_key": "交易大赛 GET /api/v1/tables/competition-trader-apply-audit/columns"
+      }
+    ]
+  },
+  {
+    "id": "api-546129939",
+    "title": "执行带单返佣处理-最后执行",
+    "markdown_file": "markdown/api-546129939.md",
+    "openapi_file": "openapi/api-546129939.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/dev/competition/rebate/run",
+        "summary": "执行带单返佣处理-最后执行",
+        "api_key": "交易大赛 GET /api/v1/public/dev/competition/rebate/run"
+      }
+    ]
+  },
+  {
+    "id": "api-546129940",
+    "title": "执行当日日收益计算 顺序一",
+    "markdown_file": "markdown/api-546129940.md",
+    "openapi_file": "openapi/api-546129940.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/dev/competition/daily-return/run",
+        "summary": "执行当日日收益计算 顺序一",
+        "api_key": "交易大赛 GET /api/v1/public/dev/competition/daily-return/run"
+      }
+    ]
+  },
+  {
+    "id": "api-546129941",
+    "title": "执行排行榜指标计算(个人) 顺序二",
+    "markdown_file": "markdown/api-546129941.md",
+    "openapi_file": "openapi/api-546129941.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/dev/competition/ranking-list/run",
+        "summary": "执行排行榜指标计算(个人) 顺序二",
+        "api_key": "交易大赛 GET /api/v1/public/dev/competition/ranking-list/run"
+      }
+    ]
+  },
+  {
+    "id": "api-546129942",
+    "title": "执行跟单排行计算(跟单收益) 顺序三",
+    "markdown_file": "markdown/api-546129942.md",
+    "openapi_file": "openapi/api-546129942.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/dev/competition/ranking-follow/run",
+        "summary": "执行跟单排行计算(跟单收益) 顺序三",
+        "api_key": "交易大赛 GET /api/v1/public/dev/competition/ranking-follow/run"
+      }
+    ]
+  },
+  {
+    "id": "api-546183233",
+    "title": "手动执行赛事榜单结算-顺序四",
+    "markdown_file": "markdown/api-546183233.md",
+    "openapi_file": "openapi/api-546183233.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/dev/competition/prize-settlement/run",
+        "summary": "手动执行赛事榜单结算-顺序四",
+        "api_key": "交易大赛 GET /api/v1/public/dev/competition/prize-settlement/run"
+      }
+    ]
+  },
+  {
+    "id": "api-546539839",
+    "title": "新增",
+    "markdown_file": "markdown/api-546539839.md",
+    "openapi_file": "openapi/api-546539839.yaml",
+    "operations": [
+      {
+        "method": "POST",
+        "path": "/api/v1/competition/prize-tier/create",
+        "summary": "新增",
+        "api_key": "交易大赛 POST /api/v1/competition/prize-tier/create"
+      }
+    ]
+  },
+  {
+    "id": "api-546957241",
+    "title": "手动重算进行中赛事累计成交额",
+    "markdown_file": "markdown/api-546957241.md",
+    "openapi_file": "openapi/api-546957241.yaml",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/public/dev/competition/turnover/run",
+        "summary": "手动重算进行中赛事累计成交额",
+        "api_key": "交易大赛 GET /api/v1/public/dev/competition/turnover/run"
+      }
+    ]
+  }
+]

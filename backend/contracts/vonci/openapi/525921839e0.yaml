@@ -1,0 +1,19 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/stock/interest/product/list:
+    post:
+      summary: 产品列表
+      deprecated: false
+      description: >+
+        传参：
+
+        | `stockMarket` | string `HK` / `US`
+
+        | `keyword` | string |   产品名称或证券代码模糊搜索 不传的时候：""
+
+
+        返回： 按照股票聚合返回

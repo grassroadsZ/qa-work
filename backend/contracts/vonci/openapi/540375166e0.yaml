@@ -1,0 +1,405 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/user/invite/home:
+    post:
+      summary: 读取本人邀请首页
+      deprecated: false
+      description: >-
+        登录会话决定查看人。金额为十进制字符串，未就绪返回空字符串。 绑定资料存在矛盾时返回 PENDING，好友数只包含逐层核实的关系。
+        已确认冲正但尚在复核时，相关金额和核验时点冻结在上次确认值，汇总状态为 STALE。后续成交在该范围重建后体现。
+      operationId: getAppInviteRebateHome
+      tags:
+        - 邀请与返佣二期/app/邀请返佣
+        - 开户活动与邀请返佣/app/邀请返佣
+        - app/邀请返佣
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 页面查询参数
+              description: 页面查询参数
+              properties: {}
+              x-apifox-orders: []
+            examples:
+              default:
+                value: {}
+                summary: 正常请求
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    description: 业务响应码。
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 中文响应消息
+                    description: 中文响应消息
+                  data:
+                    type: object
+                    title: 读取本人邀请首页的业务数据
+                    description: 读取本人邀请首页的业务数据
+                    properties:
+                      binding:
+                        type: object
+                        title: 当前绑定和补绑资格。
+                        description: 当前绑定和补绑资格。
+                        properties:
+                          status:
+                            type: string
+                            title: 本人邀请上级的绑定状态
+                            description: >-
+                              BOUND=已登记关系且能与本人资料互证，显示已绑定、不提供改绑；UNBOUND=没有已登记关系且无历史冲突，能否补绑还看eligibility；PENDING=历史字段与关系缺失/冲突、生效时间异常或依据不足，显示绑定关系待核验，不用补绑覆盖原关系。
+                            enum:
+                              - BOUND
+                              - UNBOUND
+                              - PENDING
+                          effectiveAt:
+                            type: integer
+                            title: 原关系生效毫秒，未知为零。
+                            description: 原关系生效毫秒，未知为零。
+                            format: int64
+                          eligibility:
+                            type: string
+                            title: 本人能否补绑邀请上级
+                            description: >-
+                              ELIGIBLE=未绑定、关系无冲突且账户不受限，可提供补绑入口，未开户本身不阻止本人补绑；INELIGIBLE=已绑定或账户受限，按reasonCode解释；PENDING=历史关系待核验，等待后台核对。该资格不是活动参与资格，也不是邀请他人的分享资格。
+                            enum:
+                              - ELIGIBLE
+                              - INELIGIBLE
+                              - PENDING
+                          reasonCode:
+                            type: string
+                            title: 补绑受限或待核验的具体原因
+                            description: >-
+                              空字符串=可补绑；ALREADY_BOUND=已绑定，不可改绑；RELATION_HISTORY=历史关系依据待核验；ACCOUNT_RESTRICTED=账户非正常或证券已销户。返回优先级为已绑定、关系待核验、账户受限；显示对应中文原因，不当作奖励失败。
+                            enum:
+                              - ''
+                              - ALREADY_BOUND
+                              - RELATION_HISTORY
+                              - ACCOUNT_RESTRICTED
+                        required:
+                          - status
+                          - effectiveAt
+                          - eligibility
+                          - reasonCode
+                        x-apifox-orders:
+                          - status
+                          - effectiveAt
+                          - eligibility
+                          - reasonCode
+                      rebate:
+                        type: object
+                        title: 当前用户的返佣金额。
+                        description: 当前用户的返佣金额。
+                        properties:
+                          month:
+                            type: string
+                            title: 按发布时区计算的当前交收月。
+                            description: 按发布时区计算的当前交收月。
+                          estimatedUsdt:
+                            type: string
+                            title: 当月正式权益净额，单位USDT，未知为空。
+                            description: 当月正式权益净额，单位USDT，未知为空。
+                          pendingUsdt:
+                            type: string
+                            title: 已归账待发金额，单位USDT，未知为空。
+                            description: 已归账待发金额，单位USDT，未知为空。
+                          paidTotalUsdt:
+                            type: string
+                            title: 已确认到账累计额，单位USDT，未知为空。
+                            description: 已确认到账累计额，单位USDT，未知为空。
+                          recoveredTotalUsdt:
+                            type: string
+                            title: 已追回累计额，单位USDT，未知为空。
+                            description: 已追回累计额，单位USDT，未知为空。
+                          dataStatus:
+                            type: string
+                            title: 本人返佣金额数据的完整性状态
+                            description: >-
+                              READY=累计与本月汇总均存在、净额非空且均为READY；STALE=两份金额完整，但至少一份汇总待复核或重建，保留上次确认金额；UNAVAILABLE=缺少累计或本月汇总、净额为空、汇总不是READY/STALE，或资产客户端未配置、RPC不可用/超时、资产库读取失败。新用户无正式汇总、跨月后尚无本月汇总也会UNAVAILABLE，不限于服务故障；部分金额和asOf仍可能有值。未知金额显示--，不要补零；READY不等于已到账，STALE不由前端按时间自行判断。
+                            enum:
+                              - READY
+                              - STALE
+                              - UNAVAILABLE
+                          asOf:
+                            type: integer
+                            title: 返佣金额组的发布依据时间（Unix毫秒）
+                            description: >-
+                              从已读取的有效累计与本月汇总取较早的asOf，不是本次请求时间；完全无发布依据时为0。UNAVAILABLE但部分汇总存在时可能仍大于0，不能单凭时间非零判断金额组已完整就绪。
+                            format: int64
+                        required:
+                          - month
+                          - estimatedUsdt
+                          - pendingUsdt
+                          - paidTotalUsdt
+                          - recoveredTotalUsdt
+                          - dataStatus
+                          - asOf
+                        x-apifox-orders:
+                          - month
+                          - estimatedUsdt
+                          - pendingUsdt
+                          - paidTotalUsdt
+                          - recoveredTotalUsdt
+                          - dataStatus
+                          - asOf
+                      ratio:
+                        type: object
+                        title: 当前身份对应的两级比例。
+                        description: 当前身份对应的两级比例。
+                        properties:
+                          direct:
+                            type: string
+                            title: 当前查看人的直属比例，未知为空。
+                            description: 当前查看人的直属比例，未知为空。
+                          second:
+                            type: string
+                            title: 当前查看人的拓展比例，未知为空。
+                            description: 当前查看人的拓展比例，未知为空。
+                        required:
+                          - direct
+                          - second
+                        x-apifox-orders:
+                          - direct
+                          - second
+                      friends:
+                        type: object
+                        title: 两级可见好友计数。
+                        description: 两级可见好友计数。
+                        properties:
+                          direct:
+                            type: integer
+                            title: 直属好友人数。
+                            description: 直属好友人数。
+                            format: int64
+                          second:
+                            type: integer
+                            title: 拓展好友人数。
+                            description: 拓展好友人数。
+                            format: int64
+                          total:
+                            type: integer
+                            title: 两级好友合计。
+                            description: 两级好友合计。
+                            format: int64
+                        required:
+                          - direct
+                          - second
+                          - total
+                        x-apifox-orders:
+                          - direct
+                          - second
+                          - total
+                      viewer:
+                        type: object
+                        title: 当前查看人的邀请身份与分享资格
+                        description: 分享资格与本人能否补绑上级相互独立；邀请码和链接仍由既有invite/info接口读取。
+                        properties:
+                          isKol:
+                            type: boolean
+                            title: 当前是否为KOL
+                            description: 当前本人KOL身份，不用于推断历史注册来源或已结算比例。
+                          canInvite:
+                            type: boolean
+                            title: 当前本人邀请码是否满足分享资格
+                            description: >-
+                              true要求账户正常、未证券销户、已开户且邀请码非空；实际码和链接仍从/api/v1/app/user/invite/info读取。false按reasonCode解释。可以分享不代表受邀好友已满足返佣激活条件。
+                          reasonCode:
+                            type: string
+                            title: 当前不可邀请他人的具体原因
+                            description: >-
+                              空字符串=canInvite为true；ACCOUNT_RESTRICTED=账户非正常或证券已销户，显示账户受限；NOT_OPENED=账户未受限但未开户，提示开户后可邀请；NO_INVITE_CODE=正常且已开户但邀请码缺失/空白，显示邀请码暂不可用。多个条件同时命中时按账户受限→未开户→缺邀请码返回。与本人能否补绑上级独立。
+                            enum:
+                              - ''
+                              - NOT_OPENED
+                              - ACCOUNT_RESTRICTED
+                              - NO_INVITE_CODE
+                        required:
+                          - isKol
+                          - canInvite
+                          - reasonCode
+                        x-apifox-orders:
+                          - isKol
+                          - canInvite
+                          - reasonCode
+                    required:
+                      - binding
+                      - rebate
+                      - ratio
+                      - friends
+                      - viewer
+                    x-apifox-orders:
+                      - binding
+                      - rebate
+                      - ratio
+                      - friends
+                      - viewer
+                  time:
+                    type: integer
+                    title: 服务器响应时间，Unix 秒
+                    description: 服务器响应时间，Unix 秒
+                    format: int64
+                  traceId:
+                    type: string
+                    title: 可选的分布式追踪编号
+                    description: 可选的分布式追踪编号
+                description: HTTP 200 成功时的统一响应包装。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 需要有效APP用户会话
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 依赖服务或数据暂不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应：状态码、说明、业务数据、服务器时间
+                description: 与成功响应使用相同包装；失败时data为null。
+                properties:
+                  code:
+                    type: integer
+                    title: 失败状态码
+                    description: 与HTTP状态码一致。
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 中文错误说明
+                    description: 脱敏后的可展示错误文案。
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时为null。
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: Unix秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 邀请与返佣二期/app/邀请返佣
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-540375166-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

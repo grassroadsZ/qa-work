@@ -161,24 +161,24 @@ async def suggest_points(pid: int, body: schemas.RequirementPointSuggest,
     return {"ai_mode": ai.ai_mode(), "points": points}
 
 
-@router.post("/projects/{pid}/requirement-points/{rp_id}/generate-draft")
-async def generate_draft(pid: int, rp_id: str, db: Session = Depends(get_db)):
-    """一键对话生成/修订：未覆盖生成新功能用例草案，需复查修订关联功能用例草案。"""
-    project = _project(db, pid)
+async def execute_rp_generate_draft(db: Session, conv: models.Conversation, rp_id: str,
+                                    progress_cb=None):
+    """后台 job 实际执行：为指定需求点生成/修订功能用例草案，避免长耗时阻塞 HTTP 触发 502。"""
+    project = _project(db, conv.project_id)
     repo = Path(project.asset_repo_path)
-    point = next((r for r in rp_svc.trace(repo, _pending_review_fcs(db, pid))["points"]
+    if progress_cb:
+        progress_cb(0, f"正在加载需求点 {rp_id} 上下文与关联用例…")
+    point = next((r for r in rp_svc.trace(repo, _pending_review_fcs(db, project.id))["points"]
                   if r["id"] == rp_id), None)
     if not point:
-        raise HTTPException(404, "需求点不存在")
-    conv = models.Conversation(project_id=pid, title=f"需求点 {rp_id} {point['title']}")
-    db.add(conv)
-    db.commit()
-    db.refresh(conv)
+        raise ValueError(f"需求点 {rp_id} 不存在或已被删除")
     linked = point["functional_cases"]
     if linked and point["coverage_status"] == "needs_review":
-        # 关联多条 FC 时逐条生成修订草案，全部采纳后需复查才关闭
+        review_rows = [r for r in linked if r["needs_review"]]
         drafts = []
-        for row in [r for r in linked if r["needs_review"]]:
+        for idx, row in enumerate(review_rows, 1):
+            if progress_cb:
+                progress_cb(1, f"正在调用模型修订关联功能用例 {row['id']}（{idx}/{len(review_rows)}）…")
             fc = next(f for f in cases.scan_functional_cases(repo) if f["id"] == row["id"])
             payload, _ = await ai.revise_payload(
                 repo, "functional_case", fc,
@@ -187,6 +187,8 @@ async def generate_draft(pid: int, rp_id: str, db: Session = Depends(get_db)):
                 [], [])
             payload["requirement_points"] = sorted(
                 set(payload.get("requirement_points") or []) | {rp_id})
+            if progress_cb:
+                progress_cb(2, f"正在对修订草案执行门禁校验与审稿（{idx}/{len(review_rows)}）…")
             drafts.append(await draft_svc.create_draft(
                 db, project, "functional_case", payload, conversation_id=conv.id, heal=True))
         conv.stage, conv.active_draft_id = "reviewing_draft", drafts[0].id
@@ -197,31 +199,74 @@ async def generate_draft(pid: int, rp_id: str, db: Session = Depends(get_db)):
                         f"{d.target_asset_id}，请在草案卡采纳/弃用/继续对话修改。",
                 draft_id=d.id,
                 referenced_files_json=json.dumps([point["file"]], ensure_ascii=False)))
-        audit.add(db, pid, "rp_generate_draft", "requirement_point", rp_id,
+        audit.add(db, project.id, "rp_generate_draft", "requirement_point", rp_id,
                   detail={"draft_ids": [d.id for d in drafts], "action": "修订"})
         db.commit()
-        return {"conversation_id": conv.id, "draft": draft_svc.draft_out(db, drafts[0]),
-                "drafts": [draft_svc.draft_out(db, d) for d in drafts], "action": "修订"}
-    else:
-        plan = {"intent": "functional_case", "items": [point["title"]],
-                "requirement_file": point.get("requirement") or "",
-                "requirement_points": [point], "clarification_conclusions": []}
-        payloads, _ = await ai.generate_payloads(repo, plan)
-        payload = next((p for p in payloads if rp_id in (p.get("requirement_points") or [])),
-                       payloads[0])
-        payload["requirement_points"] = sorted(
-            set(payload.get("requirement_points") or []) | {rp_id})
-        action = "生成"
+        if progress_cb:
+            progress_cb(3, "功能用例修订草案已生成，等待采纳")
+        return drafts
+    if progress_cb:
+        progress_cb(1, f"正在调用模型为 {rp_id} 生成功能用例草案…")
+    plan = {"intent": "functional_case", "items": [point["title"]],
+            "requirement_file": point.get("requirement") or "",
+            "requirement_points": [point], "clarification_conclusions": []}
+    payloads, _ = await ai.generate_payloads(repo, plan)
+    payload = next((p for p in payloads if rp_id in (p.get("requirement_points") or [])),
+                   payloads[0])
+    payload["requirement_points"] = sorted(
+        set(payload.get("requirement_points") or []) | {rp_id})
+    if progress_cb:
+        progress_cb(2, f"正在对 {rp_id} 功能用例草案执行门禁校验与审稿…")
     draft = await draft_svc.create_draft(db, project, "functional_case", payload,
                                          conversation_id=conv.id, heal=True)
     conv.stage, conv.active_draft_id = "reviewing_draft", draft.id
     db.add(models.Message(
         conversation_id=conv.id, role="assistant",
-        content=f"已为需求点 {rp_id}《{point['title']}》{action}功能用例草案 "
+        content=f"已为需求点 {rp_id}《{point['title']}》生成功能用例草案 "
                 f"{draft.target_asset_id}，请在草案卡采纳/弃用/继续对话修改。",
         draft_id=draft.id, referenced_files_json=json.dumps([point["file"]], ensure_ascii=False)))
-    audit.add(db, pid, "rp_generate_draft", "requirement_point", rp_id,
-              detail={"draft_id": draft.id, "action": action})
+    audit.add(db, project.id, "rp_generate_draft", "requirement_point", rp_id,
+              detail={"draft_id": draft.id, "action": "生成"})
     db.commit()
-    return {"conversation_id": conv.id, "draft": draft_svc.draft_out(db, draft),
-            "action": action}
+    if progress_cb:
+        progress_cb(3, "功能用例草案已生成，等待采纳")
+    return [draft]
+
+
+@router.post("/projects/{pid}/requirement-points/{rp_id}/generate-draft", status_code=202)
+async def generate_draft(pid: int, rp_id: str, db: Session = Depends(get_db)):
+    """一键对话生成/修订（异步 job，立即返回 202）：避免长耗时阻塞触发网关 502，防重复建空会话。"""
+    from . import conversations as conv_router
+
+    project = _project(db, pid)
+    repo = Path(project.asset_repo_path)
+    point = next((r for r in rp_svc.trace(repo, _pending_review_fcs(db, pid))["points"]
+                  if r["id"] == rp_id), None)
+    if not point:
+        raise HTTPException(404, "需求点不存在")
+    action = "修订" if (point["functional_cases"] and point["coverage_status"] == "needs_review") else "生成"
+
+    # 防重：同一需求点已有正在运行的生成任务时直接复用会话与 job，避免重复点击产生多个空会话
+    existing_convs = (db.query(models.Conversation)
+                      .filter(models.Conversation.project_id == pid,
+                              models.Conversation.title.like(f"需求点 {rp_id} %"))
+                      .order_by(models.Conversation.id.desc()).all())
+    for ec in existing_convs:
+        running = (db.query(models.ConversationJob)
+                   .filter_by(conversation_id=ec.id, status="running").first())
+        if running:
+            return {"conversation_id": ec.id, "job": conv_router._job_out(running),
+                    "action": action, "async": True, "reused": True}
+
+    conv = models.Conversation(project_id=pid, title=f"需求点 {rp_id} {point['title']}")
+    db.add(conv)
+    db.commit()
+    db.refresh(conv)
+    db.add(models.Message(
+        conversation_id=conv.id, role="user",
+        content=f"请为需求点 {rp_id}《{point['title']}》{action}功能用例草案。",
+        referenced_files_json=json.dumps([point["file"]], ensure_ascii=False)))
+    db.commit()
+    job = conv_router._create_job(db, conv, "rp_generate_draft", {"rp_id": rp_id})
+    return {"conversation_id": conv.id, "job": conv_router._job_out(job),
+            "action": action, "async": True}

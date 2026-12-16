@@ -1,0 +1,118 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/user/agreement:
+    get:
+      summary: 查询协议
+      deprecated: false
+      description: >-
+        用户端接口，必须登录。语言从 Language 或 Accept-Language 请求头取，都没有按
+        zh-CN；没有对应译文回退中文原文，不会报错。
+      tags:
+        - App/apis/协议
+        - App/apis/协议
+      parameters:
+        - name: agreeKey
+          in: query
+          description: 协议键，例如 traderServiceAgreement
+          required: true
+          schema:
+            type: string
+            title: 协议键，例如 traderServiceAgreement
+        - name: Authorization
+          in: header
+          description: 登录接口返回的 authorization，前面加上 Bearer 和一个空格
+          required: false
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+            title: 登录令牌
+        - name: Language
+          in: header
+          description: 语言
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+            title: 语言
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应消息
+                    examples:
+                      - success
+                  data:
+                    type: object
+                    properties:
+                      agreeKey:
+                        type: string
+                        title: 协议键
+                        examples:
+                          - traderServiceAgreement
+                      title:
+                        type: string
+                        title: 当前语言的标题
+                        examples:
+                          - Trader Agreement
+                      content:
+                        type: string
+                        title: 当前语言的正文
+                        examples:
+                          - <p>content</p>
+                      language:
+                        type: string
+                        title: 实际返回的语言。没有对应译文时回退 zh-CN
+                        examples:
+                          - en
+                    x-apifox-orders:
+                      - agreeKey
+                      - title
+                      - content
+                      - language
+                  time:
+                    type: integer
+                    title: 服务器时间
+                required:
+                  - code
+                  - msg
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: App/apis/协议
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-538960079-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

@@ -1,0 +1,124 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/follow/overview:
+    get:
+      summary: 跟单概览
+      deprecated: false
+      description: ''
+      tags:
+        - App/apis/跟单/我的跟单
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      responses:
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      usd:
+                        type: object
+                        properties:
+                          holdingsValue:
+                            type: string
+                            title: 持仓市值
+                          netProfit:
+                            type: string
+                            title: 累计盈亏
+                        required:
+                          - holdingsValue
+                          - netProfit
+                        x-apifox-orders:
+                          - holdingsValue
+                          - netProfit
+                      hkd:
+                        type: object
+                        properties:
+                          holdingsValue:
+                            type: string
+                            title: 持仓市值
+                          netProfit:
+                            type: string
+                            title: 累计盈亏
+                        required:
+                          - holdingsValue
+                          - netProfit
+                        x-apifox-orders:
+                          - holdingsValue
+                          - netProfit
+                      totalHoldingsValue:
+                        type: string
+                        title: 总跟单持仓金额
+                      totalNetProfit:
+                        type: string
+                        title: 总盈亏
+                    required:
+                      - usd
+                      - hkd
+                      - totalHoldingsValue
+                      - totalNetProfit
+                    x-apifox-orders:
+                      - usd
+                      - hkd
+                      - totalHoldingsValue
+                      - totalNetProfit
+                  time:
+                    type: integer
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  usd:
+                    currentFollowAmount: '0'
+                    netProfit: '0'
+                  hkd:
+                    currentFollowAmount: '0'
+                    netProfit: '0'
+                  totalNetProfit: '0'
+                time: 1794578926
+          headers: {}
+          x-apifox-name: 未认证
+      security: []
+      x-apifox-folder: App/apis/跟单/我的跟单
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536232824-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

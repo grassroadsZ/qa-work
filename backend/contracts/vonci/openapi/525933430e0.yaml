@@ -1,0 +1,196 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/stock/interest/detail:
+    post:
+      summary: 持仓详情
+      deprecated: false
+      description: |-
+        返回：
+        {
+          "code": 200,
+          "msg": "成功",
+          "data": {
+            "position": {
+              "orderNo": "SI-DEMO-001",
+              "requestId": "SI-APPLY-DEMO-001",
+              "accountNo": "A-DEMO",
+              "productId": "SIP-DEMO-HK-30D",
+              "productName": "腾讯存股计划",
+              "stockMarket": "HK",
+              "stockCode": "00700",
+              "currency": "HKD",
+              "quantity": "100.00000000",
+              "lockDays": 30,
+              "yearProfitRate": "5.00000000",
+              "basePrice": "300.00000000",
+              "estimatedInterest": "123.28767123",
+              "status": "MATURED",
+              "appliedAt": 1790812800000,
+              "expireAt": 1793404800000,
+              "redeemedAt": 0,
+              "canRedeem": true,
+              "actualInterest": "0.00000000"
+            }
+          },
+          "time": 1793404800
+        }
+      tags:
+        - AppSystem/存股生息
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: Bearer $STOCK_INTEREST_TOKEN
+          schema:
+            type: string
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+              required:
+                - orderNo
+            example:
+              orderNo: SI-1-1790631658961249632
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      position:
+                        type: object
+                        properties:
+                          orderNo:
+                            type: string
+                          requestId:
+                            type: string
+                          accountNo:
+                            type: string
+                          productId:
+                            type: string
+                          productName:
+                            type: string
+                          stockMarket:
+                            type: string
+                          stockCode:
+                            type: string
+                          currency:
+                            type: string
+                          quantity:
+                            type: string
+                          lockDays:
+                            type: integer
+                          yearProfitRate:
+                            type: string
+                          basePrice:
+                            type: string
+                          estimatedInterest:
+                            type: string
+                          status:
+                            type: string
+                          appliedAt:
+                            type: integer
+                          expireAt:
+                            type: integer
+                          redeemedAt:
+                            type: integer
+                          canRedeem:
+                            type: boolean
+                          actualInterest:
+                            type: string
+                        required:
+                          - orderNo
+                          - requestId
+                          - accountNo
+                          - productId
+                          - productName
+                          - stockMarket
+                          - stockCode
+                          - currency
+                          - quantity
+                          - lockDays
+                          - yearProfitRate
+                          - basePrice
+                          - estimatedInterest
+                          - status
+                          - appliedAt
+                          - expireAt
+                          - redeemedAt
+                          - canRedeem
+                          - actualInterest
+                    required:
+                      - position
+                  time:
+                    type: integer
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppSystem/存股生息
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-525933430-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

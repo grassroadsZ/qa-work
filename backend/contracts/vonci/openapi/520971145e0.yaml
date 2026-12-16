@@ -1,0 +1,290 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/exchange/record/list/page:
+    post:
+      summary: 管理后台兑换列表
+      deprecated: false
+      description: 管理后台兑换列表。鉴权：管理后台 Admin Token + role.apis 权限位。
+      operationId: ListAdminAppAssetExchanges
+      tags:
+        - AppAsset/管理后台
+        - 管理后台
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 管理后台兑换列表请求。
+              properties:
+                page:
+                  type: integer
+                  format: int64
+                  description: 页码。
+                pageSize:
+                  type: integer
+                  format: int64
+                  description: 每页数量。
+                startTime:
+                  type: integer
+                  format: int64
+                  description: 开始时间，秒或毫秒。
+                endTime:
+                  type: integer
+                  format: int64
+                  description: 结束时间，秒或毫秒。
+                status:
+                  type: integer
+                  format: int32
+                  description: 兑换主状态；0 全部。
+                auditStatus:
+                  type: integer
+                  format: int32
+                  description: 审核子状态；0 全部。
+                orderId:
+                  type: string
+                  description: 兑换订单流水号。
+                fromCurrency:
+                  type: string
+                  description: 兑出币种编码。
+                toCurrency:
+                  type: string
+                  description: 兑入币种编码。
+                exchangeType:
+                  type: integer
+                  format: int32
+                  description: 兑换类型；0 全部，1 法币兑换。
+                relSerialNo:
+                  type: string
+                  description: 关联外部订单流水。
+                userNo:
+                  type: string
+                  description: 用户编号；为空表示全部用户。
+                  x-go-field: UserNo
+              x-apifox-orders:
+                - page
+                - pageSize
+                - startTime
+                - endTime
+                - status
+                - auditStatus
+                - orderId
+                - fromCurrency
+                - toCurrency
+                - exchangeType
+                - relSerialNo
+                - userNo
+            example:
+              page: 1
+              pageSize: 20
+              auditStatus: 1
+      responses:
+        '200':
+          description: 请求成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    format: int64
+                    description: 总记录数。
+                  list:
+                    type: array
+                    items:
+                      type: object
+                      description: 管理后台兑换记录，字段来自 exchange 表。
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                          description: 兑换订单主键 ID。
+                        serialNo:
+                          type: string
+                          description: 兑换订单流水号。
+                        fromCurrency:
+                          type: string
+                          description: 兑出币种编码。
+                        toCurrency:
+                          type: string
+                          description: 兑入币种编码。
+                        fromAmount:
+                          type: string
+                          description: 兑出金额，保持数据库定点精度。
+                        toAmount:
+                          type: string
+                          description: 兑入金额，保持数据库定点精度。
+                        rate:
+                          type: string
+                          description: 兑换汇率，保持数据库定点精度。
+                        fee:
+                          type: string
+                          description: 手续费金额，保持数据库定点精度。
+                        status:
+                          type: integer
+                          format: int32
+                          description: 兑换主状态。
+                        statusText:
+                          type: string
+                          description: 兑换主状态文案。
+                        auditStatus:
+                          type: integer
+                          format: int32
+                          description: 审核子状态。
+                        auditStatusText:
+                          type: string
+                          description: 审核子状态文案。
+                        auditOperatorId:
+                          type: integer
+                          format: int64
+                          description: 审核人 ID。
+                        auditTime:
+                          type: integer
+                          format: int64
+                          description: 审核时间，Unix 秒。
+                        successTime:
+                          type: integer
+                          format: int64
+                          description: 兑换成交成功时间，Unix 秒。
+                        exchangeType:
+                          type: integer
+                          format: int32
+                          description: 兑换类型；0 虚拟币兑换，1 法币兑换。
+                        exchangeTypeText:
+                          type: string
+                          description: 兑换类型文案。
+                        relSerialNo:
+                          type: string
+                          description: 关联外部订单流水。
+                        remark:
+                          type: string
+                          description: 备注。
+                        createdAt:
+                          type: integer
+                          format: int64
+                          description: 创建时间，Unix 秒。
+                        updatedAt:
+                          type: integer
+                          format: int64
+                          description: 更新时间，Unix 秒。
+                        userNo:
+                          type: string
+                          description: 用户编号。
+                          x-go-field: UserNo
+                      x-apifox-orders:
+                        - id
+                        - serialNo
+                        - fromCurrency
+                        - toCurrency
+                        - fromAmount
+                        - toAmount
+                        - rate
+                        - fee
+                        - status
+                        - statusText
+                        - auditStatus
+                        - auditStatusText
+                        - auditOperatorId
+                        - auditTime
+                        - successTime
+                        - exchangeType
+                        - exchangeTypeText
+                        - relSerialNo
+                        - remark
+                        - createdAt
+                        - updatedAt
+                        - userNo
+                    description: 当前页兑换记录。
+                  totalAmount:
+                    type: array
+                    items:
+                      type: object
+                      description: AppAssetAmountTotalItem
+                      properties:
+                        toCurrency:
+                          type: string
+                          description: 汇总目标币种编码。
+                          x-go-field: ToCurrency
+                          x-proto-field-number: 1
+                          examples:
+                            - USD
+                        totalAmount:
+                          type: string
+                          description: 汇总金额，保持数据库定点精度。
+                          x-go-field: TotalAmount
+                          x-proto-field-number: 2
+                          examples:
+                            - '100.00000000'
+                      x-apifox-orders:
+                        - toCurrency
+                        - totalAmount
+                      examples:
+                        - toCurrency: USD
+                          totalAmount: '100.00000000'
+                    description: 成功兑换兑入金额汇总。
+                x-apifox-orders:
+                  - total
+                  - list
+                  - totalAmount
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或身份无效
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权限访问
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/管理后台
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-520971145-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -1,0 +1,123 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/stock/position-transfer/update:
+    post:
+      summary: 修改
+      deprecated: false
+      description: ''
+      tags:
+        - AppCounter/转仓
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: Bearer $TOKEN
+          schema:
+            type: string
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                transferNo:
+                  type: string
+                action:
+                  type: string
+                quantity:
+                  type: string
+                brokerName:
+                  type: string
+                brokerCode:
+                  type: string
+                brokerAccountNo:
+                  type: string
+                accountName:
+                  type: string
+                email:
+                  type: string
+              required:
+                - transferNo
+                - action
+                - quantity
+                - brokerName
+                - brokerCode
+                - brokerAccountNo
+                - accountName
+                - email
+            example:
+              transferNo: $TRANSFER_NO
+              action: EDIT
+              quantity: '80'
+              brokerName: 目标券商名称
+              brokerCode: '01234'
+              brokerAccountNo: TARGET-ACCOUNT-001
+              accountName: 账户姓名
+              email: user@example.com
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                code: 400
+                msg: 转仓单不存在
+                data: null
+                time: 1790758670
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppCounter/转仓
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-521201153-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

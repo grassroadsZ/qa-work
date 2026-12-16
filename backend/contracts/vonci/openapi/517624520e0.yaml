@@ -1,0 +1,181 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/system/banners:
+    post:
+      summary: 运营 Banner 列表
+      deprecated: false
+      description: >-
+        网关免 Bearer。slot 可选，目前仅首页：1；省略或 0 按首页。仅返回已上架且在生效期内的 Banner；文案与图片按
+        Accept-Language 返回单语（缺省回退 zh-CN → tc → en）。
+      tags:
+        - AppSystem/运营位
+        - AppSystem/运营位
+      parameters:
+        - name: Accept-Language
+          in: header
+          description: 多语言偏好：zh-CN（简体）/ tc（繁体）/ en（英文）。帮助中心等内容接口按此返回对应语言；未传默认 zh-CN
+          required: false
+          example: zh-CN
+          schema:
+            type: string
+            default: zh-CN
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slot:
+                  type: integer
+                  title: 槽位，可选；目前仅 1=首页
+              required:
+                - slot
+              x-apifox-orders:
+                - slot
+            example:
+              slot: 1
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    properties:
+                      list:
+                        type: array
+                        title: Banner 列表
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                              title: Banner id
+                            slot:
+                              type: integer
+                              title: 槽位，目前固定 1=首页
+                            jumpType:
+                              type: integer
+                              title: 跳转类型 0无 1原生 2外部H5
+                            sort:
+                              type: integer
+                              title: 排序，越小越靠前
+                            title:
+                              type: string
+                              title: 标题（Accept-Language 单语）
+                            subtitle:
+                              type: string
+                              title: 副标题（Accept-Language 单语）
+                            imageUrl:
+                              type: string
+                              title: 插图 URL（Accept-Language 单语）
+                            jumpValue:
+                              type: string
+                              title: 跳转地址（Accept-Language 单语）
+                          required:
+                            - id
+                            - slot
+                            - jumpType
+                            - sort
+                            - title
+                            - subtitle
+                            - imageUrl
+                            - jumpValue
+                          x-apifox-orders:
+                            - id
+                            - slot
+                            - jumpType
+                            - sort
+                            - title
+                            - subtitle
+                            - imageUrl
+                            - jumpValue
+                    required:
+                      - list
+                    x-apifox-orders:
+                      - list
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  list:
+                    - id: 10
+                      slot: 1
+                      jumpType: 2
+                      sort: 100
+                      title: 春季活动
+                      subtitle: 限时优惠
+                      imageUrl: https://cdn.example.com/banner.png
+                      jumpValue: https://h5.example.com/promo
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppSystem/运营位
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-517624520-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

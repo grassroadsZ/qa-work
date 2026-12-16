@@ -1,0 +1,494 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/asset/withdrawals/chain/list:
+    post:
+      summary: 链上提币记录
+      deprecated: false
+      description: ''
+      operationId: listAppAssetChainWithdrawals
+      tags:
+        - AppAsset/记录查询
+        - APP/资产/记录
+      parameters:
+        - name: Accept-Language
+          in: header
+          description: 提币和审核状态文案的目标语言。
+          required: false
+          example: ''
+          schema:
+            type: string
+            examples:
+              - en
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 链上提币记录筛选条件
+              properties:
+                page:
+                  type: integer
+                  format: int64
+                  title: 页码；小于等于 0 时按 1 处理，上限 100000
+                pageSize:
+                  type: integer
+                  format: int64
+                  title: 每页数量；小于等于 0 时默认 20，上限 100
+                startTime:
+                  type: integer
+                  format: int64
+                  title: 创建时间下界，Unix 秒或毫秒
+                endTime:
+                  type: integer
+                  format: int64
+                  title: 创建时间上界，Unix 秒或毫秒
+                status:
+                  type: integer
+                  format: int32
+                  title: 出金主状态；0 为全部，1 至 5 为指定状态
+              x-apifox-orders:
+                - page
+                - pageSize
+                - startTime
+                - endTime
+                - status
+      responses:
+        '200':
+          description: 查询成功或未开户业务提示（body.code=1301）
+          content:
+            application/json:
+              schema:
+                title: HTTP 200 查询结果或未开户业务响应
+                description: 通过 body.code 区分成功 200 与未开户 1301；两个分支均使用统一响应包装。
+                oneOf:
+                  - type: object
+                    title: 查询成功响应 {code,msg,data,time}
+                    description: 已开户用户的查询成功结果，业务码为 200。
+                    required:
+                      - code
+                      - msg
+                      - data
+                      - time
+                    properties:
+                      code:
+                        type: integer
+                        title: 查询成功业务码
+                        description: 查询成功固定为 200；未开户使用另一响应分支的 1301。
+                        enum:
+                          - 200
+                        examples:
+                          - 200
+                      msg:
+                        type: string
+                        title: 响应消息
+                      data:
+                        type: object
+                        title: 链上提币记录分页结果
+                        properties:
+                          total:
+                            type: integer
+                            format: int64
+                            title: 符合筛选条件的总记录数
+                          list:
+                            type: array
+                            title: 当前页链上提币记录
+                            items:
+                              type: object
+                              title: 链上提币记录
+                              properties:
+                                id:
+                                  type: integer
+                                  format: int64
+                                  title: 出金订单主键 ID
+                                serialNo:
+                                  type: string
+                                  title: 出金业务流水号
+                                userNo:
+                                  type: string
+                                  title: 用户编号
+                                withdrawType:
+                                  type: integer
+                                  format: int32
+                                  title: 出金类型；2 为链上提币
+                                fromCurrency:
+                                  type: string
+                                  title: 扣款币种编码
+                                fromChain:
+                                  type: string
+                                  title: 扣款公链编码
+                                toCoin:
+                                  type: string
+                                  title: 目标币种编码
+                                toChain:
+                                  type: string
+                                  title: 目标公链编码
+                                amount:
+                                  type: string
+                                  title: 申请出金金额，定点字符串
+                                chargeFee:
+                                  type: string
+                                  title: 平台手续费金额，定点字符串
+                                walletFee:
+                                  type: string
+                                  title: 钱包渠道手续费，定点字符串
+                                feeCurrency:
+                                  type: string
+                                  title: 手续费币种
+                                realAmount:
+                                  type: string
+                                  title: 实际到账金额，定点字符串
+                                rate:
+                                  type: string
+                                  title: 汇率，定点字符串
+                                exchangeAmount:
+                                  type: string
+                                  title: 兑换后金额，定点字符串
+                                status:
+                                  type: integer
+                                  format: int32
+                                  title: 出金主状态数值
+                                statusText:
+                                  type: string
+                                  title: 出金主状态文案，按请求语言返回
+                                auditStatus:
+                                  type: integer
+                                  format: int32
+                                  title: 审核子状态数值
+                                auditStatusText:
+                                  type: string
+                                  title: 审核子状态文案，按请求语言返回
+                                chainBizStatus:
+                                  type: integer
+                                  format: int32
+                                  title: 链上渠道执行状态数值
+                                chainBizStatusText:
+                                  type: string
+                                  title: 链上渠道执行状态文案，按请求语言返回
+                                receiveAddress:
+                                  type: string
+                                  title: 用户收款钱包地址
+                                fromAddress:
+                                  type: string
+                                  title: 平台转出钱包地址
+                                txHash:
+                                  type: string
+                                  title: 链上交易哈希
+                                nonce:
+                                  type: string
+                                  title: 钱包内部交易 ID
+                                walletOrderNo:
+                                  type: string
+                                  title: 钱包平台订单号
+                                createdAt:
+                                  type: integer
+                                  format: int64
+                                  title: 创建时间，Unix 秒
+                                auditTime:
+                                  type: integer
+                                  format: int64
+                                  title: 审核时间，Unix 秒
+                                successTime:
+                                  type: integer
+                                  format: int64
+                                  title: 打款成功时间，Unix 秒
+                                txTime:
+                                  type: integer
+                                  format: int64
+                                  title: 链上交易时间，Unix 秒
+                                rejectReason:
+                                  type: string
+                                  title: 审核驳回原因；按请求语言返回已有动态译文，未命中或失败时返回审核原文
+                                remark:
+                                  type: string
+                                  title: 保留字段，固定为空
+                              x-apifox-orders:
+                                - id
+                                - serialNo
+                                - userNo
+                                - withdrawType
+                                - fromCurrency
+                                - fromChain
+                                - toCoin
+                                - toChain
+                                - amount
+                                - chargeFee
+                                - walletFee
+                                - feeCurrency
+                                - realAmount
+                                - rate
+                                - exchangeAmount
+                                - status
+                                - statusText
+                                - auditStatus
+                                - auditStatusText
+                                - chainBizStatus
+                                - chainBizStatusText
+                                - receiveAddress
+                                - fromAddress
+                                - txHash
+                                - nonce
+                                - walletOrderNo
+                                - createdAt
+                                - auditTime
+                                - successTime
+                                - txTime
+                                - rejectReason
+                                - remark
+                          totalAmount:
+                            type: array
+                            title: 成功提币记录按目标币种汇总的金额
+                            items:
+                              type: object
+                              title: 目标币种金额汇总
+                              properties:
+                                toCurrency:
+                                  type: string
+                                  title: 目标币种编码
+                                totalAmount:
+                                  type: string
+                                  title: 汇总金额，定点字符串
+                              x-apifox-orders:
+                                - toCurrency
+                                - totalAmount
+                        x-apifox-orders:
+                          - total
+                          - list
+                          - totalAmount
+                      time:
+                        type: integer
+                        format: int64
+                        title: 网关响应时间，Unix 秒
+                      traceId:
+                        type: string
+                        title: 可选请求追踪编号
+                        description: 存在有效请求追踪上下文时返回，与服务日志关联。
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+                      - time
+                      - traceId
+                  - type: object
+                    title: 未开户业务响应 {code,msg,data,time}
+                    description: 用户已登录但未完成开户时返回 HTTP 200，业务码为 1301，不返回记录数据。
+                    required:
+                      - code
+                      - msg
+                      - data
+                      - time
+                    properties:
+                      code:
+                        type: integer
+                        title: 未开户业务码
+                        description: 固定为 1301，客户端应按 body.code 识别并引导开户，不能仅凭 HTTP 200 判断成功。
+                        enum:
+                          - 1301
+                        examples:
+                          - 1301
+                      msg:
+                        type: string
+                        title: 未开户提示文案
+                        description: 按请求语言返回，简体中文为“请先完成开户”。
+                        examples:
+                          - 请先完成开户
+                      data:
+                        type: object
+                        enum:
+                          - null
+                        title: 未开户时无业务数据
+                        description: 固定为 null，不返回记录列表、详情或汇总金额。
+                        x-apifox-orders: []
+                        examples:
+                          - null
+                        nullable: true
+                      time:
+                        type: integer
+                        format: int64
+                        title: 网关响应时间，Unix 秒
+                        description: 服务端生成响应的 Unix 秒时间戳。
+                        examples:
+                          - 1796688000
+                      traceId:
+                        type: string
+                        title: 可选请求追踪编号
+                        description: 存在有效请求追踪上下文时返回，与服务日志关联。
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+                      - time
+                      - traceId
+                    examples:
+                      - code: 1301
+                        msg: 请先完成开户
+                        data: null
+                        time: 1796688000
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 筛选参数无效
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码 400
+                  msg:
+                    type: string
+                    title: 参数错误说明
+                  data:
+                    type: object
+                    title: 失败时为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 网关响应时间，Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或登录已过期
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一鉴权失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码 401
+                  msg:
+                    type: string
+                    title: 鉴权失败说明
+                  data:
+                    type: object
+                    title: 失败时为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 网关响应时间，Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 身份或账户权限不足
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一权限失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码 403
+                  msg:
+                    type: string
+                    title: 权限失败说明
+                  data:
+                    type: object
+                    title: 失败时为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 网关响应时间，Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 资产服务或查询依赖暂不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一服务失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    type: integer
+                    title: 错误码 503
+                  msg:
+                    type: string
+                    title: 服务不可用说明
+                  data:
+                    type: object
+                    title: 失败时为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 网关响应时间，Unix 秒
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/记录查询
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516147245-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

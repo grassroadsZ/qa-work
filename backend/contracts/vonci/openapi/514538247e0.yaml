@@ -1,0 +1,125 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appadmin/admins/update:
+    post:
+      summary: 更新管理员
+      deprecated: false
+      description: >-
+        非空才更新；status=2 锁定（种子 id=1 不可锁定）；status=1 解锁。password
+        非空时重置密码。resetGoogle=1 清空该账号谷歌验证器绑定，对方须在个人中心重新绑定（0 或不传不处理）。rasManager /
+        rasDataScope 可选，校验后写入（0 合法）。编辑保存建议与详情一致带上两字段。详见
+        app-admin-ras-admin-scope.md。
+      tags:
+        - AppAdmin/系统管理/管理员
+        - AppAdmin/系统管理/管理员
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录 token，引用全局变量 appAdminToken
+          required: false
+          example: '{{appAdminToken}}'
+          schema:
+            type: string
+            default: '{{appAdminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  title: 管理员 id，必填
+                realName:
+                  type: string
+                  title: 显示名，非空才更新
+                avatar:
+                  type: string
+                  title: 头像 URL，非空才更新
+                roleIdList:
+                  type: array
+                  title: 角色 id 列表
+                  items:
+                    type: integer
+                    title: 角色 id
+                status:
+                  type: integer
+                  title: 1 启用 2 锁定
+                password:
+                  type: string
+                  title: 新明文口令，非空才重置
+                resetGoogle:
+                  type: integer
+                  title: 0 不处理；1 重置谷歌验证器绑定
+                rasManager:
+                  type: integer
+                  title: 是否 RAS 渠道客户经理：0 否，1 是
+                rasDataScope:
+                  type: integer
+                  title: RAS 数据范围：0 无权限，1 本人负责或创建的渠道，2 全部渠道
+              x-apifox-orders:
+                - id
+                - realName
+                - avatar
+                - roleIdList
+                - status
+                - password
+                - resetGoogle
+                - rasManager
+                - rasDataScope
+              x-apifox-ignore-properties: []
+            example:
+              id: 2
+              rasDataScope: 2
+      responses:
+        '200':
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+      security: []
+      x-apifox-folder: AppAdmin/系统管理/管理员
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-514538247-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

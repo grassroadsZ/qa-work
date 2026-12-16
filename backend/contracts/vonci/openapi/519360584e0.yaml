@@ -1,0 +1,509 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /f10.v1/company/summary:
+    get:
+      summary: F10 公司摘要
+      deprecated: false
+      description: >-
+        查询指定证券的公司、基金或指数基础资料。推荐传 instrument=symbol.market；迁移期仍可传 market、symbol
+        和可选 securityType。两种模式都缺失时返回 HTTP 200、body.code=0。
+      operationId: GetF10CompanySummaryV1
+      tags:
+        - MarketData/F10
+        - F10
+      parameters:
+        - name: instrument
+          in: query
+          description: 推荐的精确证券标识，格式为 symbol.market，例如 SPY.US；传入时优先于旧三字段，服务端解析 securityType。
+          required: false
+          example: SPY.US
+          schema:
+            type: string
+        - name: market
+          in: query
+          description: 旧三字段模式的市场代码；未传 instrument 时必须与 symbol 同时提供。
+          required: false
+          example: US
+          schema:
+            type: string
+        - name: symbol
+          in: query
+          description: 旧三字段模式的证券代码；未传 instrument 时必须与 market 同时提供。
+          required: false
+          example: AAPL
+          schema:
+            type: string
+        - name: securityType
+          in: query
+          description: 旧三字段模式的证券类型兼容参数；不传时服务端按 market+symbol 解析。
+          required: false
+          example: '1'
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: F10 公司摘要成功或业务失败响应。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    title: F10 公司摘要成功响应
+                    description: HTTP 状态固定为 200；成功通过 code=1 表示。
+                    properties:
+                      code:
+                        type: integer
+                        description: 业务成功状态码，固定为 1。
+                        enum:
+                          - 1
+                        title: 业务成功状态码，固定为 1。
+                        examples:
+                          - 1
+                      msg:
+                        type: string
+                        description: 成功消息。
+                        enum:
+                          - 操作成功
+                        title: 成功消息。
+                        examples:
+                          - 操作成功
+                      data:
+                        type: object
+                        title: F10 公司摘要数据
+                        description: F10 公司摘要数据。
+                        properties:
+                          symbol:
+                            type: string
+                            description: 证券代码。
+                            title: 证券代码。
+                            examples:
+                              - AAPL
+                          market:
+                            type: string
+                            description: 市场代码。
+                            title: 市场代码。
+                            examples:
+                              - US
+                          companyName:
+                            type: string
+                            description: 公司或标的名称。
+                            title: 公司或标的名称。
+                            examples:
+                              - Apple Inc.
+                          region:
+                            type: string
+                            description: 所属区域或市场代码。
+                            title: 所属区域或市场代码。
+                            examples:
+                              - US
+                          industry:
+                            type: string
+                            description: 行业名称；暂无资料时为空字符串。
+                            title: 行业名称；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          concept:
+                            type: string
+                            description: 概念标签；暂无资料时为空字符串。
+                            title: 概念标签；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          chairman:
+                            type: string
+                            description: 董事长；暂无资料时为空字符串。
+                            title: 董事长；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          legalPerson:
+                            type: string
+                            description: 法定代表人；暂无资料时为空字符串。
+                            title: 法定代表人；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          generalManager:
+                            type: string
+                            description: 总经理；暂无资料时为空字符串。
+                            title: 总经理；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          chairmanSecretary:
+                            type: string
+                            description: 董事会秘书；暂无资料时为空字符串。
+                            title: 董事会秘书；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          establishTime:
+                            type: integer
+                            description: 成立时间；当前无资料时为 0。
+                            format: int64
+                            title: 成立时间；当前无资料时为 0。
+                            examples:
+                              - 0
+                          registerCapital:
+                            type: string
+                            description: 注册资本；暂无资料时为空字符串。
+                            title: 注册资本；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          staffNumber:
+                            type: integer
+                            description: 员工人数；当前无资料时为 0。
+                            title: 员工人数；当前无资料时为 0。
+                            examples:
+                              - 0
+                          manageNumber:
+                            type: string
+                            description: 管理人数；暂无资料时为空字符串。
+                            title: 管理人数；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          contactTelephone:
+                            type: string
+                            description: 联系电话；暂无资料时为空字符串。
+                            title: 联系电话；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          email:
+                            type: string
+                            description: 联系邮箱；暂无资料时为空字符串。
+                            title: 联系邮箱；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          companyWebsite:
+                            type: string
+                            description: 公司网站；暂无资料时为空字符串。
+                            title: 公司网站；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          officeAddress:
+                            type: string
+                            description: 办公地址；暂无资料时为空字符串。
+                            title: 办公地址；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          registeredAddress:
+                            type: string
+                            description: 注册地址；暂无资料时为空字符串。
+                            title: 注册地址；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          companyProfile:
+                            type: string
+                            description: 公司简介；暂无资料时为空字符串。
+                            title: 公司简介；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          mainBusiness:
+                            type: string
+                            description: 主营业务；暂无资料时为空字符串。
+                            title: 主营业务；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          infoType:
+                            type: string
+                            description: 请求中的证券类型代码；未传时为空字符串。
+                            title: 请求中的证券类型代码；未传时为空字符串。
+                            examples:
+                              - '1'
+                          nm:
+                            type: string
+                            description: 兼容字段，等同于公司或标的名称。
+                            title: 兼容字段，等同于公司或标的名称。
+                            examples:
+                              - Apple Inc.
+                          underlyingIndex:
+                            type: string
+                            description: ETF 跟踪指数；暂无资料时为空字符串。
+                            title: ETF 跟踪指数；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          nav:
+                            type: string
+                            description: 基金净值；暂无资料时为空字符串。
+                            title: 基金净值；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          navDate:
+                            type: string
+                            description: 基金净值日期；暂无资料时为空字符串。
+                            title: 基金净值日期；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          navCcy:
+                            type: string
+                            description: 基金净值币种；暂无资料时为空字符串。
+                            title: 基金净值币种；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          divDistribution:
+                            type: string
+                            description: 派息分配说明；暂无资料时为空字符串。
+                            title: 派息分配说明；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          managementFee:
+                            type: string
+                            description: 管理费说明；暂无资料时为空字符串。
+                            title: 管理费说明；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          etpBaseCur:
+                            type: string
+                            description: ETF 基础币种；按市场映射。
+                            title: ETF 基础币种；按市场映射。
+                            examples:
+                              - USD
+                          assetClass:
+                            type: string
+                            description: 资产类别；暂无资料时为空字符串。
+                            title: 资产类别；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          geographicFocus:
+                            type: string
+                            description: 地域投资范围；暂无资料时为空字符串。
+                            title: 地域投资范围；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          investmentFocus:
+                            type: string
+                            description: 投资重点；暂无资料时为空字符串。
+                            title: 投资重点；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          listingDate:
+                            type: string
+                            description: 上市日期；暂无资料时为空字符串。
+                            title: 上市日期；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          replicationMethod:
+                            type: string
+                            description: ETF 复制方法；暂无资料时为空字符串。
+                            title: ETF 复制方法；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          incorpin:
+                            type: string
+                            description: 注册地兼容字段；暂无资料时为空字符串。
+                            title: 注册地兼容字段；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          issuerName:
+                            type: string
+                            description: 发行人名称；暂无资料时为空字符串。
+                            title: 发行人名称；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          isin:
+                            type: string
+                            description: ISIN 编码；暂无资料时为空字符串。
+                            title: ISIN 编码；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          amtOs:
+                            type: string
+                            description: 发行在外金额或份额；暂无资料时为空字符串。
+                            title: 发行在外金额或份额；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          investmentDesc:
+                            type: string
+                            description: 投资说明；暂无资料时为空字符串。
+                            title: 投资说明；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          launchDate:
+                            type: string
+                            description: 产品成立日期；暂无资料时为空字符串。
+                            title: 产品成立日期；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                          summary:
+                            type: string
+                            description: 摘要说明；暂无资料时为空字符串。
+                            title: 摘要说明；暂无资料时为空字符串。
+                            examples:
+                              - ''
+                        required:
+                          - symbol
+                          - market
+                          - companyName
+                          - region
+                          - industry
+                          - concept
+                          - chairman
+                          - legalPerson
+                          - generalManager
+                          - chairmanSecretary
+                          - establishTime
+                          - registerCapital
+                          - staffNumber
+                          - manageNumber
+                          - contactTelephone
+                          - email
+                          - companyWebsite
+                          - officeAddress
+                          - registeredAddress
+                          - companyProfile
+                          - mainBusiness
+                          - infoType
+                          - nm
+                          - underlyingIndex
+                          - nav
+                          - navDate
+                          - navCcy
+                          - divDistribution
+                          - managementFee
+                          - etpBaseCur
+                          - assetClass
+                          - geographicFocus
+                          - investmentFocus
+                          - listingDate
+                          - replicationMethod
+                          - incorpin
+                          - issuerName
+                          - isin
+                          - amtOs
+                          - investmentDesc
+                          - launchDate
+                          - summary
+                        x-apifox-orders:
+                          - symbol
+                          - market
+                          - companyName
+                          - region
+                          - industry
+                          - concept
+                          - chairman
+                          - legalPerson
+                          - generalManager
+                          - chairmanSecretary
+                          - establishTime
+                          - registerCapital
+                          - staffNumber
+                          - manageNumber
+                          - contactTelephone
+                          - email
+                          - companyWebsite
+                          - officeAddress
+                          - registeredAddress
+                          - companyProfile
+                          - mainBusiness
+                          - infoType
+                          - nm
+                          - underlyingIndex
+                          - nav
+                          - navDate
+                          - navCcy
+                          - divDistribution
+                          - managementFee
+                          - etpBaseCur
+                          - assetClass
+                          - geographicFocus
+                          - investmentFocus
+                          - listingDate
+                          - replicationMethod
+                          - incorpin
+                          - issuerName
+                          - isin
+                          - amtOs
+                          - investmentDesc
+                          - launchDate
+                          - summary
+                    required:
+                      - code
+                      - msg
+                      - data
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+                  - type: object
+                    title: 标准行情业务失败响应
+                    description: 标准行情接口参数或上游业务失败时仍返回 HTTP 200。
+                    required:
+                      - code
+                      - msg
+                      - data
+                    properties:
+                      code:
+                        type: integer
+                        description: 业务失败状态码，固定为 0。
+                        enum:
+                          - 0
+                        title: 业务失败状态码，固定为 0。
+                        examples:
+                          - 0
+                      msg:
+                        type: string
+                        description: 面向调用方的失败原因。
+                        title: 面向调用方的失败原因。
+                        examples:
+                          - 'invalid instrument: US.AAPL'
+                      data:
+                        type: object
+                        description: 业务失败时固定为 null。
+                        title: 业务失败时固定为 null。
+                        x-apifox-orders: []
+                        examples:
+                          - null
+                        nullable: true
+                    x-apifox-orders:
+                      - code
+                      - msg
+                      - data
+                description: 成功时 code=1；参数或业务校验失败时 code=0，HTTP 状态仍为 200。
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: MarketData/F10
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-519360584-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

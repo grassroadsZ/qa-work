@@ -1,0 +1,185 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/kyc/status:
+    post:
+      summary: 查询 KYC 展示状态
+      deprecated: false
+      description: ''
+      tags:
+        - AppSystem/KYC
+        - AppSystem/KYC
+        - App/KYC
+      parameters:
+        - name: Authorization
+          in: header
+          description: APP 登录 token，引用全局变量 {{appToken}}
+          required: false
+          example: ''
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              x-apifox-orders: []
+              properties: {}
+            examples: {}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      viewerId:
+                        type: integer
+                      status:
+                        type: string
+                      kycCompleted:
+                        type: boolean
+                      isSupplement:
+                        type: boolean
+                      needSign:
+                        type: boolean
+                      canResubmit:
+                        type: boolean
+                      applicantDeactivated:
+                        type: boolean
+                      canContinueSubmit:
+                        type: boolean
+                      levelName:
+                        type: string
+                      reviewRejectType:
+                        type: string
+                      moderationComment:
+                        type: string
+                      submittedAt:
+                        type: integer
+                      reviewedAt:
+                        type: integer
+                      needReset:
+                        type: boolean
+                    required:
+                      - viewerId
+                      - status
+                      - kycCompleted
+                      - isSupplement
+                      - needSign
+                      - canResubmit
+                      - applicantDeactivated
+                      - canContinueSubmit
+                      - levelName
+                      - reviewRejectType
+                      - moderationComment
+                      - submittedAt
+                      - reviewedAt
+                      - needReset
+                    x-apifox-orders:
+                      - viewerId
+                      - status
+                      - kycCompleted
+                      - isSupplement
+                      - needSign
+                      - canResubmit
+                      - applicantDeactivated
+                      - canContinueSubmit
+                      - levelName
+                      - reviewRejectType
+                      - moderationComment
+                      - submittedAt
+                      - reviewedAt
+                      - needReset
+                  time:
+                    type: integer
+                  traceId:
+                    type: string
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  viewerId: 0
+                  status: final_rejected
+                  kycCompleted: false
+                  isSupplement: false
+                  needSign: false
+                  canResubmit: false
+                  applicantDeactivated: false
+                  canContinueSubmit: true
+                  levelName: VONCI KYC Mobile-skip
+                  reviewRejectType: FINAL
+                  moderationComment: |-
+                    我们无法验证您的个人资料。
+                    如果您有任何问题，请联系您正在为其验证的公司的支持邮箱 james.n@jcwork.net
+                  submittedAt: 1791874417
+                  reviewedAt: 1796110291
+                  needReset: true
+                time: 1796114068
+                traceId: 58a42cc1db68523e7e9c157f039627d8
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppSystem/KYC
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516333625-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -64,7 +64,7 @@
             <button type="button" role="tab" :aria-selected="impactFilter === ''"
                     class="rounded-[8px] px-3 py-1.5 text-[13px]"
                     :class="impactFilter === '' ? 'bg-white font-semibold shadow-sm' : 'text-[#6e6e73]'"
-                    @click="setImpactFilter('')">全部 {{ allTotal }}</button>
+                    @click="setImpactFilter('')">全部 {{ allTotalImpacts }}</button>
           </div>
         </div>
       </template>

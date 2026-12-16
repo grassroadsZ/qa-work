@@ -1,0 +1,242 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appadmin/content/popups/info:
+    post:
+      summary: 系统弹窗详情
+      deprecated: false
+      description: >-
+        数据表 popup / popup_trans / popup_user_record。C 端见 POST
+        /api/v1/app/system/popup/current 与 ack。时间字段为 Unix 毫秒。权限位形如
+        POST:/api/v1/admin/appadmin/content/popups/list/page。
+      tags:
+        - AppAdmin/内容/弹窗
+        - AppAdmin/内容/弹窗
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录 token，引用全局变量 appAdminToken
+          required: false
+          example: '{{appAdminToken}}'
+          schema:
+            type: string
+            default: '{{appAdminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  title: 弹窗 id
+              required:
+                - id
+              x-apifox-orders:
+                - id
+            example:
+              id: 12
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：200 成功；失败为 HTTP 状态码（400 业务错误 / 401 未登录 / 403 无权限）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定「成功」，失败为错误文案
+                  data:
+                    type: object
+                    title: 弹窗配置
+                    properties:
+                      id:
+                        type: integer
+                        title: 弹窗 id
+                      name:
+                        type: string
+                        title: 后台配置名称
+                      popupType:
+                        type: integer
+                        title: 1 迎新弹窗 2 运营弹窗
+                      targetType:
+                        type: integer
+                        title: 1 全员 2 新用户（活动期内注册）
+                      jumpType:
+                        type: integer
+                        title: 跳转类型 0无 1原生 2 H5
+                      jumpValue:
+                        type: string
+                        title: 跳转地址
+                      startTime:
+                        type: integer
+                        title: 生效开始（毫秒）
+                      endTime:
+                        type: integer
+                        title: 生效结束（毫秒）
+                      sort:
+                        type: integer
+                        title: 排序，越小越优先
+                      status:
+                        type: integer
+                        title: 0 下架 1 上架
+                      canClose:
+                        type: boolean
+                        title: 是否展示关闭按钮
+                      createdAt:
+                        type: integer
+                        title: 创建时间（毫秒）
+                      updatedAt:
+                        type: integer
+                        title: 更新时间（毫秒）
+                      translations:
+                        type: array
+                        title: 多语言（至少 zh-CN 且含 mainTitle+imageUrl）
+                        items:
+                          type: object
+                          title: 弹窗多语言条目
+                          properties:
+                            language:
+                              type: string
+                              title: >-
+                                语言码，见
+                                i18n.ContentLanguages（zh-CN/zh-HK/en/ja/ko/es/pt-BR/fr/de/ar）
+                            mainTitle:
+                              type: string
+                              title: 主标题
+                            subTitle:
+                              type: string
+                              title: 副标题
+                            buttonText:
+                              type: string
+                              title: 参与按钮文案
+                            closeButtonText:
+                              type: string
+                              title: 关闭按钮文案
+                            imageUrl:
+                              type: string
+                              title: 插图 HTTPS URL
+                            description:
+                              type: string
+                              title: 描述，可空
+                          x-apifox-orders:
+                            - language
+                            - mainTitle
+                            - subTitle
+                            - buttonText
+                            - closeButtonText
+                            - imageUrl
+                            - description
+                    x-apifox-orders:
+                      - id
+                      - name
+                      - popupType
+                      - targetType
+                      - jumpType
+                      - jumpValue
+                      - startTime
+                      - endTime
+                      - sort
+                      - status
+                      - canClose
+                      - createdAt
+                      - updatedAt
+                      - translations
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级时间戳）
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  id: 12
+                  name: 2026新人开户
+                  popupType: 1
+                  targetType: 1
+                  jumpType: 1
+                  jumpValue: open_account_activity
+                  startTime: 1735689600000
+                  endTime: 1767225600000
+                  sort: 10
+                  status: 1
+                  canClose: true
+                  createdAt: 1735689600000
+                  updatedAt: 1735689600000
+                  translations:
+                    - language: zh-CN
+                      mainTitle: 新人开户有礼
+                      subTitle: 完成任务，领股票券和手续费减免额度
+                      buttonText: 立即参与
+                      closeButtonText: 稍后再说
+                      imageUrl: https://cdn.example.com/popup-zh.png
+                      description: ''
+                    - language: zh-HK
+                      mainTitle: 新人開戶有禮
+                      subTitle: 完成任務，領股票券和手續費減免額度
+                      buttonText: 立即參與
+                      closeButtonText: 稍後再說
+                      imageUrl: https://cdn.example.com/popup-hk.png
+                      description: ''
+                    - language: en
+                      mainTitle: Welcome offer
+                      subTitle: Complete tasks to claim rewards
+                      buttonText: Join now
+                      closeButtonText: Later
+                      imageUrl: https://cdn.example.com/popup-en.png
+                      description: ''
+                time: 1789251128
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/内容/弹窗
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-528358016-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -1,0 +1,332 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appsystem/activity/rewards/list:
+    post:
+      summary: 后台奖励复核队列
+      deprecated: false
+      description: >-
+        按任务用户与复核状态筛选，不含证件和设备敏感原文。
+        管理员须具备POST:/api/v1/admin/appsystem/activity/rewards/list权限；管理员身份仅从令牌取得。
+      operationId: ListAppAdminActivityRewards
+      tags:
+        - 邀请与返佣二期/admin/开户活动/奖励复核
+        - 开户活动与邀请/admin/奖励复核
+        - admin/奖励复核
+      parameters:
+        - name: Authorization
+          in: header
+          description: APP 管理员 Bearer 登录令牌；环境变量 {{token}}
+          required: true
+          example: '{{token}}'
+          schema:
+            type: string
+            default: '{{token}}'
+        - name: Accept-Language
+          in: header
+          description: 响应文案语言；环境变量 {{lang}}，缺省使用服务端默认语言
+          required: false
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 后台奖励队列筛选
+              properties:
+                userNo:
+                  type: string
+                  title: 任务用户筛选条件
+                  description: 可选，按触发新人任务的用户编号精确筛选，去首尾空格后不超过64字节。不是审核管理员，也不是按接收人筛选。
+                reviewStatus:
+                  type: string
+                  title: 审核状态筛选
+                  description: 可选：空字符串=全部，HOLD=待复核，CLEAR=已通过，REJECTED=已驳回。
+                  enum:
+                    - ''
+                    - HOLD
+                    - CLEAR
+                    - REJECTED
+                page:
+                  type: integer
+                  title: 页码
+                  description: 可选；不传或0按第1页。合法范围1～100000，负数或超过上限返回400。
+                  format: int64
+                  minimum: 0
+                  maximum: 100000
+                  default: 0
+                  examples:
+                    - 1
+                pageSize:
+                  type: integer
+                  title: 每页数量
+                  description: 可选；不传或0按20条。合法范围1～200，负数或超过上限返回400。
+                  format: int64
+                  minimum: 0
+                  maximum: 200
+                  default: 0
+                  examples:
+                    - 20
+                deliveryStatus:
+                  type: string
+                  title: >-
+                    可选发放状态：ON_HOLD、PENDING、PROCESSING、UNKNOWN、SUCCEEDED、FAILED 或
+                    BLOCKED
+                  description: >-
+                    可选发放状态：ON_HOLD、PENDING、PROCESSING、UNKNOWN、SUCCEEDED、FAILED 或
+                    BLOCKED
+                rewardKey:
+                  type: string
+                  title: 可选奖励项标识，最长 40 字节
+                  description: 可选奖励项标识，最长 40 字节
+              description: 后台奖励队列筛选
+              x-apifox-orders:
+                - userNo
+                - reviewStatus
+                - page
+                - pageSize
+                - deliveryStatus
+                - rewardKey
+            examples:
+              pending:
+                value:
+                  reviewStatus: HOLD
+                  page: 1
+                  pageSize: 20
+                summary: 查询待复核奖励
+              user:
+                value:
+                  userNo: U-100
+                  page: 1
+                  pageSize: 20
+                summary: 按触发任务的用户查询
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应：状态码、说明、业务数据、服务器时间
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 成功为200；失败时与本operation列出的HTTP状态码对应，按code判断请求结果。
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 结果说明
+                    description: 本次请求结果的可展示文案；成功通常为“成功”，失败时给出原因。文案可随语言环境变化，业务判断使用code。
+                  data:
+                    type: object
+                    title: 奖励分页
+                    properties:
+                      list:
+                        type: array
+                        title: 当前页记录列表
+                        description: 本次分页返回的记录；无数据时为空数组或null，客户端均按无记录处理。
+                        items:
+                          type: object
+                          title: 独立奖励当前结果
+                          properties:
+                            bizNo:
+                              type: string
+                              title: 奖励唯一业务号
+                              description: 奖励唯一业务号
+                            taskUserNo:
+                              type: string
+                              title: 触发奖励的新用户编号
+                              description: 所属新人活动任务的用户编号；KOL直邀现金奖的接收人可以与该用户不同。
+                            recipientUserNo:
+                              type: string
+                              title: 奖励实际接收用户编号
+                              description: 券或现金最终发给的用户；本人奖励发给任务用户，KOL直邀奖发给对应邀请人。
+                            rewardKey:
+                              type: string
+                              title: 独立奖励项标识
+                              description: >-
+                                opening_coupon=开户手续费券；deposit_coupon=基础入金券；first_trade_cash=本人首笔交易现金奖；kol_direct_cash=KOL直接邀请人现金奖；kol_source_coupon_N=KOL来源新人的第N档加券，N从1开始。
+                            couponTemplateId:
+                              type: string
+                              title: 优惠券管理模板标识
+                              description: 记录核验时选中的券管理模板。面额、币种、有效期及使用规则由券管理维护；现金奖励此字段为空字符串。
+                            cashAmountUsdt:
+                              type: string
+                              title: 现金奖励金额（USDT）
+                              description: >-
+                                定点十进制字符串，存储精度DECIMAL(32,8)，最多8位小数。券奖励为零；此字段不是券面额，也不表示已到账。
+                              examples:
+                                - '0.00000000'
+                            reviewStatus:
+                              type: string
+                              title: 奖励复核状态
+                              description: >-
+                                HOLD=待人工复核，暂不允许发放；CLEAR=最终复核通过，是否已发放须另看deliveryStatus；REJECTED=最终复核驳回，不允许发放。
+                              enum:
+                                - HOLD
+                                - CLEAR
+                                - REJECTED
+                            deliveryStatus:
+                              type: string
+                              title: 奖励发放状态
+                              description: >-
+                                ON_HOLD待复核；PENDING待发放；PROCESSING处理中；UNKNOWN结果未知，按原业务号回查及受控幂等恢复；SUCCEEDED下游明确成功；FAILED明确失败不自动重发；BLOCKED人工驳回。HTTP200不等于发放成功。
+                              enum:
+                                - ON_HOLD
+                                - PENDING
+                                - PROCESSING
+                                - UNKNOWN
+                                - SUCCEEDED
+                                - FAILED
+                                - BLOCKED
+                            sourceFactNo:
+                              type: string
+                              title: 奖励来源事实编号
+                              description: 用于核对资格的稳定来源单号；开户券为开户单号，入金或交易奖为相应核验事实号。
+                            qualifiedAt:
+                              type: integer
+                              title: 资格达成时间（Unix毫秒）
+                              description: 本奖项条件达成或核验通过的Unix毫秒时间；开户券取开户完成时间，不是实际发券时间。
+                              format: int64
+                              examples:
+                                - 1795051200123
+                            externalRecordNo:
+                              type: string
+                              title: 下游实际发放成功记录号
+                              description: 只有券或资金服务明确成功后才保存的券实例号或入账流水号；未成功为空字符串。
+                            deliveredAt:
+                              type: integer
+                              title: 实际发放成功时间（Unix毫秒）
+                              description: 下游确认成功的Unix毫秒时间；未成功为0，复核通过或待发时不填成功时间。
+                              format: int64
+                              examples:
+                                - 0
+                            failureCode:
+                              type: string
+                              title: 下游明确失败分类
+                              description: 券或资金服务明确发放失败的稳定分类；未确认失败时为空字符串，不包含下游敏感错误原文。
+                            couponType:
+                              type: string
+                              title: 奖励券种
+                              description: >-
+                                奖励记录保存的实际券种：commission_credit为佣金减免券，stock_coupon为股票现金券。与couponTemplateId共同确定券目录；现金奖或未记录券种的历史记录为空字符串，不能按模板编码猜测。
+                              enum:
+                                - commission_credit
+                                - stock_coupon
+                                - ''
+                              examples:
+                                - commission_credit
+                          required:
+                            - bizNo
+                            - taskUserNo
+                            - recipientUserNo
+                            - rewardKey
+                            - couponTemplateId
+                            - cashAmountUsdt
+                            - reviewStatus
+                            - deliveryStatus
+                            - sourceFactNo
+                            - qualifiedAt
+                            - externalRecordNo
+                            - deliveredAt
+                            - failureCode
+                            - couponType
+                          description: 独立奖励当前结果
+                          x-apifox-orders:
+                            - bizNo
+                            - taskUserNo
+                            - recipientUserNo
+                            - rewardKey
+                            - couponTemplateId
+                            - cashAmountUsdt
+                            - reviewStatus
+                            - deliveryStatus
+                            - sourceFactNo
+                            - qualifiedAt
+                            - externalRecordNo
+                            - deliveredAt
+                            - failureCode
+                            - couponType
+                        nullable: true
+                      count:
+                        type: integer
+                        title: 筛选后的总记录数
+                        description: 满足本次全部筛选条件的记录总数，用于分页计算；不是当前页条数。
+                        format: int64
+                        examples:
+                          - 1
+                    required:
+                      - list
+                      - count
+                    description: 筛选后的总数与当前页奖励数据；任务达成、人工复核和真实发放三个结果分别查看。
+                    x-apifox-orders:
+                      - list
+                      - count
+                  time:
+                    type: integer
+                    title: 服务端响应时间（Unix秒）
+                    description: 生成本次响应时的Unix秒时间戳。奖励达成、复核、到账等业务时间字段使用Unix毫秒。
+                    format: int64
+                    examples:
+                      - 1795051300
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                description: code、msg、data、time为本接口文档描述的统一包装。请求参数和响应数据字段各按下方定义解释。
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 邀请与返佣二期/admin/开户活动/奖励复核
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-540375147-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

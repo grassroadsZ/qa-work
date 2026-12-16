@@ -1,0 +1,490 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/settlement/bill/generate/dev:
+    post:
+      summary: RAS 截止时间测试出账（新增）
+      deprecated: false
+      description: >-
+        修改：不新增数据库字段，无需DDL，复用已有统计结束时间和内部JSON快照；请求及响应不变。仅dev/test管理员使用；保持真实转仓扫描、估值及分量完成检查，按截止时间生成可由既有我的收益页面读取的测试账单。测试账单禁止正式结算。
+      operationId: GenerateAppAdminRasCutoffBillDev
+      tags:
+        - AppRas/RAS测试出账-DEV
+        - RAS测试出账
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 截止时间测试出账请求
+              description: 截止时间测试出账请求
+              properties:
+                channelId:
+                  title: 收款渠道ID
+                  description: 大于0，与channelCode只传一个。
+                  type: integer
+                  format: int64
+                  minimum: 1
+                channelCode:
+                  title: 收款渠道号
+                  description: 与channelId只传一个；请替换为独立测试渠道。
+                  type: string
+                  minLength: 1
+                  maxLength: 32
+                  examples:
+                    - '60102'
+                billMonth:
+                  title: 上海时区账单月份
+                  description: 上海时区YYYY-MM，1970年1月及以后；截止时间须在该月内且不能超过当前已结束秒。
+                  type: string
+                  pattern: ^(19[7-9][0-9]|[2-9][0-9]{3})-(0[1-9]|1[0-2])$
+                  examples:
+                    - 2026-11
+                cutoffAt:
+                  title: 包含该秒的统计截止Unix秒
+                  description: 省略或0时取月末、当前已结束秒和已完整扫描秒的最小值。非毫秒；截止范围内的转仓和混合分量仍须完成。
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  default: 0
+              required:
+                - billMonth
+              oneOf:
+                - required:
+                    - channelId
+                  not:
+                    required:
+                      - channelCode
+                - required:
+                    - channelCode
+                  not:
+                    required:
+                      - channelId
+              x-apifox-orders:
+                - channelId
+                - channelCode
+                - billMonth
+                - cutoffAt
+            example:
+              channelCode: '60102'
+              billMonth: 2026-11
+              cutoffAt: 0
+      responses:
+        '200':
+          description: 成功保存测试账单；没有有效明细时仍可返回零金额主账单和0条来源收益，不发起结算申请或支付。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 成功响应 {code,msg,data,time}
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                      - 200
+                    title: 业务响应码
+                    description: 业务响应码
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 响应说明
+                    examples:
+                      - 成功
+                  data:
+                    type: object
+                    title: 本次测试出账结果
+                    properties:
+                      data:
+                        title: 月账单详情
+                        description: 月账单详情
+                        type: object
+                        properties:
+                          id:
+                            title: 月账单 ID
+                            description: 月账单 ID
+                            type: integer
+                            format: int64
+                          channelId:
+                            title: 渠道 ID
+                            description: 渠道 ID
+                            type: integer
+                            format: int64
+                          channelCode:
+                            title: 渠道号
+                            description: 渠道号
+                            type: string
+                          channelName:
+                            title: 渠道名称
+                            description: 渠道名称
+                            type: string
+                          billMonth:
+                            title: 账单月份 yyyy-MM
+                            description: 账单月份 yyyy-MM
+                            type: string
+                          settlementType:
+                            title: 结算类型
+                            description: 结算类型：1人头费、2比例分佣、4混合；3底价保留且不开放保存；查询0表示全部
+                            type: integer
+                            format: int32
+                            enum:
+                              - 0
+                              - 1
+                              - 2
+                              - 3
+                              - 4
+                          packageId:
+                            title: 结算套餐 ID
+                            description: 结算套餐 ID
+                            type: integer
+                            format: int64
+                          packageCode:
+                            title: 结算套餐编码
+                            description: 结算套餐编码
+                            type: string
+                          totalAmountHkd:
+                            title: 分佣总金额 HKD
+                            description: 分佣总金额 HKD
+                            type: string
+                          pendingAmountHkd:
+                            title: 待结算金额 HKD
+                            description: 待结算金额 HKD
+                            type: string
+                          submittedAmountHkd:
+                            title: 已提交金额 HKD
+                            description: 已提交金额 HKD
+                            type: string
+                          settledAmountHkd:
+                            title: 已结算金额 HKD
+                            description: 已结算金额 HKD
+                            type: string
+                          status:
+                            title: 账单状态
+                            description: 账单状态
+                            type: integer
+                            format: int32
+                            enum:
+                              - 1
+                              - 4
+                          statStartedAt:
+                            title: 统计开始时间，Unix 秒
+                            description: 统计开始时间，Unix 秒
+                            type: integer
+                            format: int64
+                          statEndedAt:
+                            title: 统计结束时间，Unix 秒
+                            description: 统计结束时间，Unix 秒
+                            type: integer
+                            format: int64
+                          createdAt:
+                            title: 创建时间，Unix 秒
+                            description: 创建时间，Unix 秒
+                            type: integer
+                            format: int64
+                          updatedAt:
+                            title: 更新时间，Unix 秒
+                            description: 更新时间，Unix 秒
+                            type: integer
+                            format: int64
+                        required:
+                          - id
+                          - channelId
+                          - channelCode
+                          - channelName
+                          - billMonth
+                          - settlementType
+                          - packageId
+                          - packageCode
+                          - totalAmountHkd
+                          - pendingAmountHkd
+                          - submittedAmountHkd
+                          - settledAmountHkd
+                          - status
+                          - statStartedAt
+                          - statEndedAt
+                          - createdAt
+                          - updatedAt
+                        x-apifox-orders:
+                          - id
+                          - channelId
+                          - channelCode
+                          - channelName
+                          - billMonth
+                          - settlementType
+                          - packageId
+                          - packageCode
+                          - totalAmountHkd
+                          - pendingAmountHkd
+                          - submittedAmountHkd
+                          - settledAmountHkd
+                          - status
+                          - statStartedAt
+                          - statEndedAt
+                          - createdAt
+                          - updatedAt
+                      testBill:
+                        type: boolean
+                        enum:
+                          - true
+                        title: 测试账单标记，固定true，禁止正式结算
+                        description: 测试账单标记，固定true，禁止正式结算
+                      cutoffAt:
+                        type: integer
+                        format: int64
+                        title: 实际纳入快照的最后一个Unix秒，包含该秒全部毫秒
+                        description: 实际纳入快照的最后一个Unix秒，包含该秒全部毫秒
+                      detailCount:
+                        type: integer
+                        format: int64
+                        title: 本次快照有效佣金明细条数，包含此前已归账明细
+                        description: 本次快照有效佣金明细条数，包含此前已归账明细
+                      sourceCount:
+                        type: integer
+                        format: int64
+                        title: 本次快照来源收益行数
+                        description: 本次快照来源收益行数
+                    required:
+                      - data
+                      - testBill
+                      - cutoffAt
+                      - detailCount
+                      - sourceCount
+                    description: 本次测试出账结果
+                    x-apifox-orders:
+                      - data
+                      - testBill
+                      - cutoffAt
+                      - detailCount
+                      - sourceCount
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应Unix秒
+                    description: 服务器响应Unix秒
+                  traceId:
+                    type: string
+                    title: 请求追踪标识，可能由网关附加
+                    description: 请求追踪标识，可能由网关附加
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                description: 成功响应 {code,msg,data,time}
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数、环境、扫描或奖励未就绪，以及账单或明细状态冲突
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    title: 业务响应码
+                    description: 业务响应码
+                    type: integer
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 响应说明
+                    examples:
+                      - 参数、环境、扫描或奖励未就绪，以及账单或明细状态冲突
+                  data:
+                    title: 无业务数据
+                    description: 失败时为null
+                    type: object
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应Unix秒
+                    description: 服务器响应Unix秒
+                  traceId:
+                    type: string
+                    title: 请求追踪标识，可能由网关附加
+                    description: 请求追踪标识，可能由网关附加
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                description: 参数、环境、扫描或奖励未就绪，以及账单或明细状态冲突
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 缺少有效管理员Token
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    title: 业务响应码
+                    description: 业务响应码
+                    type: integer
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 响应说明
+                    examples:
+                      - 缺少有效管理员Token
+                  data:
+                    title: 无业务数据
+                    description: 失败时为null
+                    type: object
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应Unix秒
+                    description: 服务器响应Unix秒
+                  traceId:
+                    type: string
+                    title: 请求追踪标识，可能由网关附加
+                    description: 请求追踪标识，可能由网关附加
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                description: 缺少有效管理员Token
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 非管理员、无该路由权限或无全部RAS管理范围
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应 {code,msg,data,time}
+                properties:
+                  code:
+                    title: 业务响应码
+                    description: 业务响应码
+                    type: integer
+                    examples:
+                      - 403
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 响应说明
+                    examples:
+                      - 非管理员、无该路由权限或无全部RAS管理范围
+                  data:
+                    title: 无业务数据
+                    description: 失败时为null
+                    type: object
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应Unix秒
+                    description: 服务器响应Unix秒
+                  traceId:
+                    type: string
+                    title: 请求追踪标识，可能由网关附加
+                    description: 请求追踪标识，可能由网关附加
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                description: 非管理员、无该路由权限或无全部RAS管理范围
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+          headers: {}
+          x-apifox-name: ''
+        '404':
+          description: 网关非dev/test，不注册此路径
+          content:
+            text/plain:
+              schema:
+                type: string
+                title: 网关非dev/test，不注册此路径
+                description: 网关非dev/test，不注册此路径
+              example: 404 page not found
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-change-type: 新增
+      x-apifox-folder: AppRas/RAS测试出账-DEV
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-535207556-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

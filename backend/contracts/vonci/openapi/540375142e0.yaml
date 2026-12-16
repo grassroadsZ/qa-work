@@ -1,0 +1,156 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appsystem/invite/kol/info:
+    post:
+      summary: 查询用户当前KOL身份
+      deprecated: false
+      description: >-
+        查询用户当前KOL身份
+        管理员须具备POST:/api/v1/admin/appsystem/invite/kol/info权限；管理员身份仅从令牌取得。
+      operationId: GetAppSystemAdminKOL
+      tags:
+        - 邀请与返佣二期/admin/开户活动/KOL身份
+        - 开户活动与邀请/admin/KOL身份
+        - admin/KOL身份
+      parameters:
+        - name: Authorization
+          in: header
+          description: APP 管理员 Bearer 登录令牌；环境变量 {{token}}
+          required: true
+          example: '{{token}}'
+          schema:
+            type: string
+            default: '{{token}}'
+        - name: Accept-Language
+          in: header
+          description: 响应文案语言；环境变量 {{lang}}，缺省使用服务端默认语言
+          required: false
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 当前身份查询请求
+              description: 当前身份查询请求
+              properties:
+                userNo:
+                  type: string
+                  title: 目标用户编号
+                  description: 必填，去首尾空格后非空且不超过64字节；表示要查询或维护的用户，不是调用管理员。
+                  maxLength: 64
+                  minLength: 1
+              required:
+                - userNo
+              x-apifox-orders:
+                - userNo
+            examples:
+              current:
+                value:
+                  userNo: U-100
+                summary: 查询用户本人当前身份
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应：状态码、说明、业务数据、服务器时间
+                description: code、msg、data、time为本接口文档描述的统一包装。请求参数和响应数据字段各按下方定义解释。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 成功为200；失败时与本operation列出的HTTP状态码对应，按code判断请求结果。
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 结果说明
+                    description: 本次请求结果的可展示文案；成功通常为“成功”，失败时给出原因。文案可随语言环境变化，业务判断使用code。
+                  data:
+                    type: object
+                    title: 用户本人当前KOL身份
+                    description: 用户本人当前KOL身份
+                    properties:
+                      userNo:
+                        type: string
+                        title: 目标用户编号
+                        description: 目标用户编号
+                      isKol:
+                        type: boolean
+                        title: 本人当前是否为KOL，不代表历史注册来源
+                        description: 本人当前是否为KOL，不代表历史注册来源
+                    required:
+                      - userNo
+                      - isKol
+                    x-apifox-orders:
+                      - userNo
+                      - isKol
+                  time:
+                    type: integer
+                    title: 服务端响应时间（Unix秒）
+                    description: 生成本次响应时的Unix秒时间戳。奖励达成、复核、到账等业务时间字段使用Unix毫秒。
+                    format: int64
+                    examples:
+                      - 1795051300
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 邀请与返佣二期/admin/开户活动/KOL身份
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-540375142-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

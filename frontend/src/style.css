@@ -70,7 +70,11 @@ button, a, input, select, textarea, [role="button"] {
     border-color 240ms var(--ease-spring), opacity 240ms var(--ease-spring),
     transform 240ms var(--ease-spring), box-shadow 240ms var(--ease-spring);
 }
-button:active, [role="button"]:active { transform: scale(0.97); }
+button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active { transform: scale(0.97); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid #0e6b5c;
+  outline-offset: 2px;
+}
 
 .page-enter-active { transition: opacity 240ms var(--ease-spring), transform 240ms var(--ease-spring); }
 .page-leave-active { transition: opacity 150ms var(--ease-spring), transform 150ms var(--ease-spring); }
@@ -133,12 +137,19 @@ main [data-slot="root"], aside .rounded-2xl { border-radius: 16px !important; }
   background: #ffffff !important;
 }
 
-/* 弹窗/抽屉：不超出视口，内容区滚动，页脚常驻可见 */
+/* 弹窗/抽屉：弹窗不超出视口，侧边抽屉（inset-y-0）占满 100dvh 不留底缝，内容区滚动 */
 [role="dialog"][data-slot="content"] {
   max-height: calc(100dvh - 32px) !important;
   display: flex;
   flex-direction: column;
 }
+[role="dialog"][data-slot="content"].inset-y-0 {
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+}
+button:disabled { opacity: 0.48; cursor: not-allowed; }
+.draft-card ol, .fc-list { list-style-type: decimal; }
+.plan-card ul { list-style-type: disc; }
 [role="dialog"][data-slot="content"] > [data-slot="body"] {
   overflow-y: auto;
   min-height: 0;

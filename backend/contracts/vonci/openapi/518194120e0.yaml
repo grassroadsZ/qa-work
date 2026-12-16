@@ -1,0 +1,306 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /market-data/v1/heatmaps:
+    get:
+      summary: 行业热力图
+      deprecated: false
+      description: >-
+        读取 Python 更新器写入 Redis 的行业热力图。APP 请求不会同步调用 Futu/OpenD。业务失败时仍为 HTTP
+        200、code=0；常见 msg：market must be US or HK、market snapshot is not
+        ready、market snapshot is unavailable、market snapshot store is
+        unavailable。
+      operationId: GetMarketDataHeatmap
+      tags:
+        - MarketData/聚合行情快照
+        - 聚合行情快照
+      parameters:
+        - name: market
+          in: query
+          description: 市场代码。仅支持 US（美股）或 HK（港股）。
+          required: true
+          example: US
+          schema:
+            type: string
+            enum:
+              - US
+              - HK
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: 成功返回行业热力图。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/HeatmapResponse'
+                  - $ref: '#/components/schemas/BusinessFailure'
+              examples:
+                '1':
+                  summary: success
+                  value:
+                    code: 1
+                    msg: 操作成功
+                    data:
+                      source: futu
+                      as_of: null
+                      fetched_at: '2026-09-21T03:39:01Z'
+                      expires_at: '2026-09-21T03:44:01Z'
+                      coverage: null
+                      stale: false
+                      resource: heatmap
+                      market: US
+                      payload:
+                        items:
+                          - industry: Semiconductors
+                            change_rate: '1.25'
+                            market_cap: '1000000000'
+                '2':
+                  summary: businessFailure
+                  value:
+                    code: 0
+                    msg: market snapshot is not ready
+                    data: null
+          headers: {}
+          x-apifox-name: HeatmapResponseApiResponse
+      security: []
+      x-apifox-folder: MarketData/聚合行情快照
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518194120-run
+components:
+  schemas:
+    BusinessFailure:
+      type: object
+      description: 业务失败响应。MarketData 保持 HTTP 200，通过 code=0 与 msg 表达参数错误、数据未就绪或存储不可用。
+      required:
+        - code
+        - msg
+        - data
+      properties:
+        code:
+          type: integer
+          description: 业务状态码；失败固定为 0。
+          enum:
+            - 0
+        msg:
+          type: string
+          description: 面向客户端的失败原因。前端应按该字段展示或处理。
+          examples:
+            - market snapshot is not ready
+        data:
+          type: object
+          description: 失败时没有业务数据，固定为 null。
+          x-apifox-orders: []
+          properties: {}
+          x-apifox-ignore-properties: []
+          nullable: true
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    HeatmapResponse:
+      type: object
+      description: MarketData 既有响应信封。成功时 code=1；业务失败可能为 HTTP 200、code=0。
+      properties:
+        code:
+          type: integer
+          description: 业务状态码；本响应 Schema 表示成功结果，固定为 1。
+          enum:
+            - 1
+        msg:
+          type: string
+          description: 业务消息。
+          examples:
+            - 操作成功
+        data:
+          allOf:
+            - $ref: '#/components/schemas/HeatmapData'
+          description: 行业热力图快照数据；快照未就绪或不可用时，业务失败响应的 data 为 null。
+      required:
+        - code
+        - msg
+        - data
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    HeatmapData:
+      allOf:
+        - $ref: '#/components/schemas/SnapshotBase'
+        - type: object
+          description: 行业热力图快照。
+          properties:
+            resource:
+              type: string
+              description: 固定为 heatmap。
+              enum:
+                - heatmap
+            payload:
+              allOf:
+                - $ref: '#/components/schemas/HeatmapPayload'
+              description: 行业热力图板块列表。
+          x-apifox-orders:
+            - resource
+            - payload
+          x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    HeatmapPayload:
+      type: object
+      description: 行业热力图业务数据。
+      properties:
+        items:
+          type: array
+          description: 行业热力图板块列表。
+          items:
+            $ref: '#/components/schemas/HeatmapItem'
+      required:
+        - items
+      x-apifox-orders:
+        - items
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    HeatmapItem:
+      type: object
+      description: 单个行业热力图板块。
+      properties:
+        industry:
+          type: string
+          description: 行业板块名称。
+          examples:
+            - Semiconductors
+        change_rate:
+          type: string
+          description: 板块涨跌幅百分比字符串，精度以供应商快照为准。
+          examples:
+            - '1.25'
+        market_cap:
+          type: string
+          description: 板块市值字符串，单位及精度以供应商快照为准。
+          examples:
+            - '1000000000'
+      required:
+        - industry
+        - change_rate
+        - market_cap
+      x-apifox-orders:
+        - industry
+        - change_rate
+        - market_cap
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    SnapshotBase:
+      type: object
+      description: Python 更新器写入 Redis 的版本化快照元数据；stale 由 Go 在读取时计算。
+      properties:
+        source:
+          type: string
+          description: 快照供应商名称；当前为 futu。
+          examples:
+            - futu
+        resource:
+          type: string
+          description: 快照资源类型。
+          enum:
+            - heatmap
+            - hot_list
+            - rise_fall_distribution
+        market:
+          type: string
+          description: 市场代码。
+          enum:
+            - US
+            - HK
+        as_of:
+          type: string
+          description: 供应商明确提供的市场数据时间；没有时为 null。
+          format: date-time
+          nullable: true
+        fetched_at:
+          type: string
+          description: Python 更新器成功获取并校验快照的 UTC 时间。
+          format: date-time
+        expires_at:
+          type: string
+          description: 业务新鲜度截止 UTC 时间，不等于 Redis 物理过期时间。
+          format: date-time
+        coverage:
+          type: number
+          description: 供应商可提供覆盖率时的数值；当前不可用时为 null。
+          format: double
+          nullable: true
+        stale:
+          type: boolean
+          description: true 表示返回上一份成功快照，不能作为实时行情使用。
+        payload:
+          type: object
+          description: 按资源类型决定的业务数据。
+          x-apifox-orders: []
+          properties: {}
+          x-apifox-ignore-properties: []
+      required:
+        - source
+        - resource
+        - market
+        - fetched_at
+        - expires_at
+        - stale
+        - payload
+      x-apifox-orders:
+        - source
+        - resource
+        - market
+        - as_of
+        - fetched_at
+        - expires_at
+        - coverage
+        - stale
+        - payload
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

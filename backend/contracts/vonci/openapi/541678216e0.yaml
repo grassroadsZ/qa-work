@@ -1,0 +1,453 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/user/invite/kol/rewards/summary:
+    post:
+      summary: 读取本人KOL直邀奖励卡片汇总
+      deprecated: false
+      description: >-
+        使用Authorization: Bearer
+        APP用户令牌，仅从会话获取奖励接收人，不接收用户编号或分页条件。前端按邀请首页viewer.isKol控制当前KOL卡片展示，再单独加载本接口；当前不再是KOL的用户仍可读取本人历史奖励合计。本接口只读取本人奖励聚合及当前公开规则，不查询奖励列表、受邀人资料或好友计数，也不触发核验或发放。成功时完整返回累计金额和当前规则五个字段；奖励聚合、到账凭据、金额或规则不可用时返回HTTP503、code=503、data=null，客户端可重试整个卡片。鉴权基础设施故障、AppSystem
+        RPC不可用或超时同样返回503。不改变资金流水分类或现有流水列表筛选。
+      operationId: getAppKOLInviteRewardSummary
+      tags:
+        - 邀请与返佣二期/app/KOL直邀奖励
+        - 开户活动与邀请返佣/app/KOL直邀奖励
+        - app/KOL直邀奖励
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 本人直邀奖励汇总查询请求
+              description: 空请求，不定义用户编号、账户或分页筛选字段。
+              properties: {}
+              x-apifox-orders: []
+              examples:
+                - {}
+            example: {}
+      responses:
+        '200':
+          description: 汇总查询成功，累计到账金额和当前公开规则完整可用。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应：状态码、结果说明、业务数据、服务器时间
+                description: 使用{code,msg,data,time}包装；time为Unix秒，有有效追踪上下文时另含traceId。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 响应状态码
+                    description: 查询成功为200；失败时与本操作对应HTTP状态一致。
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 结果说明
+                    description: 中文结果文案，业务判断使用code。
+                    examples:
+                      - 成功
+                  data:
+                    type: object
+                    title: 本人KOL直邀奖励卡片汇总
+                    description: 成功时完整返回本人累计实际到账直邀奖励及当前公开规则。任一数据不可用时整次查询返回503，客户端可重试。
+                    required:
+                      - paidTotalUsdt
+                      - currentRewardUsdt
+                      - currentThresholdUsd
+                      - taskDays
+                      - rewardWorkDays
+                    properties:
+                      paidTotalUsdt:
+                        type: string
+                        title: 本人累计实际到账直邀奖励
+                        description: >-
+                          单位USDT，固定8位小数。仅合计当前用户作为接收人的kol_direct_cash、deliveryStatus=SUCCEEDED且原号资金流水和到账时间有效的全部奖励，不受月份或分页影响，与奖励列表的累计到账口径相同。无到账记录为0.00000000；聚合失败、金额无效或到账凭据异常时整次查询返回503。
+                        examples:
+                          - '18.00000000'
+                      currentRewardUsdt:
+                        type: string
+                        title: 当前规则的单次直邀奖励金额
+                        description: >-
+                          当前公开规则配置的每位合格新人的正现金奖励，单位USDT，固定8位小数。仅供当前规则展示，不覆盖历史奖励冻结金额；规则读取失败或配置无效时整次查询返回503。
+                        examples:
+                          - '18.00000000'
+                      currentThresholdUsd:
+                        type: string
+                        title: 当前规则的受邀新人净入金门槛
+                        description: >-
+                          当前公开规则配置的受邀新人净入金门槛，单位USD，正十进制定点字符串。按任务期满核验净入金大于或等于该门槛判断；规则读取失败或配置无效时整次查询返回503。
+                        examples:
+                          - '3000'
+                      taskDays:
+                        type: integer
+                        format: int32
+                        title: 当前规则的新人注册后任务天数
+                        description: 当前公开规则的正任务天数，从新人注册起算，每天固定24小时。规则读取失败或配置无效时整次查询返回503。
+                        minimum: 1
+                        examples:
+                          - 30
+                      rewardWorkDays:
+                        type: integer
+                        format: int32
+                        title: 期满核验通过后的发放工作日数
+                        description: 当前公开规则的期满核验通过后最迟发放工作日数，为正整数。规则读取失败或配置无效时整次查询返回503。
+                        minimum: 1
+                        examples:
+                          - 7
+                    x-apifox-orders:
+                      - paidTotalUsdt
+                      - currentRewardUsdt
+                      - currentThresholdUsd
+                      - taskDays
+                      - rewardWorkDays
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: 本次响应的Unix秒级时间戳。
+                    examples:
+                      - 1795651200
+                  traceId:
+                    type: string
+                    title: 可选的分布式追踪编号
+                    description: 仅在存在有效追踪上下文时返回，用于关联网关日志。
+                    examples:
+                      - '00000000000000000000000000000001'
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              examples:
+                ready:
+                  summary: 累计到账及当前规则均可用
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      paidTotalUsdt: '18.00000000'
+                      currentRewardUsdt: '18.00000000'
+                      currentThresholdUsd: '3000'
+                      taskDays: 30
+                      rewardWorkDays: 7
+                    time: 1795651200
+                noPaidRewards:
+                  summary: 暂无已到账奖励，累计为明确的零
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      paidTotalUsdt: '0.00000000'
+                      currentRewardUsdt: '18.00000000'
+                      currentThresholdUsd: '3000'
+                      taskDays: 30
+                      rewardWorkDays: 7
+                    time: 1795651200
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 请求体JSON格式无效
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应：状态码、结果说明、业务数据、服务器时间
+                description: 使用{code,msg,data,time}包装；time为Unix秒，有有效追踪上下文时另含traceId。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 响应状态码
+                    description: 查询成功为200；失败时与本操作对应HTTP状态一致。
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 结果说明
+                    description: 中文结果文案，业务判断使用code。
+                    examples:
+                      - 请求参数无效
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 本操作失败时固定为null。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: 本次响应的Unix秒级时间戳。
+                    examples:
+                      - 1795651200
+                  traceId:
+                    type: string
+                    title: 可选的分布式追踪编号
+                    description: 仅在存在有效追踪上下文时返回，用于关联网关日志。
+                    examples:
+                      - '00000000000000000000000000000001'
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 400
+                msg: 请求参数无效
+                data: null
+                time: 1795651200
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未认证或APP用户会话已失效
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应：状态码、结果说明、业务数据、服务器时间
+                description: 使用{code,msg,data,time}包装；time为Unix秒，有有效追踪上下文时另含traceId。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 响应状态码
+                    description: 查询成功为200；失败时与本操作对应HTTP状态一致。
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 结果说明
+                    description: 中文结果文案，业务判断使用code。
+                    examples:
+                      - 请先登录
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 本操作失败时固定为null。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: 本次响应的Unix秒级时间戳。
+                    examples:
+                      - 1795651200
+                  traceId:
+                    type: string
+                    title: 可选的分布式追踪编号
+                    description: 仅在存在有效追踪上下文时返回，用于关联网关日志。
+                    examples:
+                      - '00000000000000000000000000000001'
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 401
+                msg: 请先登录
+                data: null
+                time: 1795651200
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 管理员或服务身份不能调用APP用户接口
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应：状态码、结果说明、业务数据、服务器时间
+                description: 使用{code,msg,data,time}包装；time为Unix秒，有有效追踪上下文时另含traceId。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 响应状态码
+                    description: 查询成功为200；失败时与本操作对应HTTP状态一致。
+                    examples:
+                      - 403
+                  msg:
+                    type: string
+                    title: 结果说明
+                    description: 中文结果文案，业务判断使用code。
+                    examples:
+                      - 无权访问
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 本操作失败时固定为null。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: 本次响应的Unix秒级时间戳。
+                    examples:
+                      - 1795651200
+                  traceId:
+                    type: string
+                    title: 可选的分布式追踪编号
+                    description: 仅在存在有效追踪上下文时返回，用于关联网关日志。
+                    examples:
+                      - '00000000000000000000000000000001'
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 403
+                msg: 无权访问
+                data: null
+                time: 1795651200
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: >-
+            奖励聚合、金额或到账凭据异常、规则读取失败或配置无效；鉴权基础设施故障、AppSystem
+            RPC不可用或超时。整次查询失败，不返回部分卡片数据，可重试。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应：状态码、结果说明、业务数据、服务器时间
+                description: 使用{code,msg,data,time}包装；time为Unix秒，有有效追踪上下文时另含traceId。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 响应状态码
+                    description: 查询成功为200；失败时与本操作对应HTTP状态一致。
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 结果说明
+                    description: 中文结果文案，业务判断使用code。
+                    examples:
+                      - 服务暂时不可用
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 本操作失败时固定为null。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间
+                    description: 本次响应的Unix秒级时间戳。
+                    examples:
+                      - 1795651200
+                  traceId:
+                    type: string
+                    title: 可选的分布式追踪编号
+                    description: 仅在存在有效追踪上下文时返回，用于关联网关日志。
+                    examples:
+                      - '00000000000000000000000000000001'
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 503
+                msg: 服务暂时不可用
+                data: null
+                time: 1795651200
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: 邀请与返佣二期/app/KOL直邀奖励
+      x-apifox-status: testing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-541678216-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

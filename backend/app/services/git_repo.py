@@ -1,6 +1,7 @@
 from __future__ import annotations
 import asyncio
 import subprocess
+import time
 from pathlib import Path
 
 _locks: dict[str, asyncio.Lock] = {}
@@ -10,15 +11,35 @@ ASSET_DIRS = ["requirements", "requirement-points", "contracts", "functional-cas
 GITIGNORE = "contracts/*/manifest.json\ncontracts/*/接口索引.md\ncontracts/.*.tmp/\n__pycache__/\n*.pyc\n"
 
 
+class GitRepoError(RuntimeError):
+    """Git 仓库操作异常（与模型调用异常区分，便于前端准确归类提示）。"""
+
+
 def repo_lock(path: str) -> asyncio.Lock:
     return _locks.setdefault(str(Path(path).resolve()), asyncio.Lock())
 
 
 def _git(repo: Path, *args: str) -> str:
-    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} 失败: {r.stderr.strip()}")
-    return r.stdout.strip()
+    # 偶发并发或上次中断残留 index.lock 时做短退避重试，避免整批落盘直接中断
+    last_err = ""
+    for delay in (0.0, 0.2, 0.5, 1.0):
+        if delay:
+            time.sleep(delay)
+        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+        if r.returncode == 0:
+            return r.stdout.strip()
+        last_err = (r.stderr or r.stdout or "").strip()
+        if "index.lock" not in last_err:
+            break
+    cmd = args[0] if args else ""
+    if cmd in ("add", "commit") and len(args) > 5:
+        path_count = len([a for a in args[1:] if a != "--" and not a.startswith("-")])
+        summary = f"（{path_count} 个路径）"
+    elif len(args) > 1:
+        summary = f" {' '.join(args[1:])}"
+    else:
+        summary = ""
+    raise GitRepoError(f"git {cmd}{summary} 失败: {last_err}")
 
 
 def is_clean(repo: Path) -> bool:
@@ -32,7 +53,7 @@ def dirty_files(repo: Path) -> list[str]:
                         "status", "--porcelain", "-z"],
                        capture_output=True, text=True)
     if r.returncode != 0:
-        raise RuntimeError(f"git status 失败: {r.stderr.strip()}")
+        raise GitRepoError(f"git status 失败: {r.stderr.strip()}")
     entries = [e for e in r.stdout.split("\0") if e]
     files, i = [], 0
     while i < len(entries):
@@ -69,11 +90,17 @@ def commit_all(repo: Path, message: str) -> str:
     _git(repo, "commit", "-q", "-m", message)
     return _git(repo, "rev-parse", "HEAD")
 
+
 def commit_paths(repo: Path, message: str, paths: list[str]) -> str:
     """只提交指定路径，避免把工作区无关脏文件一起提交。"""
-    _git(repo, "add", "--", *paths)
+    unique_paths = list(dict.fromkeys(p for p in paths if p))
+    if not unique_paths:
+        return _git(repo, "rev-parse", "HEAD") if (repo / ".git/HEAD").exists() else ""
+    if not (repo / ".git").exists():
+        init_asset_repo(str(repo))
+    _git(repo, "add", "--", *unique_paths)
     staged = _git(repo, "diff", "--cached", "--name-only")
     if not staged:
-        return _git(repo, "rev-parse", "HEAD")
-    _git(repo, "commit", "-q", "-m", message, "--", *paths)
+        return _git(repo, "rev-parse", "HEAD") if (repo / ".git/HEAD").exists() else ""
+    _git(repo, "commit", "-q", "-m", message, "--", *unique_paths)
     return _git(repo, "rev-parse", "HEAD")

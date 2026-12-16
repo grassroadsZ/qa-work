@@ -56,7 +56,7 @@
     <UModal v-model:open="showCreate" title="新建项目" :ui="{ content: 'w-[min(448px,calc(100vw-32px))] max-w-none' }">
       <template #body>
         <div class="flex flex-col gap-4">
-          <UFormField label="项目名" required><UInput v-model="form.name" class="w-full" /></UFormField>
+          <UFormField label="项目名" required><UInput v-model="form.name" class="w-full" placeholder="如：交易大赛 V1.1" @keyup.enter="create" /></UFormField>
           <UFormField label="资产仓库路径（可选）"
                       help="存需求/功能用例/接口用例/接口库/知识库的 Git 仓库。留空自动创建到 ~/qa-work-assets/项目名/；填相对路径按你的主目录解析。">
             <UInput v-model="form.asset_repo_path" placeholder="留空自动创建到 ~/qa-work-assets/项目名/" class="w-full" />
@@ -65,8 +65,8 @@
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton color="neutral" variant="outline" @click="showCreate = false">取消</UButton>
-          <UButton color="primary" @click="create">创建</UButton>
+          <UButton color="neutral" variant="outline" :disabled="savingProject" @click="showCreate = false">取消</UButton>
+          <UButton color="primary" :loading="savingProject" :disabled="!form.name.trim()" @click="create">创建</UButton>
         </div>
       </template>
     </UModal>
@@ -74,7 +74,7 @@
     <UModal v-model:open="showEdit" title="编辑项目" :ui="{ content: 'w-[min(448px,calc(100vw-32px))] max-w-none' }">
       <template #body>
         <div class="flex flex-col gap-4">
-          <UFormField label="项目名" required><UInput v-model="editForm.name" class="w-full" /></UFormField>
+          <UFormField label="项目名" required><UInput v-model="editForm.name" class="w-full" @keyup.enter="saveEdit" /></UFormField>
           <UFormField label="资产仓库路径" required
                       help="改路径会在新目录初始化资产结构，旧目录保留不动（资产不会自动迁移）。相对路径按你的主目录解析。">
             <UInput v-model="editForm.asset_repo_path" class="w-full" />
@@ -83,8 +83,8 @@
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton color="neutral" variant="outline" @click="showEdit = false">取消</UButton>
-          <UButton color="primary" @click="saveEdit">保存</UButton>
+          <UButton color="neutral" variant="outline" :disabled="savingProject" @click="showEdit = false">取消</UButton>
+          <UButton color="primary" :loading="savingProject" :disabled="!editForm.name.trim()" @click="saveEdit">保存</UButton>
         </div>
       </template>
     </UModal>
@@ -112,7 +112,7 @@ import AppSidebar from './components/AppSidebar.vue'
 
 const route = useRoute()
 const projects = ref([]), showCreate = ref(false), showEdit = ref(false), aiMode = ref(''), drawerOpen = ref(false)
-const projectsLoaded = ref(false)
+const projectsLoaded = ref(false), savingProject = ref(false)
 // 首帧同步恢复上次选中项目，刷新/切换不再闪「请先选择项目」；列表回来后校验有效性
 const pid = ref(Number(localStorage.getItem('pid')) || null)
 const form = ref({ name: '', asset_repo_path: '' })
@@ -167,13 +167,18 @@ function onProject(v) {
   localStorage.setItem('pid', v); localStorage.setItem('pid_explicit', '1')
 }
 async function create() {
+  if (savingProject.value) return
+  const name = form.value.name.trim()
+  if (!name) { message.warning('请填写项目名'); return }
+  savingProject.value = true
   try {
-    const p = await api.createProject(form.value)
+    const p = await api.createProject({ name, asset_repo_path: form.value.asset_repo_path.trim() })
     showCreate.value = false; pid.value = p.id
     localStorage.setItem('pid', p.id); localStorage.setItem('pid_explicit', '1')
     form.value = { name: '', asset_repo_path: '' }
     message.success(`项目已创建，资产仓库：${p.asset_repo_path}`); load()
   } catch (e) { message.error(errText(e)) }
+  finally { savingProject.value = false }
 }
 function openEdit() {
   const p = currentProject.value
@@ -182,13 +187,18 @@ function openEdit() {
   showEdit.value = true
 }
 async function saveEdit() {
+  if (savingProject.value) return
+  const name = editForm.value.name.trim()
+  if (!name) { message.warning('请填写项目名'); return }
+  savingProject.value = true
   try {
-    const p = await api.updateProject(pid.value, editForm.value)
+    const p = await api.updateProject(pid.value, { name, asset_repo_path: editForm.value.asset_repo_path.trim() })
     showEdit.value = false
     message.success(`项目已更新，资产仓库：${p.asset_repo_path}`); load()
   } catch (e) { message.error(errText(e)) }
+  finally { savingProject.value = false }
 }
 onMounted(load)
 // 设置页改完配置切页时刷新 mock/real 徽标
-watch(() => route.path, async () => { aiMode.value = (await api.health()).ai_mode })
+watch(() => route.path, async () => { try { aiMode.value = (await api.health()).ai_mode } catch { /* 静默忽略短暂网络波动 */ } })
 </script>

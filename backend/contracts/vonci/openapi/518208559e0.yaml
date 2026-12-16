@@ -1,0 +1,200 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/data/channel/list:
+    post:
+      summary: 查询RAS渠道统计
+      deprecated: false
+      description: ''
+      operationId: ListAppAdminRasChannelStats
+      tags:
+        - AppAdmin/RAS/RAS数据看板
+        - RAS数据看板
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListRasChannelStatsReq'
+      responses:
+        '200':
+          description: 成功响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListRasChannelStatsResp'
+          headers: {}
+          x-apifox-name: ListRasChannelStatsResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS数据看板
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518208559-run
+components:
+  schemas:
+    ListRasChannelStatsReq:
+      type: object
+      description: 查询 RAS 渠道统计请求。
+      properties:
+        paging:
+          $ref: '#/components/schemas/Paging'
+        channelLevel:
+          type: integer
+          format: int32
+          description: 渠道层级：1 一级，2 二级。
+        channelKeyword:
+          type: string
+          description: 渠道号或名称关键字。
+        managerAdminId:
+          type: integer
+          format: int64
+          description: 客户经理管理员 ID。
+      x-apifox-orders:
+        - paging
+        - channelLevel
+        - channelKeyword
+        - managerAdminId
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    Paging:
+      type: object
+      properties:
+        page:
+          type: integer
+          format: int64
+          description: 页码；小于等于 0 时按 1 处理，上限 100000。
+          examples:
+            - 1
+        size:
+          type: integer
+          format: int64
+          description: 每页数量；小于等于 0 时默认 20，上限 100。
+          examples:
+            - 20
+      x-apifox-orders:
+        - page
+        - size
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ListRasChannelStatsResp:
+      type: object
+      description: 查询 RAS 渠道统计响应。
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/RasChannelStatsItem'
+          description: 渠道统计列表。
+        count:
+          type: integer
+          format: int64
+          description: 符合筛选条件的总数。
+      x-apifox-orders:
+        - list
+        - count
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasChannelStatsItem:
+      type: object
+      description: RAS 渠道统计记录。
+      properties:
+        channelId:
+          type: integer
+          format: int64
+          description: 渠道 ID。
+        channelCode:
+          type: string
+          description: 渠道号。
+        channelName:
+          type: string
+          description: 渠道名称。
+        channelLevel:
+          type: integer
+          format: int32
+          description: 渠道层级。
+        managerAdminId:
+          type: integer
+          format: int64
+          description: 客户经理管理员 ID。
+        customerCount:
+          type: integer
+          format: int64
+          description: 归因客户数。
+        openAccountCount:
+          type: integer
+          format: int64
+          description: 开户客户数。
+        depositAmountHkd:
+          type: string
+          description: 累计入金 HKD。
+        transferAmountHkd:
+          type: string
+          description: 累计转仓 HKD。
+        tradeAmountHkd:
+          type: string
+          description: 累计交易 HKD；交易域接入前保持现有表内值。
+        commissionAmountHkd:
+          type: string
+          description: 累计分佣 HKD。
+        assetNetValueHkd:
+          type: string
+          description: 资产净值 HKD。
+      x-apifox-orders:
+        - channelId
+        - channelCode
+        - channelName
+        - channelLevel
+        - managerAdminId
+        - customerCount
+        - openAccountCount
+        - depositAmountHkd
+        - transferAmountHkd
+        - tradeAmountHkd
+        - commissionAmountHkd
+        - assetNetValueHkd
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

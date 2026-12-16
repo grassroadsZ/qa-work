@@ -1,0 +1,244 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /market-data/v1/news:
+    get:
+      summary: 资讯列表
+      deprecated: false
+      description: >-
+        从 MySQL 查询已完成详情采集的资讯；APP 查询不会访问 iTick。业务失败时仍为 HTTP 200、code=0；常见
+        msg：language is required、limit must be between 1 and 50、news language is
+        not enabled、invalid news cursor、news store is unavailable。
+      operationId: ListMarketDataNews
+      tags:
+        - MarketData/资讯
+        - 资讯
+      parameters:
+        - name: language
+          in: query
+          description: 资讯内容语言，不是市场代码。必须是 MARKETDATA_NEWS_LANGUAGES 已启用的语言；测试环境当前为 hk。
+          required: true
+          example: hk
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: 单页返回条数，默认 20，范围 1 到 50。
+          required: false
+          example: 20
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: cursor
+          in: query
+          description: >-
+            首次进入或下拉刷新：不传 cursor；上拉加载：原样传回 next_cursor。上一页响应中的
+            next_cursor；必须原样回传，不应自行解析或拼装。
+          required: false
+          example: eyJwIjoxNzg5NjkxMzE2LCJpIjo0Mn0
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: 成功返回资讯列表。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/NewsListResponse'
+                  - $ref: '#/components/schemas/BusinessFailure'
+              examples:
+                '1':
+                  summary: success
+                  value:
+                    code: 1
+                    msg: 操作成功
+                    data:
+                      list:
+                        - id: MNA123456789
+                          title: 资讯标题
+                          summary: 资讯摘要
+                          published_at: 1789691316
+                          provider_name: Gelonghui
+                      next_cursor: eyJwIjoxNzg5NjkxMzE2LCJpIjo0Mn0
+                '2':
+                  summary: businessFailure
+                  value:
+                    code: 0
+                    msg: news language is not enabled
+                    data: null
+          headers: {}
+          x-apifox-name: NewsListResponseApiResponse
+      security: []
+      x-apifox-folder: MarketData/资讯
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518194123-run
+components:
+  schemas:
+    BusinessFailure:
+      type: object
+      description: 业务失败响应。MarketData 保持 HTTP 200，通过 code=0 与 msg 表达参数错误、数据未就绪或存储不可用。
+      required:
+        - code
+        - msg
+        - data
+      properties:
+        code:
+          type: integer
+          description: 业务状态码；失败固定为 0。
+          enum:
+            - 0
+        msg:
+          type: string
+          description: 面向客户端的失败原因。前端应按该字段展示或处理。
+          examples:
+            - market snapshot is not ready
+        data:
+          type: object
+          description: 失败时没有业务数据，固定为 null。
+          x-apifox-orders: []
+          properties: {}
+          x-apifox-ignore-properties: []
+          nullable: true
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    NewsListResponse:
+      type: object
+      description: MarketData 既有响应信封。成功时 code=1；业务失败可能为 HTTP 200、code=0。
+      properties:
+        code:
+          type: integer
+          description: 业务状态码；本响应 Schema 表示成功结果，固定为 1。
+          enum:
+            - 1
+        msg:
+          type: string
+          description: 业务消息。
+          examples:
+            - 操作成功
+        data:
+          allOf:
+            - $ref: '#/components/schemas/NewsListData'
+          description: 已完成详情采集的资讯列表和下一页游标。
+      required:
+        - code
+        - msg
+        - data
+      x-apifox-orders:
+        - code
+        - msg
+        - data
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    NewsListData:
+      type: object
+      description: 资讯列表结果。
+      properties:
+        list:
+          type: array
+          description: 已完成详情采集且未隐藏的资讯列表。
+          items:
+            $ref: '#/components/schemas/NewsListItem'
+        next_cursor:
+          type: string
+          description: 下一页游标；空字符串表示没有下一页。客户端必须原样回传。
+          examples:
+            - eyJwIjoxNzg5NjkxMzE2LCJpIjo0Mn0
+      required:
+        - list
+        - next_cursor
+      x-apifox-orders:
+        - list
+        - next_cursor
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    NewsListItem:
+      type: object
+      description: 资讯列表中的单篇文章摘要。
+      properties:
+        id:
+          type: string
+          description: MarketData 生成的稳定公开 ID；用于详情查询，不是供应商文章 ID。
+          examples:
+            - MNA123456789
+        title:
+          type: string
+          description: 资讯标题。
+        summary:
+          type: string
+          description: 资讯摘要。
+        published_at:
+          type: integer
+          description: 资讯发布时间，UTC Unix 秒。
+          format: int64
+          examples:
+            - 1789691316
+        provider_name:
+          type: string
+          description: 资讯来源名称；APP 响应不返回来源原文链接。
+          examples:
+            - Gelonghui
+      required:
+        - id
+        - title
+        - summary
+        - published_at
+        - provider_name
+      x-apifox-orders:
+        - id
+        - title
+        - summary
+        - published_at
+        - provider_name
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

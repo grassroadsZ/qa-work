@@ -1,0 +1,677 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/fee-collection/setting/save:
+    post:
+      summary: 保存结算周期设置
+      deprecated: false
+      description: >-
+        先读取当前设置，再整体保存；cycleType、runAt、weekday、monthDay、autoSend、effectiveAt
+        均须提交。新值覆盖唯一全局设置，不保留历史版本。effectiveAt
+        位于未来时，到达前暂停新归集和新自动提交，在途核对继续。自动提交开关也通过本接口整体保存。
+
+
+        鉴权：Authorization: Bearer <管理员令牌>，并按当前路由校验 role.apis 权限。请求使用
+        Content-Type: application/json。
+
+
+        设置生效后，后台每轮调度为本次截止时点前已确认、未绑定且未锁价的明细提前补业务时点历史价，不等待当前周期结束。到自动执行时间仍先补漏，再绑定已结束周期内满足条件的明细；缺价保留后续重试，已锁定快照不重算。
+      operationId: SaveAppAdminAssetSettlementSetting
+      tags:
+        - AppAdmin/结算管理/结算任务列表/结算周期设置
+        - 结算管理/结算任务列表/结算周期设置
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 保存全局周期请求
+              description: >-
+                整体覆盖唯一设置，不能只提交 autoSend；未变字段也要回传。首次联调建议保持
+                autoSend=false，确认钱包路线和任务后再独立保存开启。
+              properties:
+                cycleType:
+                  type: string
+                  title: 结算周期
+                  description: >-
+                    自动归集按上海时区Asia/Shanghai划分业务窗口：HOUR小时、DAY自然日、WEEK周一开始的自然周、MONTH自然月。手动触发固定按所选自然日DAY建单，不等待该全局周期结束或runAt；仍须到达effectiveAt生效边界。
+                  enum:
+                    - HOUR
+                    - DAY
+                    - WEEK
+                    - MONTH
+                  examples:
+                    - DAY
+                runAt:
+                  type: string
+                  title: 自动归集执行时间
+                  description: >-
+                    上海时区 HH:mm。HOUR 的小时位必须为 00，只使用分钟位；DAY 在窗口结束日该时刻执行；WEEK
+                    在下一周指定 weekday 执行；MONTH 在次月指定 monthDay
+                    执行。手动触发不等待本时刻，仍要求周期完整。本字段控制自动建单绑定，不限制提前补历史价；例如HOUR下00:19表示每小时第19分钟处理上一完整小时及更早待处理周期。
+                  pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+                  examples:
+                    - '02:15'
+                weekday:
+                  type: integer
+                  title: 周执行星期
+                  description: 取值 1–7，1 为周一、7 为周日；仅 WEEK 使用，但保存任何周期都必须传合法值。
+                  format: int32
+                  minimum: 1
+                  maximum: 7
+                  examples:
+                    - 1
+                monthDay:
+                  type: integer
+                  title: 月执行日
+                  description: 取值 1–31；仅 MONTH 使用，执行月份不足该日时取当月最后一天；保存其他周期也必须传合法值。
+                  format: int32
+                  minimum: 1
+                  maximum: 31
+                  examples:
+                    - 1
+                autoSend:
+                  type: boolean
+                  title: 全局自动提交开关
+                  description: >-
+                    必填布尔值，必须显式传 true 或
+                    false；整体覆盖全局自动提交开关。统一结算新任务的全局开关。关闭后继续建单但停止新自动提交；开启后还需任务生成时已具备自动资格及当前路线有效。开启不会补授历史积压任务自动资格，不阻断在途查询、回调和人工核对。
+                  examples:
+                    - false
+                effectiveAt:
+                  type: integer
+                  title: 周期生效边界
+                  description: >-
+                    必填 Unix 毫秒，必须大于 0，且为上海时区所选周期起点：整点、自然日零点、周一零点或每月 1
+                    日零点。接受过去的合法边界；保存后立即替换唯一设置。未来边界到达前暂停新归集领取及新自动提交，在途核对继续。
+                  format: int64
+                  minimum: 1
+                  examples:
+                    - 1796659200000
+                remark:
+                  type: string
+                  title: 全局设置备注
+                  description: 可选，最多 500 个有效字符；省略或空串清空原备注，修改时需要保留则回传当前值。
+                  maxLength: 500
+                  examples:
+                    - 联调阶段关闭自动提交
+              required:
+                - cycleType
+                - runAt
+                - weekday
+                - monthDay
+                - autoSend
+                - effectiveAt
+              x-apifox-orders:
+                - cycleType
+                - runAt
+                - weekday
+                - monthDay
+                - autoSend
+                - effectiveAt
+                - remark
+              examples:
+                - cycleType: DAY
+                  runAt: '02:15'
+                  weekday: 1
+                  monthDay: 1
+                  autoSend: false
+                  effectiveAt: 1796659200000
+                  remark: 联调阶段关闭自动提交
+            examples:
+              main:
+                value:
+                  cycleType: DAY
+                  runAt: '02:15'
+                  weekday: 1
+                  monthDay: 1
+                  autoSend: false
+                  effectiveAt: 1796659200000
+                  remark: 联调阶段关闭自动提交
+                summary: 本步骤联调请求（标识和地址均为虚构示例）
+      responses:
+        '200':
+          description: 保存结算周期设置成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 成功统一响应 {code,msg,data,time}
+                description: 保存结算周期设置接口的成功统一响应，data 按本接口实际结构展开。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 成功固定为 200；这里只表示本接口处理成功，钱包是否结清以 data 中的发送状态为准。
+                    format: int32
+                    enum:
+                      - 200
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 成功时为“成功”。
+                    examples:
+                      - 成功
+                  data:
+                    type: object
+                    title: 全局结算设置
+                    description: 唯一全局周期与自动提交设置。查询缺少记录时返回 configured=false 的默认草稿；前端据此提示待配置。
+                    properties:
+                      configured:
+                        type: boolean
+                        title: 是否已保存全局设置
+                        description: >-
+                          true 表示设置已落库；false
+                          表示只返回默认草稿，不创建设置。已保存不代表已到生效时间，也不代表钱包路线已授权。
+                        examples:
+                          - true
+                      cycleType:
+                        type: string
+                        title: 结算周期
+                        description: >-
+                          自动归集按上海时区Asia/Shanghai划分业务窗口：HOUR小时、DAY自然日、WEEK周一开始的自然周、MONTH自然月。手动触发固定按所选自然日DAY建单，不等待该全局周期结束或runAt；仍须到达effectiveAt生效边界。
+                        enum:
+                          - HOUR
+                          - DAY
+                          - WEEK
+                          - MONTH
+                        examples:
+                          - DAY
+                      runAt:
+                        type: string
+                        title: 自动归集执行时间
+                        description: >-
+                          上海时区 HH:mm。HOUR 的小时位必须为 00，只使用分钟位；DAY 在窗口结束日该时刻执行；WEEK
+                          在下一周指定 weekday 执行；MONTH 在次月指定 monthDay
+                          执行。手动触发不等待本时刻，仍要求周期完整。本字段控制自动建单绑定，不限制提前补历史价；例如HOUR下00:19表示每小时第19分钟处理上一完整小时及更早待处理周期。
+                        pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+                        examples:
+                          - '02:15'
+                      weekday:
+                        type: integer
+                        title: 周执行星期
+                        description: 取值 1–7，1 为周一、7 为周日；仅 WEEK 使用，但保存任何周期都必须传合法值。
+                        format: int32
+                        minimum: 1
+                        maximum: 7
+                        examples:
+                          - 1
+                      monthDay:
+                        type: integer
+                        title: 月执行日
+                        description: 取值 1–31；仅 MONTH 使用，执行月份不足该日时取当月最后一天；保存其他周期也必须传合法值。
+                        format: int32
+                        minimum: 1
+                        maximum: 31
+                        examples:
+                          - 1
+                      autoSend:
+                        type: boolean
+                        title: 全局自动提交开关
+                        description: >-
+                          统一结算新任务的全局开关。关闭后继续建单但停止新自动提交；开启后还需任务生成时已具备自动资格及当前路线有效。开启不会补授历史积压任务自动资格，不阻断在途查询、回调和人工核对。
+                        examples:
+                          - false
+                      effectiveAt:
+                        type: integer
+                        title: 周期生效边界
+                        description: >-
+                          Unix 毫秒。已保存值大于 0，必须为上海时区对应周期起点：整点、自然日零点、周一零点或每月 1
+                          日零点；未配置草稿为
+                          0。保存后替换唯一设置，未来边界到达前暂停新归集领取和新自动提交，不沿用旧设置继续生成。
+                        format: int64
+                        examples:
+                          - 1796659200000
+                      remark:
+                        type: string
+                        title: 全局设置备注
+                        description: 已保存的设置说明；空串表示无备注。
+                        examples:
+                          - 联调阶段关闭自动提交
+                      updatedAt:
+                        type: integer
+                        title: 设置最后保存时间
+                        description: >-
+                          Unix 毫秒；未配置草稿为 0。仅供展示，不是并发控制版本号；与任务、明细、钱包配置返回的秒级
+                          updatedAt 不同。
+                        format: int64
+                        examples:
+                          - 1796840100000
+                    required:
+                      - configured
+                      - cycleType
+                      - runAt
+                      - weekday
+                      - monthDay
+                      - autoSend
+                      - effectiveAt
+                      - remark
+                      - updatedAt
+                    x-apifox-orders:
+                      - configured
+                      - cycleType
+                      - runAt
+                      - weekday
+                      - monthDay
+                      - autoSend
+                      - effectiveAt
+                      - remark
+                      - updatedAt
+                    examples:
+                      - configured: true
+                        cycleType: DAY
+                        runAt: '02:15'
+                        weekday: 1
+                        monthDay: 1
+                        autoSend: false
+                        effectiveAt: 1796659200000
+                        remark: 联调阶段关闭自动提交
+                        updatedAt: 1796840100000
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 200
+                    msg: 成功
+                    data:
+                      configured: true
+                      cycleType: DAY
+                      runAt: '02:15'
+                      weekday: 1
+                      monthDay: 1
+                      autoSend: false
+                      effectiveAt: 1796659200000
+                      remark: 联调阶段关闭自动提交
+                      updatedAt: 1796840100000
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 本步骤成功结果
+                  value:
+                    code: 200
+                    msg: 成功
+                    data:
+                      configured: true
+                      cycleType: DAY
+                      runAt: '02:15'
+                      weekday: 1
+                      monthDay: 1
+                      autoSend: false
+                      effectiveAt: 1796659200000
+                      remark: 联调阶段关闭自动提交
+                      updatedAt: 1796840100000
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数错误或当前业务条件不满足。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 400错误统一响应 {code,msg,data,time}
+                description: 参数错误或当前业务条件不满足；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 400，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 400
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - 执行时间必须为 HH:mm
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 400
+                    msg: 执行时间必须为 HH:mm
+                    data: null
+                    time: 1796840100
+              examples:
+                case1:
+                  summary: 执行时间非法
+                  value:
+                    code: 400
+                    msg: 执行时间必须为 HH:mm
+                    data: null
+                    time: 1796840100
+                case2:
+                  summary: 周期边界非法
+                  value:
+                    code: 400
+                    msg: 配置生效时间必须为上海时区整周期边界
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 管理员令牌缺失、无效或会话已失效。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 401错误统一响应 {code,msg,data,time}
+                description: 管理员令牌缺失、无效或会话已失效；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 401，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 401
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - 请先登录
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 401
+                    msg: 请先登录
+                    data: null
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 管理员令牌缺失、无效或会话已失效
+                  value:
+                    code: 401
+                    msg: 请先登录
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无该路由操作权限或管理员未满足谷歌验证器绑定要求。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 403错误统一响应 {code,msg,data,time}
+                description: 无该路由操作权限或管理员未满足谷歌验证器绑定要求；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 403，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 403
+                    examples:
+                      - 403
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - 接口权限不足
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 403
+                    msg: 接口权限不足
+                    data: null
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 无该路由操作权限或管理员未满足谷歌验证器绑定要求
+                  value:
+                    code: 403
+                    msg: 接口权限不足
+                    data: null
+                    time: 1796840100
+                googleBinding:
+                  summary: 管理员未绑定谷歌验证器
+                  value:
+                    code: 403
+                    msg: 请先绑定谷歌验证器
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 下游 RPC 不可用或调用超时。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 503错误统一响应 {code,msg,data,time}
+                description: 下游 RPC 不可用或调用超时；仍使用统一包装，data=null。
+                properties:
+                  code:
+                    type: integer
+                    title: 响应状态码
+                    description: 本错误响应为 503，与本次 HTTP 状态一致；前端必须读取状态码，不能仅匹配 msg 文案。
+                    format: int32
+                    enum:
+                      - 503
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 当前错误的可展示说明；可能按语言设置本地化或因脱敏而替换为通用文案，不能据文案推断钱包已失败或可以重发。
+                    examples:
+                      - 服务暂时不可用
+                  data:
+                    type: object
+                    title: 失败业务数据
+                    description: 失败时固定返回 null，不返回部分业务对象；此前资金动作是否已执行需按任务原号查询，不能由 null 推断已回滚。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: Unix 秒，网关生成本次响应的服务器时间；不是业务发生时间或钱包确认时间。
+                    format: int64
+                    examples:
+                      - 1796840100
+                  traceId:
+                    type: string
+                    title: 可选链路追踪编号
+                    description: 有有效链路上下文时返回，供排查并关联服务日志；无追踪上下文时整个字段省略，不保证每次都有。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+                examples:
+                  - code: 503
+                    msg: 服务暂时不可用
+                    data: null
+                    time: 1796840100
+              examples:
+                main:
+                  summary: 下游 RPC 不可用或调用超时
+                  value:
+                    code: 503
+                    msg: 服务暂时不可用
+                    data: null
+                    time: 1796840100
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/结算管理/结算任务列表/结算周期设置
+      x-apifox-status: testing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-546787031-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

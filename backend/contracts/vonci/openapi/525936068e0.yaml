@@ -1,0 +1,14 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/stock/interest/income:
+    post:
+      summary: 收益列表
+      deprecated: false
+      description: |-
+        HKD 港股市场 USD 美股市场
+
+        返回：

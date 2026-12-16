@@ -1,0 +1,313 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/tables/competition-follow-strategy/find:
+    get:
+      summary: 查询
+      deprecated: false
+      description: 竞赛-跟单策略表。返回里已带 columns。传 id 可以看单条。
+      tags:
+        - Admin/交易员管理/跟单策略记录
+        - Admin/交易员管理/跟单策略记录
+      parameters:
+        - name: page
+          in: query
+          description: 页码，从 1 开始
+          required: false
+          schema:
+            type: integer
+            title: 页码，从 1 开始
+            examples:
+              - 1
+        - name: pageSize
+          in: query
+          description: 每页条数
+          required: false
+          schema:
+            type: integer
+            title: 每页条数
+            examples:
+              - 20
+        - name: id
+          in: query
+          description: 主键 id
+          required: false
+          schema:
+            type: integer
+            title: 主键 id
+        - name: beginTime
+          in: query
+          description: 创建时间起，unix 秒
+          required: false
+          schema:
+            type: integer
+            title: 创建时间起，unix 秒
+        - name: endTime
+          in: query
+          description: 创建时间止，unix 秒
+          required: false
+          schema:
+            type: integer
+            title: 创建时间止，unix 秒
+        - name: fields
+          in: query
+          description: 导出字段，逗号分隔
+          required: false
+          schema:
+            type: string
+            title: 导出字段，逗号分隔
+        - name: competitionId
+          in: query
+          description: 赛事 id
+          required: false
+          schema:
+            type: integer
+            title: 赛事 id
+        - name: userId
+          in: query
+          description: 跟单用户 id
+          required: false
+          schema:
+            type: integer
+            title: 跟单用户 id
+        - name: uid
+          in: query
+          description: 用户 UID，精确
+          required: false
+          schema:
+            type: string
+            title: 用户 UID，精确
+        - name: traderId
+          in: query
+          description: 带单员用户 id
+          required: false
+          schema:
+            type: integer
+            title: 带单员用户 id
+        - name: followMode
+          in: query
+          description: 方式：1 自动跟单，2 信号订阅
+          required: false
+          schema:
+            type: integer
+            title: 方式：1 自动跟单，2 信号订阅
+        - name: status
+          in: query
+          description: 状态：1 运行中，2 暂停买入，3 止损停止，4 止盈停止，5 已停止
+          required: false
+          schema:
+            type: integer
+            title: 状态：1 运行中，2 暂停买入，3 止损停止，4 止盈停止，5 已停止
+        - name: Authorization
+          in: header
+          description: 登录接口返回的 authorization，前面加上 Bearer 和一个空格
+          required: false
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+            title: 登录令牌
+        - name: Language
+          in: header
+          description: 语言
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+            title: 语言
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应消息
+                    examples:
+                      - success
+                  data:
+                    type: object
+                    properties:
+                      list:
+                        type: array
+                        title: 列表
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                              title: 主键ID
+                            createdAt:
+                              type: integer
+                              title: 创建时间
+                            updatedAt:
+                              type: integer
+                              title: 更新时间
+                            competitionId:
+                              type: integer
+                              title: 锁定本季身份时的赛事ID
+                            userId:
+                              type: integer
+                              title: 用户ID
+                            uid:
+                              type: string
+                              title: 用户UID
+                            traderId:
+                              type: integer
+                              title: 带单员用户ID
+                            followMode:
+                              type: integer
+                              title: 方式：1-自动跟单 2-信号订阅
+                            status:
+                              type: integer
+                              title: 1-运行中 2-手动暂停买入 3-止损停止 4-止盈停止  5-手动停止
+                            usdAmount:
+                              type: string
+                              title: 美元专用资金，信号订阅为0，美元上限
+                            hkdAmount:
+                              type: string
+                              title: 港币专用资金，信号订阅为0，港币上限
+                            maxSlippage:
+                              type: string
+                              title: 最高滑点百分比，偏离源成交价超过则本笔不下单
+                            followQtyMode:
+                              type: string
+                              title: 跟单百分比：按实际成交股数的百分比
+                            syncSell:
+                              type: boolean
+                              title: 是否同步卖出对应持仓
+                            profitRate:
+                              type: string
+                              title: 整体止盈百分比 0未设置
+                            lossRate:
+                              type: string
+                              title: 整体止损百分比，0未设置
+                            cancelTimeoutSecond:
+                              type: integer
+                              title: 未成交超时撤单秒数，NULL=一直挂单
+                            minBuyUsd:
+                              type: string
+                              title: 单笔买入最小USD，不含费用，NULL不限
+                            maxBuyUsd:
+                              type: string
+                              title: 单笔买入最大USD，不含费用，NULL不限
+                            minBuyHkd:
+                              type: string
+                              title: 单笔买入最小HKD，不含费用，NULL不限
+                            maxBuyHkd:
+                              type: string
+                              title: 单笔买入最大HKD，不含费用，NULL不限
+                            riskProfitRate:
+                              type: string
+                              title: 触发风控停止时的收益率
+                            stoppedAt:
+                              type: integer
+                              title: 停止或取消订阅时间
+                            remark:
+                              type: string
+                              title: 备注
+                          x-apifox-orders:
+                            - id
+                            - createdAt
+                            - updatedAt
+                            - competitionId
+                            - userId
+                            - uid
+                            - traderId
+                            - followMode
+                            - status
+                            - usdAmount
+                            - hkdAmount
+                            - maxSlippage
+                            - followQtyMode
+                            - syncSell
+                            - profitRate
+                            - lossRate
+                            - cancelTimeoutSecond
+                            - minBuyUsd
+                            - maxBuyUsd
+                            - minBuyHkd
+                            - maxBuyHkd
+                            - riskProfitRate
+                            - stoppedAt
+                            - remark
+                      total:
+                        type: integer
+                        title: 总条数
+                      page:
+                        type: integer
+                        title: 页码
+                      pageSize:
+                        type: integer
+                        title: 每页条数
+                      columns:
+                        type: array
+                        title: 字段元数据
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              title: 结构体字段名
+                            json:
+                              type: string
+                              title: JSON 字段名
+                            column:
+                              type: string
+                              title: 数据库列名
+                            comment:
+                              type: string
+                              title: 字段说明
+                          x-apifox-orders:
+                            - field
+                            - json
+                            - column
+                            - comment
+                    x-apifox-orders:
+                      - list
+                      - total
+                      - page
+                      - pageSize
+                      - columns
+                  time:
+                    type: integer
+                    title: 服务器时间
+                required:
+                  - code
+                  - msg
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/交易员管理/跟单策略记录
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536340806-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

@@ -1,0 +1,71 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/public/login/vonci:
+    post:
+      summary: 通过code换取token
+      deprecated: false
+      description: ''
+      tags:
+        - App/授权登录
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+            example: |-
+              {
+                  "code": "e67671c40366" // 通过vonci的/api/v1/app/third/oauth2/authorize接口获取code带入  线上前端通过app传参过来
+              }
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  authorization: >-
+                    eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoiYXBwX3VzZXIiLCJ1c2VySWQiOjIsIm9wZW5JZCI6IjlhZDkwZTZiYTQzOWY5Y2VmNzg1N2EzNmQ4ZDc1OTA4IiwidWlkIjoiMzUwOTY0MTUwNiIsInBsYXRmb3JtIjoid2ViIiwiZXhwIjoxNzk0NTU2OTk0LCJpYXQiOjE3OTQ0NzA1OTQsImp0aSI6IlVlVEhKdEtidEFadDA4RWxOTmduXzNBIn0.T8QqNWLFgqL18Yrxm3yNFq_8wY0M6qQZewAjthOOZ5A
+                  expiresAt: 1794556994
+                  isOpen: true
+                  nickName: User 3509641506
+                  openId: 9ad90e6ba439f9cef7857a36d8d75908
+                  platform: web
+                  tokenType: Bearer
+                  uid: '3509641506'
+                time: 1794470594
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: App/授权登录
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-536093676-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

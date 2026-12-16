@@ -1,0 +1,385 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/ras/profile/get:
+    post:
+      summary: 新增：查询个人中心
+      deprecated: false
+      description: >-
+        仅接受渠道工作台 Token。当前渠道、账号、层级和手机号均从 Token
+        与实时状态取得；客户经理和收费套餐名为受限服务端聚合结果。\n\n鉴权：请求头 `Authorization: Bearer
+        <渠道Token>`。在 Apifox 的认证设置中选择 Bearer Token 后只填写渠道Token本身。
+      operationId: GetAppRasPortalProfile
+      tags:
+        - AppRas/个人中心
+        - 个人中心
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: false
+          example: ''
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: 个人中心请求
+              description: 空对象；禁止传递任何身份或资源 ID。
+              type: object
+              additionalProperties: false
+              x-apifox-orders: []
+              examples:
+                - {}
+              properties: {}
+            examples: {}
+      responses:
+        '200':
+          description: 成功：统一包装的个人中心资料。
+          content:
+            application/json:
+              schema:
+                title: 成功响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: 业务响应码，成功固定200。
+                    type: integer
+                    examples:
+                      - 200
+                  msg:
+                    description: 响应说明。
+                    type: string
+                    examples:
+                      - 成功
+                  data:
+                    title: 个人中心资料
+                    description: 当前登录渠道的只读资料。
+                    type: object
+                    properties:
+                      account:
+                        title: 渠道工作台账号展示资料
+                        type: object
+                        properties:
+                          channelAccountId:
+                            description: 渠道工作台账号ID，仅展示。
+                            type: integer
+                            format: int64
+                            examples:
+                              - 174
+                          channelId:
+                            description: 当前登录账号绑定的渠道ID。
+                            type: integer
+                            format: int64
+                            examples:
+                              - 5524
+                          channelCode:
+                            description: 渠道号。
+                            type: string
+                            examples:
+                              - '4'
+                          channelName:
+                            description: 渠道名称。
+                            type: string
+                            examples:
+                              - 测试渠道
+                          channelLevel:
+                            description: 渠道层级：1一级、2二级。
+                            type: integer
+                            format: int32
+                            enum:
+                              - 1
+                              - 2
+                            examples:
+                              - 1
+                          parentChannelId:
+                            description: 上级渠道ID；一级为0。
+                            type: integer
+                            format: int64
+                            examples:
+                              - 0
+                          mobileMasked:
+                            description: 预留手机号脱敏展示。
+                            type: string
+                            examples:
+                              - 178****7271
+                        additionalProperties: false
+                        x-apifox-orders:
+                          - channelAccountId
+                          - channelId
+                          - channelCode
+                          - channelName
+                          - channelLevel
+                          - parentChannelId
+                          - mobileMasked
+                      contactName:
+                        description: 当前渠道联系人姓名，仅当前渠道可见。
+                        type: string
+                        examples:
+                          - 张三
+                      emailMasked:
+                        description: 渠道邮箱脱敏值。
+                        type: string
+                        examples:
+                          - z***n@example.com
+                      gender:
+                        description: 性别展示值：男、女或空字符串。
+                        type: string
+                        examples:
+                          - 男
+                      managerName:
+                        description: 客户经理名称；历史关联缺失时为空字符串。
+                        type: string
+                        examples:
+                          - 客户经理甲
+                      contactAddress:
+                        description: 渠道联系地址。
+                        type: string
+                        examples:
+                          - 香港中环
+                      walletAddress:
+                        description: 本渠道自有收款钱包地址，只读。
+                        type: string
+                        examples:
+                          - 0x123...
+                      network:
+                        description: 已配置收款网络。
+                        type: string
+                        examples:
+                          - BSC
+                      usChargePackageName:
+                        description: 美股客户收费套餐名称；关联缺失时为空字符串。
+                        type: string
+                        examples:
+                          - 美股交易收费套餐
+                      hkChargePackageName:
+                        description: 港股客户收费套餐名称；关联缺失时为空字符串。
+                        type: string
+                        examples:
+                          - 港股交易收费套餐
+                      settlementPackageName:
+                        description: RAS 结算套餐名称；未配置或历史缺失时为空字符串。
+                        type: string
+                        examples:
+                          - 混合结算套餐
+                      settlementType:
+                        description: RAS结算类型：0未配置、1固定、2比例、4混合。
+                        type: integer
+                        format: int32
+                        enum:
+                          - 0
+                          - 1
+                          - 2
+                          - 4
+                        examples:
+                          - 4
+                      settlementCycle:
+                        description: 结算周期展示值，格式 yyyy-MM-dd 至 yyyy-MM-dd；资料不完整时为空字符串。
+                        type: string
+                        examples:
+                          - 2026-01-01 至 2028-01-01
+                      inviteCode:
+                        description: 当前渠道邀请码。
+                        type: string
+                        examples:
+                          - I21
+                    additionalProperties: false
+                    x-apifox-orders:
+                      - account
+                      - contactName
+                      - emailMasked
+                      - gender
+                      - managerName
+                      - contactAddress
+                      - walletAddress
+                      - network
+                      - usChargePackageName
+                      - hkChargePackageName
+                      - settlementPackageName
+                      - settlementType
+                      - settlementCycle
+                      - inviteCode
+                  time:
+                    description: 响应时间，Unix秒。
+                    type: integer
+                    format: int64
+                    examples:
+                      - 1793610000
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 请求体不是对象或包含未知字段。
+          content:
+            application/json:
+              schema:
+                title: 参数错误响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码。
+                    type: integer
+                    examples:
+                      - 400
+                  msg:
+                    description: 错误说明。
+                    type: string
+                  data:
+                    description: 失败数据，固定为空。
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒。
+                    type: integer
+                    format: int64
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 渠道会话失效、撤销或被新登录替换。
+          content:
+            application/json:
+              schema:
+                title: 未认证响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码。
+                    type: integer
+                    examples:
+                      - 401
+                  msg:
+                    description: 错误说明。
+                    type: string
+                  data:
+                    description: 失败数据，固定为空。
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒。
+                    type: integer
+                    format: int64
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 普通用户、管理员或无权渠道身份调用。
+          content:
+            application/json:
+              schema:
+                title: 无权限响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码。
+                    type: integer
+                    examples:
+                      - 403
+                  msg:
+                    description: 错误说明。
+                    type: string
+                  data:
+                    description: 失败数据，固定为空。
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒。
+                    type: integer
+                    format: int64
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: RAS 本地资料、客户经理或收费套餐依赖暂时不可用。
+          content:
+            application/json:
+              schema:
+                title: 服务不可用响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码。
+                    type: integer
+                    examples:
+                      - 503
+                  msg:
+                    description: 错误说明。
+                    type: string
+                    examples:
+                      - 个人中心资料暂时不可用
+                  data:
+                    description: 失败数据，固定为空。
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒。
+                    type: integer
+                    format: int64
+                additionalProperties: false
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppRas/个人中心
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-531460902-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

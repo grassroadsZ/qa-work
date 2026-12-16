@@ -1,0 +1,291 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/tables/competition-trader-apply-audit/find:
+    get:
+      summary: 查询
+      deprecated: false
+      description: >-
+        每次审核通过或驳回写一条，记下当时的审核人、审核时间、审核原因、身份证明和联系方式。同一条申请只有一条。按 userId 或 uid
+        看这个用户的历次审核。列表按 id 从新到旧。返回里已带 columns，userId 后面有 uid。
+      tags:
+        - Admin/交易员管理/审核快照
+        - Admin/交易员管理/审核快照
+      parameters:
+        - name: page
+          in: query
+          description: 页码，从 1 开始
+          required: false
+          schema:
+            type: integer
+            title: 页码，从 1 开始
+            examples:
+              - 1
+        - name: pageSize
+          in: query
+          description: 每页条数
+          required: false
+          schema:
+            type: integer
+            title: 每页条数
+            examples:
+              - 20
+        - name: id
+          in: query
+          description: 主键 id
+          required: false
+          schema:
+            type: integer
+            title: 主键 id
+        - name: beginTime
+          in: query
+          description: 创建时间起，unix 秒
+          required: false
+          schema:
+            type: integer
+            title: 创建时间起，unix 秒
+        - name: endTime
+          in: query
+          description: 创建时间止，unix 秒
+          required: false
+          schema:
+            type: integer
+            title: 创建时间止，unix 秒
+        - name: fields
+          in: query
+          description: 导出字段，逗号分隔
+          required: false
+          schema:
+            type: string
+            title: 导出字段，逗号分隔
+        - name: userId
+          in: query
+          description: 用户 id
+          required: false
+          schema:
+            type: integer
+            title: 用户 id
+        - name: uid
+          in: query
+          description: 用户 UID，精确
+          required: false
+          schema:
+            type: string
+            title: 用户 UID，精确
+        - name: applyId
+          in: query
+          description: 申请 id
+          required: false
+          schema:
+            type: integer
+            title: 申请 id
+        - name: applyType
+          in: query
+          description: 申请类型：1 新申请，2 资料变更，3 恢复资格
+          required: false
+          schema:
+            type: integer
+            title: 申请类型：1 新申请，2 资料变更，3 恢复资格
+        - name: auditStatus
+          in: query
+          description: 审核状态：1 通过，2 驳回
+          required: false
+          schema:
+            type: integer
+            title: 审核状态：1 通过，2 驳回
+        - name: auditorId
+          in: query
+          description: 历史审核人 id
+          required: false
+          schema:
+            type: integer
+            title: 历史审核人 id
+        - name: Authorization
+          in: header
+          description: 登录接口返回的 authorization，前面加上 Bearer 和一个空格
+          required: false
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+            title: 登录令牌
+        - name: Language
+          in: header
+          description: 语言
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+            title: 语言
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应消息
+                    examples:
+                      - success
+                  data:
+                    type: object
+                    properties:
+                      list:
+                        type: array
+                        title: 列表
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                              title: 主键ID
+                            createdAt:
+                              type: integer
+                              title: 创建时间
+                            updatedAt:
+                              type: integer
+                              title: 更新时间
+                            applyId:
+                              type: integer
+                              title: 申请ID
+                            userId:
+                              type: integer
+                              title: 用户ID
+                            uid:
+                              type: string
+                              title: 用户UID
+                            applyType:
+                              type: integer
+                              title: 1-新申请 2-资料变更 3-恢复资格
+                            realName:
+                              type: string
+                              title: 真实姓名，仅内部审核
+                            contactEmail:
+                              type: string
+                              title: 联系邮箱，仅内部审核
+                            countryCode:
+                              type: string
+                              title: 手机区号，仅内部审核
+                            mobile:
+                              type: string
+                              title: 手机号，仅内部审核
+                            contact:
+                              type: string
+                              title: 联系方式汇总，仅内部审核
+                            identityProof:
+                              type: string
+                              title: 身份证明文件地址，仅内部审核
+                            professionalProof:
+                              type: string
+                              title: 专业证明材料地址，仅内部审核
+                            auditStatus:
+                              type: integer
+                              title: 1通过 2驳回
+                            auditorId:
+                              type: integer
+                              title: 历史审核人ID
+                            auditTime:
+                              type: integer
+                              title: 历史审核时间
+                            auditReason:
+                              type: string
+                              title: 历史审核原因
+                          x-apifox-orders:
+                            - id
+                            - createdAt
+                            - updatedAt
+                            - applyId
+                            - userId
+                            - uid
+                            - applyType
+                            - realName
+                            - contactEmail
+                            - countryCode
+                            - mobile
+                            - contact
+                            - identityProof
+                            - professionalProof
+                            - auditStatus
+                            - auditorId
+                            - auditTime
+                            - auditReason
+                      total:
+                        type: integer
+                        title: 总条数
+                      page:
+                        type: integer
+                        title: 页码
+                      pageSize:
+                        type: integer
+                        title: 每页条数
+                      columns:
+                        type: array
+                        title: 字段元数据
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              title: 结构体字段名
+                            json:
+                              type: string
+                              title: JSON 字段名
+                            column:
+                              type: string
+                              title: 数据库列名
+                            comment:
+                              type: string
+                              title: 字段说明
+                          x-apifox-orders:
+                            - field
+                            - json
+                            - column
+                            - comment
+                    x-apifox-orders:
+                      - list
+                      - total
+                      - page
+                      - pageSize
+                      - columns
+                  time:
+                    type: integer
+                    title: 服务器时间
+                required:
+                  - code
+                  - msg
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/交易员管理/审核快照
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-545565267-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

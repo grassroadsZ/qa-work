@@ -1,0 +1,145 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/lead/holding-positions:
+    get:
+      summary: 我的带单持仓
+      deprecated: false
+      description: ''
+      tags:
+        - App/apis/跟单/我的带单
+      parameters:
+        - name: pageNum
+          in: query
+          description: ''
+          required: false
+          example: '1'
+          schema:
+            type: string
+        - name: pageSize
+          in: query
+          description: ''
+          required: false
+          example: '10'
+          schema:
+            type: string
+        - name: market
+          in: query
+          description: US美股、HK港股
+          required: false
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      pageNum:
+                        type: integer
+                      pageSize:
+                        type: integer
+                      total:
+                        type: string
+                      list:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            stockName:
+                              type: string
+                              title: 股票名称
+                            stockCode:
+                              type: string
+                              title: 股票代码
+                            stockImage:
+                              type: string
+                              title: 股票图片
+                            quantity:
+                              type: string
+                              title: 持仓数量
+                            marketValue:
+                              type: integer
+                              title: 市值
+                            averageCost:
+                              type: string
+                              title: 平均成本
+                            netProfit:
+                              type: 'null'
+                              title: 持仓收益
+                          x-apifox-orders:
+                            - stockName
+                            - stockCode
+                            - stockImage
+                            - quantity
+                            - marketValue
+                            - averageCost
+                            - netProfit
+                    required:
+                      - pageNum
+                      - pageSize
+                      - total
+                      - list
+                    x-apifox-orders:
+                      - pageNum
+                      - pageSize
+                      - total
+                      - list
+                  time:
+                    type: integer
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  totalPendingUSD: '0'
+                  pendingHKD: '0'
+                  pendingUSD: '0'
+                  totalSettledUSD: '0'
+                time: 1794929705
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: App/apis/跟单/我的带单
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-538433438-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

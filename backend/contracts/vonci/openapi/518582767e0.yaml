@@ -1,0 +1,231 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/appadmin/push/campaigns/cancel:
+    post:
+      summary: 取消草稿或待发送活动（修改）
+      deprecated: false
+      description: 草稿或待发送状态可取消；发送中和终态活动返回 canceled=false。
+      tags:
+        - AppAdmin/推送/手动活动
+        - 管理端/推送/手动活动
+      parameters:
+        - name: Authorization
+          in: header
+          description: 格式：Bearer <token>。
+          required: true
+          example: ''
+          schema:
+            type: string
+            title: 管理端 Bearer 登录令牌。
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 活动编号请求。
+              properties:
+                campaignId:
+                  type: integer
+                  format: int64
+                  title: 活动编号。
+              required:
+                - campaignId
+              x-apifox-orders:
+                - campaignId
+            example:
+              campaignId: 1001
+      responses:
+        '200':
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一成功响应：code 为业务码 200；msg 为结果说明；data 为取消结果；time 为服务器 Unix 秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务码；200 表示成功。
+                  msg:
+                    type: string
+                    title: 业务结果说明。
+                  data:
+                    type: object
+                    title: 取消结果。
+                    properties:
+                      canceled:
+                        type: boolean
+                        title: 是否实际取消成功。
+                    required:
+                      - canceled
+                    x-apifox-orders:
+                      - canceled
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数、状态或版本校验失败。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：code 为业务错误码；msg 为已脱敏失败原因；data 固定为 null；time 为服务器 Unix
+                  秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 业务错误码。
+                  msg:
+                    type: string
+                    title: 已脱敏错误说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录、登录态失效或身份凭证无效。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：HTTP 401；code 为身份或权限错误码；msg 为已脱敏失败原因；data 固定为 null；time
+                  为服务器 Unix 秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 身份认证业务错误码。
+                  msg:
+                    type: string
+                    title: 已脱敏的认证失败说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 当前管理员没有该接口的 role.apis 权限。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: >-
+                  统一失败响应：HTTP 403；code 为身份或权限错误码；msg 为已脱敏失败原因；data 固定为 null；time
+                  为服务器 Unix 秒时间戳。
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                    title: 接口权限业务错误码。
+                  msg:
+                    type: string
+                    title: 已脱敏的权限不足说明。
+                  data:
+                    title: 失败时固定为 null。
+                    type: 'null'
+                  time:
+                    type: integer
+                    format: int64
+                    title: 服务器响应时间，Unix 秒。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAdmin/推送/手动活动
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518582767-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

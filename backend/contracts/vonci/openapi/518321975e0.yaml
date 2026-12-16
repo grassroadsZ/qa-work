@@ -1,0 +1,139 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/orders:
+    post:
+      summary: 创建订单-市价单
+      deprecated: false
+      description: "传参\n字段\t类型\t必填\t说明\nmarket\tstring\t是\tHK、US\nsymbol\tstring\t是\t证券代码\nside\tint32\t是\t1 买入、2 卖出\norderType\tint32\t是\t1 限价、2 市价\nprice\tstring\t是\t限价必填且 >0；市价忽略（图里传 \"0\" 可以）\nquantity\tstring\t是\t数量，正数，十进制字符串\ncurrency\tstring\t是\tHKD，美股务必传 USD\noutsideRth\tuint32\t否\t1 允许盘前盘后、2 不允许；默认 2\n\n返回：\n3001,可用余额不足"
+      tags:
+        - AppCounter/订单
+      parameters:
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+        - name: Accept-Language
+          in: header
+          description: ''
+          required: true
+          example: zh-CN
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: '{{appToken}}'
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                market:
+                  type: string
+                symbol:
+                  type: string
+                side:
+                  type: integer
+                orderType:
+                  type: integer
+                price:
+                  type: string
+                quantity:
+                  type: string
+                currency:
+                  type: string
+                outsideRth:
+                  type: integer
+                cashCouponId:
+                  type: integer
+              required:
+                - market
+                - symbol
+                - side
+                - orderType
+                - price
+                - quantity
+                - currency
+                - outsideRth
+                - cashCouponId
+              x-apifox-orders:
+                - market
+                - symbol
+                - side
+                - orderType
+                - price
+                - quantity
+                - currency
+                - outsideRth
+                - cashCouponId
+            example:
+              market: HK
+              symbol: '00700'
+              side: 2
+              orderType: 2
+              price: '0'
+              quantity: '100'
+              currency: HKD
+              outsideRth: 2
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+                x-apifox-orders: []
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppCounter/订单
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518321975-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

@@ -1,0 +1,153 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/i18n/translate:
+    post:
+      summary: 翻译
+      deprecated: false
+      description: 登录即可调用，不校验菜单权限。成功和失败都返回，失败时 text 是原文。内部会记一条翻译记录，不提供查询。
+      tags:
+        - Admin/通用接口/翻译
+        - Admin/通用接口/翻译
+      parameters:
+        - name: Authorization
+          in: header
+          description: 登录接口返回的 authorization，前面加上 Bearer 和一个空格
+          required: false
+          example: Bearer {{Authorization}}
+          schema:
+            type: string
+            default: Bearer {{Authorization}}
+            title: 登录令牌
+        - name: Language
+          in: header
+          description: 语言
+          required: false
+          example: en
+          schema:
+            type: string
+            default: en
+            title: 语言
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sourceLang:
+                  type: string
+                  title: 源语言。zh-CN、zh-HK、en、ja、ko、es、pt-BR、fr、de、ar
+                targetLangs:
+                  type: array
+                  title: 目标语言，取值同 sourceLang。空则译成除源语言外的全部语言
+                  items:
+                    type: string
+                    title: 目标语言
+                items:
+                  type: array
+                  title: 待翻译字段，1 到 50 条
+                  items:
+                    type: object
+                    properties:
+                      fieldCode:
+                        type: string
+                        title: 字段码，如 title、content。同一请求里不能重复
+                      text:
+                        type: string
+                        title: 源语言正文
+                    required:
+                      - fieldCode
+                      - text
+                    x-apifox-orders:
+                      - fieldCode
+                      - text
+              required:
+                - sourceLang
+                - items
+              x-apifox-orders:
+                - sourceLang
+                - targetLangs
+                - items
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应消息
+                    examples:
+                      - success
+                  data:
+                    type: object
+                    properties:
+                      list:
+                        type: array
+                        title: 按字段和目标语言展开
+                        items:
+                          type: object
+                          properties:
+                            fieldCode:
+                              type: string
+                              title: 对应请求里的字段码
+                            lang:
+                              type: string
+                              title: 目标语言
+                            text:
+                              type: string
+                              title: 译文。失败时回源文
+                            translated:
+                              type: boolean
+                              title: false 表示这一条没有译成目标语言
+                            errMsg:
+                              type: string
+                              title: 失败时为失败原因。成功时为空
+                          x-apifox-orders:
+                            - fieldCode
+                            - lang
+                            - text
+                            - translated
+                            - errMsg
+                    x-apifox-orders:
+                      - list
+                  time:
+                    type: integer
+                    title: 服务器时间
+                required:
+                  - code
+                  - msg
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: Admin/通用接口/翻译
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/9024664/apis/api-537661886-run
+components:
+  schemas: {}
+  securitySchemes:
+    BearerAuth:
+      type: jwt
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        有效用户登录 JWT。请求头 Authorization: Bearer <token>；Apifox 建议环境变量 token，Bearer
+        Token 值只填 {{token}} 本身，不重复填写 Bearer。
+servers: []
+security: []

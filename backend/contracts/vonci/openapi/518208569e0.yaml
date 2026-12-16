@@ -1,0 +1,244 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/settlement/apply/pay:
+    post:
+      summary: 确认RAS结算申请打款
+      deprecated: false
+      description: ''
+      operationId: PayAppAdminRasSettlementApply
+      tags:
+        - AppAdmin/RAS/RAS分佣审核
+        - RAS分佣审核
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayRasSettlementApplyReq'
+      responses:
+        '200':
+          description: 成功响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RasSettlementApplyInfoResp'
+          headers: {}
+          x-apifox-name: RasSettlementApplyInfoResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS分佣审核
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518208569-run
+components:
+  schemas:
+    PayRasSettlementApplyReq:
+      type: object
+      description: 确认 RAS 结算申请打款请求。
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 申请 ID。
+        paymentVoucher:
+          type: string
+          description: 付款凭证。
+        remark:
+          type: string
+          description: 付款备注。
+      x-apifox-orders:
+        - id
+        - paymentVoucher
+        - remark
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasSettlementApplyInfoResp:
+      type: object
+      description: RAS 结算申请详情响应。
+      properties:
+        data:
+          $ref: '#/components/schemas/RasSettlementApplyItem'
+      x-apifox-orders:
+        - data
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasSettlementApplyItem:
+      type: object
+      description: RAS 结算申请记录。
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 申请 ID。
+        applyNo:
+          type: string
+          description: 申请单号。
+        channelId:
+          type: integer
+          format: int64
+          description: 渠道 ID。
+        channelCode:
+          type: string
+          description: 渠道号。
+        channelName:
+          type: string
+          description: 渠道名称。
+        billIds:
+          type: string
+          description: 账单 ID 列表。
+        billMonths:
+          type: string
+          description: 账单月份列表。
+        settlementType:
+          type: integer
+          format: int32
+          description: 结算类型。
+        packageCode:
+          type: string
+          description: 套餐编码。
+        accountType:
+          type: integer
+          format: int32
+          description: 收款账户类型。
+        bankCardNoMasked:
+          type: string
+          description: 脱敏银行卡号。
+        walletAddress:
+          type: string
+          description: 钱包地址。
+        walletChain:
+          type: string
+          description: 钱包主网。
+        payeeName:
+          type: string
+          description: 收款人姓名。
+        applyAmountHkd:
+          type: string
+          description: 申请金额 HKD。
+        rateHkdToUsdt:
+          type: string
+          description: HKD 兑 USDT 汇率。
+        applyAmountUsdt:
+          type: string
+          description: 申请金额 USDT。
+        status:
+          type: integer
+          format: int32
+          description: 申请状态。
+        applyAt:
+          type: integer
+          format: int64
+          description: 申请时间，Unix 秒。
+        applyAdminId:
+          type: integer
+          format: int64
+          description: 申请管理员 ID。
+        reviewAdminId:
+          type: integer
+          format: int64
+          description: 审核管理员 ID。
+        reviewAt:
+          type: integer
+          format: int64
+          description: 审核时间，Unix 秒。
+        reviewRemark:
+          type: string
+          description: 审核备注。
+        paidAdminId:
+          type: integer
+          format: int64
+          description: 付款管理员 ID。
+        paidAt:
+          type: integer
+          format: int64
+          description: 付款时间，Unix 秒。
+        paymentVoucher:
+          type: string
+          description: 付款凭证。
+        paymentRemark:
+          type: string
+          description: 付款备注。
+        createdAt:
+          type: integer
+          format: int64
+          description: 创建时间，Unix 秒。
+        updatedAt:
+          type: integer
+          format: int64
+          description: 更新时间，Unix 秒。
+      x-apifox-orders:
+        - id
+        - applyNo
+        - channelId
+        - channelCode
+        - channelName
+        - billIds
+        - billMonths
+        - settlementType
+        - packageCode
+        - accountType
+        - bankCardNoMasked
+        - walletAddress
+        - walletChain
+        - payeeName
+        - applyAmountHkd
+        - rateHkdToUsdt
+        - applyAmountUsdt
+        - status
+        - applyAt
+        - applyAdminId
+        - reviewAdminId
+        - reviewAt
+        - reviewRemark
+        - paidAdminId
+        - paidAt
+        - paymentVoucher
+        - paymentRemark
+        - createdAt
+        - updatedAt
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

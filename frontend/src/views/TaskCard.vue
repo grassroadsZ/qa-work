@@ -53,9 +53,9 @@
           <div class="question-input">
             <UInput v-model="answers[q.id]" class="w-full" placeholder="填写回答（确认时一并提交）" />
           </div>
-          <UButton v-if="q.suggested_default" color="success" variant="outline" size="sm"
+          <UButton v-if="q.severity !== 'high' && q.suggested_default" color="neutral" variant="outline" size="sm"
                    @click="answers[q.id] = q.suggested_default">
-            采纳建议：{{ q.suggested_default }}</UButton>
+            填入参考：{{ q.suggested_default }}</UButton>
         </div>
       </div>
 

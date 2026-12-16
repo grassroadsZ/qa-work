@@ -20,8 +20,9 @@
                  class="-my-1 shrink-0 px-1 text-[#c0392b]"
                  :disabled="!pid" aria-label="删除项目" title="删除项目" @click="$emit('remove')" />
       </div>
-      <USelect :model-value="pid" :items="projectOptions" placeholder="选择项目" class="w-full"
-               @update:model-value="$emit('update:pid', $event)" />
+      <USelect :model-value="projectOptions.some(o => o.value === pid) ? pid : null"
+               :items="projectOptions" :placeholder="projectOptions.length ? '选择项目' : '加载项目中…'"
+               class="w-full" @update:model-value="$emit('update:pid', $event)" />
       <div v-if="assetPath" class="mt-2 flex items-start gap-1">
         <p class="min-w-0 flex-1 truncate font-mono text-[11px] leading-relaxed text-[#6e6e73]"
            :title="assetPath">资产仓库：{{ assetPath }}</p>
@@ -60,7 +61,7 @@
 
 <script setup>
 import { ref } from 'vue'
-import { message } from '../ui'
+import { message, copyText } from '../ui'
 const props = defineProps({
   pid: { type: [Number, null], default: null },
   projectOptions: { type: Array, default: () => [] },
@@ -71,14 +72,8 @@ const props = defineProps({
 defineEmits(['update:pid', 'create', 'remove', 'edit', 'navigate'])
 const copied = ref(false)
 async function copyAssetPath() {
-  try {
-    await navigator.clipboard.writeText(props.assetPath)
-  } catch {  // 非安全上下文（http 隧道）无 clipboard API，走临时 textarea 兜底
-    const ta = document.createElement('textarea')
-    ta.value = props.assetPath
-    document.body.appendChild(ta); ta.select()
-    document.execCommand('copy'); ta.remove()
-  }
+  const ok = await copyText(props.assetPath)
+  if (!ok) { message.error('复制失败，请手动选中路径复制'); return }
   copied.value = true
   message.success('资产仓库路径已复制')
   setTimeout(() => { copied.value = false }, 1600)

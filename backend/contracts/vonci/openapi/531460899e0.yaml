@@ -1,0 +1,287 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/ras/earnings/entries:
+    post:
+      summary: 新增：查询来源月度收益明细
+      deprecated: false
+      description: >-
+        先按sourceBillId做来源行与主账单授权，再按收款渠道、来源渠道和归账月查询未作废明细。\n\n鉴权：请求头
+        `Authorization: Bearer <渠道Token>`。在 Apifox 的认证设置中选择 Bearer Token
+        后只填写渠道Token本身。
+      operationId: ListAppRasPortalEarningEntries
+      tags:
+        - AppRas/我的收益
+        - 我的收益
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: false
+          example: ''
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: 收益明细请求
+              type: object
+              required:
+                - sourceBillId
+              properties:
+                sourceBillId:
+                  description: 来源月账单行ID
+                  type: integer
+                  format: int64
+                  minimum: 1
+                paging:
+                  description: 分页条件；未传时按第1页、每页20条处理
+                  type: object
+                  properties:
+                    page:
+                      description: 页码，从1开始，最大100000
+                      type: integer
+                      format: int64
+                      examples:
+                        - 1
+                    size:
+                      description: 每页条数，最大100
+                      type: integer
+                      format: int64
+                      examples:
+                        - 20
+                  additionalProperties: false
+                  x-apifox-orders:
+                    - page
+                    - size
+                userNo:
+                  description: 贡献收益的客户UID精确筛选，不表示请求方身份
+                  type: string
+                businessScene:
+                  description: 收益场景筛选，空或all不过滤
+                  type: string
+                  enum:
+                    - all
+                    - open_account
+                    - fund
+                    - stock_in
+                    - trade_reward
+                    - trade_commission
+                    - legacy
+                fromAt:
+                  description: 业务发生时间起点，Unix秒，包含
+                  type: integer
+                  format: int64
+                toAt:
+                  description: 业务发生时间终点，Unix秒，不包含且必须晚于fromAt
+                  type: integer
+                  format: int64
+              additionalProperties: false
+              x-apifox-orders:
+                - sourceBillId
+                - paging
+                - userNo
+                - businessScene
+                - fromAt
+                - toAt
+            examples: {}
+      responses:
+        '200':
+          description: 成功：统一包装的收益明细列表
+          content:
+            application/json:
+              schema:
+                title: 成功响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: 业务响应码，成功固定200
+                    type: integer
+                    examples:
+                      - 200
+                  msg:
+                    description: 响应说明
+                    type: string
+                    examples:
+                      - 成功
+                  data:
+                    description: >-
+                      收益明细数据。list每行：id收益明细ID；serialNo含奖励分量的流水号；userNo客户UID；businessScene展示场景；rewardComponent奖励分量（0历史待识别、1固定、2比例）；amountHkd当前收款方HKD收益；currency固定HKD；sourceChannelId客户来源渠道ID；bizTime业务发生时间；settlementMonth归账月。count为匹配明细总数。
+                    type: object
+                    x-apifox-orders: []
+                    properties: {}
+                  time:
+                    description: 响应时间，Unix秒
+                    type: integer
+                    format: int64
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数或时间范围无效
+          content:
+            application/json:
+              schema:
+                title: 参数错误响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码
+                    type: integer
+                    examples:
+                      - 400
+                  msg:
+                    description: 错误说明
+                    type: string
+                  data:
+                    description: 失败数据，固定为空
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒
+                    type: integer
+                    format: int64
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 渠道会话失效
+          content:
+            application/json:
+              schema:
+                title: 未认证响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码
+                    type: integer
+                    examples:
+                      - 401
+                  msg:
+                    description: 错误说明
+                    type: string
+                  data:
+                    description: 失败数据，固定为空
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒
+                    type: integer
+                    format: int64
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 来源行或主账单不属于当前渠道
+          content:
+            application/json:
+              schema:
+                title: 无权限响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码
+                    type: integer
+                    examples:
+                      - 403
+                  msg:
+                    description: 错误说明
+                    type: string
+                  data:
+                    description: 失败数据，固定为空
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒
+                    type: integer
+                    format: int64
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 收益数据依赖不可用
+          content:
+            application/json:
+              schema:
+                title: 服务不可用响应 {code,msg,data,time}
+                type: object
+                properties:
+                  code:
+                    description: HTTP错误码
+                    type: integer
+                    examples:
+                      - 503
+                  msg:
+                    description: 错误说明
+                    type: string
+                  data:
+                    description: 失败数据，固定为空
+                    type: 'null'
+                  time:
+                    description: 响应时间，Unix秒
+                    type: integer
+                    format: int64
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppRas/我的收益
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-531460899-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

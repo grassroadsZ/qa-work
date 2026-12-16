@@ -1,0 +1,531 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/asset/deposits/fiat/quote:
+    post:
+      summary: 计算法币入金预计到账 USDT
+      deprecated: false
+      description: >-
+        只接受 APP
+        用户身份。服务端校验电汇方式启用及汇款币种支持范围，按原始牌价换算为通道结算币种（两位小数），应用一次支付滑点（两位小数），按结算币种扣原有服务费（两位小数）；再以扣原费后的法币净额为基数额外扣
+        1.2%（两位小数），最终净额乘结算币种兑 USDT 原始牌价并向下截取四位小数。USD 不默认按 USDT
+        等值折算，所需汇率缺失或异常时返回错误，禁止 1:1 兜底。额外费只计入本接口预估，实际由其他环节收取，不修改真实回调快照。示例假设
+        SGD/USD=0.75、滑点倍率=1、原有服务费率=0.012、USD/USDT=0.998：500 SGD 结算为 375.00
+        USD，原有费 4.50 USD，原净额 370.50 USD，额外费 4.45 USD，最终净额 366.05 USD，预计到账
+        365.3179 USDT；示例不代表实时配置。
+      operationId: quoteAppAssetFiatDeposit
+      tags:
+        - AppAsset/入金
+        - APP/资产/法币入金
+      parameters:
+        - name: Authorization
+          in: header
+          description: 有效 APP 用户登录凭证，使用 Bearer 格式；管理员或服务身份不能调用。
+          required: true
+          example: ''
+          schema:
+            type: string
+            title: 用户鉴权请求头
+            description: Bearer 加空格及 APP 用户登录凭证。
+            examples:
+              - Bearer <用户登录凭证>
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 法币入金预计到账请求
+              description: 只传入入金方式、用户汇款币种和金额；用户身份、汇率、费用及结算币种由服务端确定。
+              required:
+                - methodCode
+                - deductCurrency
+                - amount
+              properties:
+                methodCode:
+                  type: string
+                  title: 入金方式编码
+                  description: >-
+                    必填，忽略大小写，当前仅支持 wire_transfer 电汇；对应法币入金方式必须已启用。其他入金方式返回 HTTP
+                    400，提示“该入金方式暂不支持预计到账”。
+                  enum:
+                    - wire_transfer
+                  examples:
+                    - wire_transfer
+                deductCurrency:
+                  type: string
+                  title: 用户汇款币种
+                  description: >-
+                    必填，去除首尾空白后最多 16 字节，币种编码忽略大小写；必须在该电汇方式的支持扣款币种配置中。SGD、GBP 当前以
+                    USD 结算，目标 USDT 由服务端固定。
+                  maxLength: 16
+                  examples:
+                    - SGD
+                amount:
+                  type: string
+                  title: 用户汇款金额
+                  description: >-
+                    必填，大于零的十进制定点字符串，最多两位有效小数，上限
+                    999999999999.99（含）；拒绝负数、科学计数法和分数。单位为 deductCurrency。
+                  examples:
+                    - '500'
+              x-apifox-orders:
+                - methodCode
+                - deductCurrency
+                - amount
+            example:
+              methodCode: wire_transfer
+              deductCurrency: SGD
+              amount: '500'
+      responses:
+        '200':
+          description: 预计到账计算成功
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装 {code,msg,data,time}
+                description: code、msg、data、time 为统一响应字段；traceId 为可选请求追踪编号。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    description: 成功为 200；本接口普通失败时与 HTTP 状态码一致。
+                    format: int32
+                    examples:
+                      - 200
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 成功为“成功”；失败为可供用户阅读的错误说明，不包含内部数据库或连接错误原文。
+                    examples:
+                      - 成功
+                  data:
+                    type: object
+                    title: 预计到账与费用结果
+                    description: 按当前输入、汇率和费用配置计算，预计到账已依次扣除原有平台手续费和额外 1.2% 费用；额外费实际由其他环节收取。
+                    required:
+                      - estimatedUsdtAmount
+                      - fee
+                      - feeCurrency
+                      - feeRate
+                      - additionalFee
+                      - additionalFeeRate
+                    properties:
+                      estimatedUsdtAmount:
+                        type: string
+                        title: 预计到账 USDT 数量
+                        description: >-
+                          依次扣除原有平台手续费和额外 1.2% 费用后预计到账的 USDT 数量，按结算币种兑 USDT
+                          原始牌价折算后向下截取并固定返回四位小数；不是锁价或已到账金额。
+                        examples:
+                          - '365.3179'
+                      fee:
+                        type: string
+                        title: 预计原有平台手续费
+                        description: >-
+                          从预计通道结算金额中扣除的原有平台服务费，四舍五入并固定返回两位小数，单位为
+                          feeCurrency；不包含额外费用 additionalFee。
+                        examples:
+                          - '4.50'
+                      feeCurrency:
+                        type: string
+                        title: 两笔费用币种
+                        description: >-
+                          原有手续费 fee 和额外费用 additionalFee 共用的币种，即通道结算币种；SGD 和 GBP
+                          电汇当前为 USD，其他支持的电汇币种沿用原币种。
+                        examples:
+                          - USD
+                      feeRate:
+                        type: string
+                        title: 原有比例服务费率
+                        description: >-
+                          当前原有电汇比例服务费率，来自系统配置；0.012 表示 1.2%，不是总费率，不包含支付滑点和额外费率
+                          additionalFeeRate；电汇固定服务费为零。
+                        examples:
+                          - '0.012'
+                      additionalFee:
+                        type: string
+                        title: 预计额外费用
+                        description: >-
+                          按扣完原有手续费后的法币净额乘固定额外费率 0.012 计算，四舍五入并固定返回两位小数，单位为
+                          feeCurrency；仅在本接口预计到账中扣除，实际由其他收费环节收取，不改变真实回调的 USDT
+                          折算快照。
+                        examples:
+                          - '4.45'
+                      additionalFeeRate:
+                        type: string
+                        title: 固定额外费率
+                        description: 固定为 0.012，表示 1.2%；以扣完原有手续费后的法币净额为计算基数，独立于原有费率 feeRate。
+                        enum:
+                          - '0.012'
+                        examples:
+                          - '0.012'
+                    x-apifox-orders:
+                      - estimatedUsdtAmount
+                      - fee
+                      - feeCurrency
+                      - feeRate
+                      - additionalFee
+                      - additionalFeeRate
+                    examples:
+                      - estimatedUsdtAmount: '365.3179'
+                        fee: '4.50'
+                        feeCurrency: USD
+                        feeRate: '0.012'
+                        additionalFee: '4.45'
+                        additionalFeeRate: '0.012'
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: 网关生成响应时的 Unix 秒级时间戳。
+                    format: int64
+                    examples:
+                      - 1796688000
+                  traceId:
+                    type: string
+                    title: 请求追踪编号
+                    description: 可选；存在请求追踪上下文时返回，用于关联服务日志，未生成追踪编号时省略。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  estimatedUsdtAmount: '365.3179'
+                  fee: '4.50'
+                  feeCurrency: USD
+                  feeRate: '0.012'
+                  additionalFee: '4.45'
+                  additionalFeeRate: '0.012'
+                time: 1796688000
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 请求或金额非法、方式未启用或不支持、币种不支持、配置或汇率不可用，或扣原有费、扣额外费、截取后净额不大于零
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装 {code,msg,data,time}
+                description: code、msg、data、time 为统一响应字段；traceId 为可选请求追踪编号。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    description: 成功为 200；本接口普通失败时与 HTTP 状态码一致。
+                    format: int32
+                    examples:
+                      - 400
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 成功为“成功”；失败为可供用户阅读的错误说明，不包含内部数据库或连接错误原文。
+                    examples:
+                      - 该入金方式暂不支持预计到账
+                  data:
+                    type: object
+                    title: 失败无业务数据
+                    description: 失败时固定为 null，不返回部分预计金额。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: 网关生成响应时的 Unix 秒级时间戳。
+                    format: int64
+                    examples:
+                      - 1796688000
+                  traceId:
+                    type: string
+                    title: 请求追踪编号
+                    description: 可选；存在请求追踪上下文时返回，用于关联服务日志，未生成追踪编号时省略。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              examples:
+                unsupportedMethod:
+                  summary: 当前不支持的入金方式
+                  value:
+                    code: 400
+                    msg: 该入金方式暂不支持预计到账
+                    data: null
+                    time: 1796688000
+                unavailableMethod:
+                  summary: 电汇方式未启用
+                  value:
+                    code: 400
+                    msg: 法币入金方式未启用
+                    data: null
+                    time: 1796688000
+                invalidAmount:
+                  summary: 汇款金额非法
+                  value:
+                    code: 400
+                    msg: amount 必须大于 0
+                    data: null
+                    time: 1796688000
+                unavailableRate:
+                  summary: 汇率暂不可用
+                  value:
+                    code: 400
+                    msg: 入金预估汇率暂不可用，请稍后重试
+                    data: null
+                    time: 1796688000
+                nonPositiveNet:
+                  summary: 扣费后净额不大于零
+                  value:
+                    code: 400
+                    msg: 扣除手续费后的实际入账金额必须大于 0
+                    data: null
+                    time: 1796688000
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或用户登录凭证失效
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装 {code,msg,data,time}
+                description: code、msg、data、time 为统一响应字段；traceId 为可选请求追踪编号。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    description: 成功为 200；本接口普通失败时与 HTTP 状态码一致。
+                    format: int32
+                    examples:
+                      - 401
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 成功为“成功”；失败为可供用户阅读的错误说明，不包含内部数据库或连接错误原文。
+                    examples:
+                      - 未登录或登录已过期
+                  data:
+                    type: object
+                    title: 失败无业务数据
+                    description: 失败时固定为 null，不返回部分预计金额。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: 网关生成响应时的 Unix 秒级时间戳。
+                    format: int64
+                    examples:
+                      - 1796688000
+                  traceId:
+                    type: string
+                    title: 请求追踪编号
+                    description: 可选；存在请求追踪上下文时返回，用于关联服务日志，未生成追踪编号时省略。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 401
+                msg: 未登录或登录已过期
+                data: null
+                time: 1796688000
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 调用身份不是 APP 用户或网关权限不足
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装 {code,msg,data,time}
+                description: code、msg、data、time 为统一响应字段；traceId 为可选请求追踪编号。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    description: 成功为 200；本接口普通失败时与 HTTP 状态码一致。
+                    format: int32
+                    examples:
+                      - 403
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 成功为“成功”；失败为可供用户阅读的错误说明，不包含内部数据库或连接错误原文。
+                    examples:
+                      - 无权访问此登录域
+                  data:
+                    type: object
+                    title: 失败无业务数据
+                    description: 失败时固定为 null，不返回部分预计金额。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: 网关生成响应时的 Unix 秒级时间戳。
+                    format: int64
+                    examples:
+                      - 1796688000
+                  traceId:
+                    type: string
+                    title: 请求追踪编号
+                    description: 可选；存在请求追踪上下文时返回，用于关联服务日志，未生成追踪编号时省略。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 403
+                msg: 无权访问此登录域
+                data: null
+                time: 1796688000
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 鉴权服务暂不可用，或网关到资产服务不可用、调用超时
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装 {code,msg,data,time}
+                description: code、msg、data、time 为统一响应字段；traceId 为可选请求追踪编号。
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码
+                    description: 成功为 200；本接口普通失败时与 HTTP 状态码一致。
+                    format: int32
+                    examples:
+                      - 503
+                  msg:
+                    type: string
+                    title: 响应说明
+                    description: 成功为“成功”；失败为可供用户阅读的错误说明，不包含内部数据库或连接错误原文。
+                    examples:
+                      - 服务暂时不可用
+                  data:
+                    type: object
+                    title: 失败无业务数据
+                    description: 失败时固定为 null，不返回部分预计金额。
+                    x-apifox-orders: []
+                    examples:
+                      - null
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务端响应时间
+                    description: 网关生成响应时的 Unix 秒级时间戳。
+                    format: int64
+                    examples:
+                      - 1796688000
+                  traceId:
+                    type: string
+                    title: 请求追踪编号
+                    description: 可选；存在请求追踪上下文时返回，用于关联服务日志，未生成追踪编号时省略。
+                    examples:
+                      - 0123456789abcdef0123456789abcdef
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+                  - traceId
+              example:
+                code: 503
+                msg: 服务暂时不可用
+                data: null
+                time: 1796688000
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/入金
+      x-apifox-status: testing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-546033979-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

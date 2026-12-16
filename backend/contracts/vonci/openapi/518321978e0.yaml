@@ -1,0 +1,93 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/orders/detail:
+    post:
+      summary: 查询订单详情
+      deprecated: false
+      description: "成功响应：{code:200, msg:\"成功\", data:{order:{...}}, time:Unix秒}\ndata.order 字段：\n字段\t类型\t说明\norderNo\tstring\t柜台委托单号\nclientOrdNo\tstring\t客户端请求号\naccountNo\tstring\t交易账户号\nmarket\tstring\t交易市场\nsymbol\tstring\t证券代码\ncurrency\tstring\t币种\nside\tint32\t方向：1 买入、2 卖出\norderType\tint32\t类型：1 限价、2 市价\ntimeInForce\tstring\t有效期，例如 DAY\noutsideRth\tuint32\t盘前盘后：1 允许、2 不允许\nprice\tstring\t委托价格，8 位小数\nquantity\tstring\t委托股数，8 位小数\nfilledQty\tstring\t成交股数\nfilledAmt\tstring\t累计成交金额\naverageFillPrice\tstring\t成交均价\nestimatedFee\tstring\t预估手续费\ndealFee\tstring\t已成交手续费\nstatus\tint32\t状态：1 委托中、2 已接受、3 已拒绝、4 撤单中、5 已撤、6 部分成交、7 已成交、8 已过期、9 部分撤单\nrejectCode\tstring\t上游拒绝码；当前 3 是拒单状态，并非具体原因\nrejectReason\tstring\t上游具体拒绝原因；拒单无原因时为“上游拒绝委托，未提供具体原因，请联系客户服务”（历史空原因仅在查询时兜底，不改库）\nsubmittedAt\tint64\t提交时间，Unix 毫秒\nacceptedAt\tint64\t受理时间，Unix 毫秒，未受理为 0\nlastFilledAt\tint64\t最近成交时间，Unix 毫秒，无成交为 0\ncancelledAt\tint64\t撤销时间，Unix 毫秒，未撤销为 0\ncreatedAt\tint64\t创建时间，Unix 毫秒\nupdatedAt\tint64\t更新时间，Unix 毫秒\nexecutions\tarray | null\t逐笔成交列表，未成交时可能为 null\nexecutions[] 单条：\n字段\t类型\t说明\nexecutionNo\tstring\t成交编号\nprice\tstring\t成交价\nquantity\tstring\t成交股数\nfilledAmt\tstring\t成交金额\ndealFee\tstring\t成交手续费\ntradeDate\tint64\t业务交易日期，Unix 毫秒\nexecutedAt\tint64\t成交时间，Unix 毫秒"
+      tags:
+        - AppCounter/订单
+      parameters:
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: '{{appToken}}'
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+              required:
+                - orderNo
+              x-apifox-orders:
+                - orderNo
+            example:
+              orderNo: O-1-1789732184000000000
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+                x-apifox-orders: []
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppCounter/订单
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518321978-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

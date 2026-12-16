@@ -1,0 +1,359 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/asset/wallet/withdraw-addresses:
+    post:
+      summary: 新增出金地址
+      deprecated: false
+      description: >-
+        新增出金地址：ch（链）、to（地址）、p（交易密码）三者必填，p 走统一交易密码校验（app-system-server
+        CheckAppUserTradePassword）。同一用户 + 同一链 + 同一地址重复提交返回 created=false（幂等）。
+      operationId: CreateAppAssetUserWithdrawWallet
+      tags:
+        - AppAsset/钱包地址
+        - 钱包地址
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAppAssetUserWithdrawWalletReq'
+            example:
+              ch: TRON
+              to: TXYZabc123456789
+              p: trade-password
+      responses:
+        '200':
+          description: 请求成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateAppAssetUserWithdrawWalletResp'
+              example:
+                address:
+                  id: 1001
+                  addressType: 2
+                  chain: TRON
+                  chainName: Tron
+                  coin: ''
+                  address: TXYZabc123456789
+                  isDefault: false
+                  isDeposit: false
+                  walletChannel: ''
+                  walletCoinId: ''
+                  remark: ''
+                  createdAt: 1799856000000
+                created: true
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 参数错误或业务校验失败
+          content:
+            application/json:
+              schema: &ref_0
+                $ref: '#/components/schemas/ErrorResp'
+              example:
+                message: 参数错误
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: 未登录或身份无效
+          content:
+            application/json:
+              schema: *ref_0
+              example:
+                message: unauthenticated
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 无权限访问
+          content:
+            application/json:
+              schema: *ref_0
+              example:
+                message: permission denied
+          headers: {}
+          x-apifox-name: ''
+        '501':
+          description: 交易密码校验 RPC 尚未接入。
+          content:
+            application/json:
+              schema: *ref_0
+              example:
+                message: 交易密码校验 RPC 尚未接入
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: AppAsset/钱包地址
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-516147242-run
+components:
+  schemas:
+    CreateAppAssetUserWithdrawWalletReq:
+      type: object
+      description: CreateAppAssetUserWithdrawWalletReq
+      properties:
+        ch:
+          type: string
+          description: 链编码。
+          x-go-field: Ch
+          x-proto-field-number: 1
+          examples:
+            - TRON
+        to:
+          type: string
+          description: 提币地址。
+          x-go-field: To
+          x-proto-field-number: 2
+          examples:
+            - TXYZabc123456789
+        p:
+          type: string
+          format: password
+          writeOnly: true
+          description: 交易密码，仅用于账户安全校验，不写入日志或持久化。
+          x-go-field: P
+          x-proto-field-number: 3
+          examples:
+            - trade-password
+      required:
+        - ch
+        - to
+        - p
+      x-apifox-orders:
+        - ch
+        - to
+        - p
+      examples:
+        - ch: TRON
+          to: TXYZabc123456789
+          p: trade-password
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    CreateAppAssetUserWithdrawWalletResp:
+      type: object
+      description: CreateAppAssetUserWithdrawWalletResp
+      properties:
+        address:
+          $ref: '#/components/schemas/AppAssetUserWalletAddressItem'
+          description: 提币地址簿记录。
+          x-go-field: Address
+          x-proto-field-number: 1
+          examples:
+            - id: 1001
+              addressType: 2
+              chain: TRON
+              chainName: Tron
+              coin: ''
+              address: TXYZabc123456789
+              isDefault: false
+              isDeposit: false
+              walletChannel: ''
+              walletCoinId: ''
+              remark: ''
+              createdAt: 1799856000000
+        created:
+          type: boolean
+          description: 是否为本次调用新建或恢复记录；重复有效地址会返回既有记录。
+          x-go-field: Created
+          x-proto-field-number: 2
+          examples:
+            - true
+      x-apifox-orders:
+        - address
+        - created
+      examples:
+        - address:
+            id: 1001
+            addressType: 2
+            chain: TRON
+            chainName: Tron
+            coin: ''
+            address: TXYZabc123456789
+            isDefault: false
+            isDeposit: false
+            walletChannel: ''
+            walletCoinId: ''
+            remark: ''
+            createdAt: 1799856000000
+          created: true
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    AppAssetUserWalletAddressItem:
+      type: object
+      description: AppAssetUserWalletAddressItem
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 地址记录 ID。
+          x-go-field: Id
+          x-proto-field-number: 1
+          examples:
+            - 1001
+        addressType:
+          type: integer
+          format: int32
+          description: 地址类型；1 入金地址，2 提币地址簿。
+          x-go-field: AddressType
+          x-proto-field-number: 2
+          examples:
+            - 1
+        chain:
+          type: string
+          description: 链编码。
+          x-go-field: Chain
+          x-proto-field-number: 3
+          examples:
+            - TRON
+        chainName:
+          type: string
+          description: 链显示名称。
+          x-go-field: ChainName
+          x-proto-field-number: 4
+          examples:
+            - Tron
+        coin:
+          type: string
+          description: 币种编码；提币地址簿为空。
+          x-go-field: Coin
+          x-proto-field-number: 5
+          examples:
+            - USDT
+        address:
+          type: string
+          description: 钱包地址。
+          x-go-field: Address
+          x-proto-field-number: 6
+          examples:
+            - TXYZabc123456789
+        isDefault:
+          type: boolean
+          description: 是否默认地址。
+          x-go-field: IsDefault
+          x-proto-field-number: 7
+          examples:
+            - true
+        isDeposit:
+          type: boolean
+          description: 是否为入金地址。
+          x-go-field: IsDeposit
+          x-proto-field-number: 8
+          examples:
+            - true
+        walletChannel:
+          type: string
+          description: 钱包渠道编码。
+          x-go-field: WalletChannel
+          x-proto-field-number: 9
+          examples:
+            - cobo
+        walletCoinId:
+          type: string
+          description: 钱包服务侧币种标识。
+          x-go-field: WalletCoinId
+          x-proto-field-number: 10
+          examples:
+            - USDT_TRON
+        remark:
+          type: string
+          description: 地址备注。
+          x-go-field: Remark
+          x-proto-field-number: 11
+          examples:
+            - 示例备注
+        createdAt:
+          type: integer
+          format: int64
+          description: 创建时间，毫秒时间戳。
+          x-go-field: CreatedAt
+          x-proto-field-number: 12
+          examples:
+            - 1799856000
+      x-apifox-orders:
+        - id
+        - addressType
+        - chain
+        - chainName
+        - coin
+        - address
+        - isDefault
+        - isDeposit
+        - walletChannel
+        - walletCoinId
+        - remark
+        - createdAt
+      examples:
+        - id: 1001
+          addressType: 1
+          chain: TRON
+          chainName: Tron
+          coin: USDT
+          address: TXYZabc123456789
+          isDefault: true
+          isDeposit: true
+          walletChannel: cobo
+          walletCoinId: USDT_TRON
+          remark: 示例备注
+          createdAt: 1799856000
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    ErrorResp:
+      type: object
+      description: 通用错误响应
+      properties:
+        message:
+          type: string
+          description: 错误提示文案
+          examples:
+            - 参数错误
+      x-apifox-orders:
+        - message
+      examples:
+        - message: 参数错误
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

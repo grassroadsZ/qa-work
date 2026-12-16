@@ -1,0 +1,170 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/stock/position-transfer/in/apply:
+    post:
+      summary: 转入申请
+      deprecated: false
+      description: ''
+      tags:
+        - AppCounter/转仓
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: Bearer $TOKEN
+          schema:
+            type: string
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stockMarket:
+                  type: string
+                brokerName:
+                  type: string
+                brokerCode:
+                  type: string
+                brokerAccountNo:
+                  type: string
+                accountName:
+                  type: string
+                email:
+                  type: string
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      stockCode:
+                        type: string
+                      stockName:
+                        type: string
+                      currency:
+                        type: string
+                      quantity:
+                        type: string
+              required:
+                - stockMarket
+                - brokerName
+                - brokerCode
+                - brokerAccountNo
+                - accountName
+                - email
+                - items
+            example:
+              stockMarket: HK
+              brokerName: 来源券商名称
+              brokerCode: '05678'
+              brokerAccountNo: SOURCE-ACCOUNT-001
+              accountName: 账户姓名
+              email: user@example.com
+              items:
+                - stockCode: '00700'
+                  stockName: Tencent
+                  currency: HKD
+                  quantity: '100'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  accountNo: '01168654'
+                  stockMarket: HK
+                  direction: IN
+                  count: 1
+                  items:
+                    - transferNo: PT-1-1790758554930120954-1
+                      requestId: PT-1-1790758554929443665
+                      accountNo: '01168654'
+                      direction: IN
+                      stockMarket: HK
+                      stockCode: '00700'
+                      stockName: Tencent
+                      currency: HKD
+                      quantity: '100.00000000'
+                      brokerName: 来源券商名称
+                      brokerCode: '05678'
+                      brokerCodeType: CCASS
+                      brokerAccountNo: SOURCE-ACCOUNT-001
+                      accountName: 账户姓名
+                      email: user@example.com
+                      feeCurrency: ''
+                      feeAmount: '0.00000000'
+                      status: pending
+                      remark: ''
+                      createdAt: 1790758554930
+                      updatedAt: 1790758554930
+                      userNo: ''
+                      customerName: ''
+                      transferInAccount: VONCI(01168654)
+                      transferOutAccount: 来源券商名称(SOURCE-ACCOUNT-001)
+                      price: '0.00000000'
+                      orderNo: PT-1-1790758554930120954-1
+                      businessSurveyFile: ''
+                      businessSurveyRemark: ''
+                      updatedBy: 0
+                      updatedByName: ''
+                time: 1790758554
+          headers: {}
+          x-apifox-name: 成功
+      security: []
+      x-apifox-folder: AppCounter/转仓
+      x-apifox-status: developing
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-521200020-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

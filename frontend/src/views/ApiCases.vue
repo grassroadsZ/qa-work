@@ -10,7 +10,7 @@
       <span>并发数</span>
       <UInputNumber v-model="concurrency" :min="1" :max="20" size="sm" style="width:100px" />
       <UInput v-model="batchTags" placeholder="标签筛选（逗号分隔）" size="sm" style="width:180px" />
-      <UButton color="success" variant="solid" :loading="batchRunning" @click="executeBatch">
+      <UButton color="primary" variant="solid" :loading="batchRunning" :disabled="!allTotal || !envs.length" @click="executeBatch">
         批量执行{{ selectedIds.length ? `（已勾选 ${selectedIds.length} 条）` : batchTags ? '（按标签）' : '（全部）' }}
       </UButton>
     </div>
@@ -76,7 +76,7 @@
   </template>
 </template>
 <script setup>
-import { ref, computed, h, onMounted } from 'vue'
+import { ref, computed, h, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { badge, btn, space, checkCell, checkHeader } from '../render'
 import { message, errText } from '../ui'
@@ -212,13 +212,15 @@ async function executeBatch() {
     clearInterval(batchTimer)
     batchTimer = setInterval(async () => {
       batch.value = await api.batch(props.pid, batch.value.id)
-      if (batch.value.status === 'completed') {
+      if (['completed', 'cancelled'].includes(batch.value.status)) {
         clearInterval(batchTimer); batchRunning.value = false; load()
-        message[batch.value.failed_count ? 'warning' : 'success'](
+        if (batch.value.status === 'cancelled') message.info(`批次 #${batch.value.id} 已取消`)
+        else message[batch.value.failed_count ? 'warning' : 'success'](
           `批次 #${batch.value.id} 完成：通过 ${batch.value.passed_count}/${batch.value.total_count}`)
       }
     }, 1000)
   } catch (e) { message.error(errText(e)); batchRunning.value = false }
 }
+onUnmounted(() => { clearInterval(batchTimer); clearTimeout(kwTimer) })
 onMounted(load)
 </script>

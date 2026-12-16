@@ -1,0 +1,277 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/app/push/messages/unread-count:
+    post:
+      summary: 查询当前用户未读消息数
+      deprecated: false
+      description: 返回当前登录用户状态为未读的消息数量。请求体必须为 JSON 对象 {}。
+      tags:
+        - PushServer消息中心
+        - APP/推送/消息中心
+      parameters:
+        - name: Authorization
+          in: header
+          description: 当前登录用户的访问 Token。格式：Bearer <登录 token>。服务端从 Token 确定用户身份，请求体不传 userNo。
+          required: true
+          example: Bearer {{appToken}}
+          schema:
+            type: string
+            default: Bearer {{appToken}}
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              title: 空请求对象
+              properties: {}
+              x-apifox-orders: []
+            example: {}
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: >-
+                      响应码：200 表示成功；失败为 HTTP 状态码（400 参数错误、消息不存在或非当前用户 / 401 未登录 /
+                      403 无权限 / 503 服务暂不可用）
+                  msg:
+                    type: string
+                    title: 响应消息：成功固定为「成功」，失败为错误文案
+                  data:
+                    type: object
+                    title: 未读消息数业务数据
+                    properties:
+                      count:
+                        type: integer
+                        title: 当前登录用户未读消息数量
+                    required:
+                      - count
+                    x-apifox-orders:
+                      - count
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级 Unix 时间戳）
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 200
+                msg: 成功
+                data:
+                  count: 3
+                time: 1726380000
+          headers: {}
+          x-apifox-name: ''
+        '400':
+          description: 请求参数不合法，或目标消息不存在且不属于当前用户。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：400
+                  msg:
+                    type: string
+                    title: 错误文案
+                  data:
+                    type: object
+                    title: 失败时固定为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级 Unix 时间戳）
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 400
+                msg: 请求参数无效
+                data: null
+                time: 1726380000
+          headers: {}
+          x-apifox-name: ''
+        '401':
+          description: Token 缺失、无效或已过期。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：401
+                  msg:
+                    type: string
+                    title: 错误文案
+                  data:
+                    type: object
+                    title: 失败时固定为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级 Unix 时间戳）
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 401
+                msg: 未登录或登录已过期
+                data: null
+                time: 1726380000
+          headers: {}
+          x-apifox-name: ''
+        '403':
+          description: 当前身份没有调用接口的权限。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：403
+                  msg:
+                    type: string
+                    title: 错误文案
+                  data:
+                    type: object
+                    title: 失败时固定为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级 Unix 时间戳）
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 403
+                msg: 无权限访问
+                data: null
+                time: 1726380000
+          headers: {}
+          x-apifox-name: ''
+        '503':
+          description: 鉴权或下游服务暂不可用，可退避后重试。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 失败响应包装
+                properties:
+                  code:
+                    type: integer
+                    title: 响应码：503
+                  msg:
+                    type: string
+                    title: 错误文案
+                  data:
+                    type: object
+                    title: 失败时固定为 null
+                    x-apifox-orders: []
+                    nullable: true
+                  time:
+                    type: integer
+                    title: 服务器时间（秒级 Unix 时间戳）
+                required:
+                  - code
+                  - msg
+                  - data
+                  - time
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+                  - time
+              example:
+                code: 503
+                msg: 服务暂时不可用
+                data: null
+                time: 1726380000
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: PushServer消息中心
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518306915-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

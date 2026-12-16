@@ -1,0 +1,281 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /market-data/v1/rise-fall-distributions:
+    get:
+      summary: 市场涨跌分布
+      deprecated: false
+      description: >-
+        读取供应商分桶后返回总股票数、上涨/平盘/下跌数量及比例；不返回供应商区间详情或股票明细。比例范围为 0 到 1，例如 0.563 表示
+        56.3%。业务失败时仍为 HTTP 200、code=0。
+      operationId: GetMarketDataRiseFallDistribution
+      tags:
+        - MarketData/聚合行情快照
+        - 聚合行情快照
+      parameters:
+        - name: market
+          in: query
+          description: 市场代码。推荐使用 US（美股）或 HKEX（港股）；兼容 HK 输入，响应中的港股市场代码固定为 HKEX。
+          required: true
+          example: US
+          schema:
+            type: string
+            enum:
+              - US
+              - HK
+              - HKEX
+        - name: Authorization
+          in: header
+          description: ''
+          example: '{{appToken}}'
+          schema:
+            type: string
+            default: '{{appToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      responses:
+        '200':
+          description: 接口响应。
+          content:
+            application/json:
+              schema:
+                type: object
+                title: 统一响应包装
+                description: MarketData 统一 HTTP 响应。HTTP 状态始终为 200，以 code 区分成功和业务失败。
+                required:
+                  - code
+                  - msg
+                  - data
+                properties:
+                  code:
+                    type: integer
+                    title: 业务状态码：1 成功；0 业务失败。
+                    description: 业务状态码：1 成功；0 业务失败。HTTP 状态始终为 200。
+                    enum:
+                      - 0
+                      - 1
+                  msg:
+                    type: string
+                    title: 响应消息：成功为“操作成功”，失败时为原因说明。
+                    description: 响应消息：成功为“操作成功”，失败时为面向客户端的原因说明。
+                  data:
+                    type: object
+                    description: 市场涨跌分布快照；包含总股票数、上涨/平盘/下跌数量及比例；业务失败时为 null。
+                    properties:
+                      source:
+                        type: string
+                        description: 快照供应商名称；当前为 futu。
+                        title: 快照供应商名称；当前为 futu。
+                        examples:
+                          - futu
+                      resource:
+                        type: string
+                        description: 固定为 rise_fall_distribution。
+                        enum:
+                          - rise_fall_distribution
+                        title: 固定为 rise_fall_distribution。
+                      market:
+                        type: string
+                        description: 市场代码；港股固定返回 HKEX。
+                        enum:
+                          - US
+                          - HKEX
+                        title: 市场代码。
+                      as_of:
+                        type: string
+                        description: 供应商明确提供的市场数据时间；没有时为 null。
+                        format: date-time
+                        title: 供应商明确提供的市场数据时间；没有时为 null。
+                        nullable: true
+                      fetched_at:
+                        type: string
+                        description: Python 更新器成功获取并校验快照的 UTC 时间。
+                        format: date-time
+                        title: Python 更新器成功获取并校验快照的 UTC 时间。
+                      expires_at:
+                        type: string
+                        description: 业务新鲜度截止 UTC 时间，不等于 Redis 物理过期时间。
+                        format: date-time
+                        title: 业务新鲜度截止 UTC 时间，不等于 Redis 物理过期时间。
+                      coverage:
+                        type: number
+                        description: 供应商可提供覆盖率时的数值；当前不可用时为 null。
+                        format: double
+                        title: 供应商可提供覆盖率时的数值；当前不可用时为 null。
+                        nullable: true
+                      stale:
+                        type: boolean
+                        description: true 表示返回上一份成功快照，不能作为实时行情使用。
+                        title: true 表示返回上一份成功快照，不能作为实时行情使用。
+                      payload:
+                        type: object
+                        description: 市场总股票数与上涨、平盘、下跌三类分布；比例为 0 到 1 的数值。
+                        properties:
+                          total_count:
+                            type: integer
+                            description: 当前供应商快照内全部区间的股票总数，用于展示共 N 只股票。
+                            minimum: 0
+                            title: 市场股票总数。
+                            examples:
+                              - 18097
+                          rise_count:
+                            type: integer
+                            description: 上涨股票数量；正区间和正无穷区间汇总。
+                            minimum: 0
+                            title: 上涨股票数量。
+                            examples:
+                              - 10149
+                          rise_ratio:
+                            type: number
+                            format: double
+                            description: 上涨股票数量除以总股票数的比例，范围 0 到 1；例如 0.563 表示 56.3%。
+                            minimum: 0
+                            maximum: 1
+                            title: 上涨股票比例。
+                            examples:
+                              - 0.560811
+                          flat_count:
+                            type: integer
+                            description: 平盘股票数量；对应供应商 NORMAL_RANGE 的 0 到 0 区间。
+                            minimum: 0
+                            title: 平盘股票数量。
+                            examples:
+                              - 4423
+                          flat_ratio:
+                            type: number
+                            format: double
+                            description: 平盘股票数量除以总股票数的比例，范围 0 到 1。
+                            minimum: 0
+                            maximum: 1
+                            title: 平盘股票比例。
+                            examples:
+                              - 0.244405
+                          fall_count:
+                            type: integer
+                            description: 下跌股票数量；负区间和负无穷区间汇总。
+                            minimum: 0
+                            title: 下跌股票数量。
+                            examples:
+                              - 3525
+                          fall_ratio:
+                            type: number
+                            format: double
+                            description: 下跌股票数量除以总股票数的比例，范围 0 到 1。
+                            minimum: 0
+                            maximum: 1
+                            title: 下跌股票比例。
+                            examples:
+                              - 0.194784
+                        required:
+                          - total_count
+                          - rise_count
+                          - rise_ratio
+                          - flat_count
+                          - flat_ratio
+                          - fall_count
+                          - fall_ratio
+                        title: 市场上涨、平盘、下跌分布。
+                        x-apifox-orders:
+                          - total_count
+                          - rise_count
+                          - rise_ratio
+                          - flat_count
+                          - flat_ratio
+                          - fall_count
+                          - fall_ratio
+                    required:
+                      - source
+                      - resource
+                      - market
+                      - fetched_at
+                      - expires_at
+                      - stale
+                      - payload
+                    title: 市场涨跌分布快照。
+                    x-apifox-orders:
+                      - source
+                      - resource
+                      - market
+                      - as_of
+                      - fetched_at
+                      - expires_at
+                      - coverage
+                      - stale
+                      - payload
+                    nullable: true
+                x-apifox-orders:
+                  - code
+                  - msg
+                  - data
+              examples:
+                success:
+                  summary: 成功示例
+                  value:
+                    code: 1
+                    msg: 操作成功
+                    data:
+                      source: futu
+                      as_of: null
+                      fetched_at: '2026-09-21T03:39:01Z'
+                      expires_at: '2026-09-21T03:44:01Z'
+                      coverage: null
+                      stale: false
+                      resource: rise_fall_distribution
+                      market: US
+                      payload:
+                        total_count: 18097
+                        rise_count: 10149
+                        rise_ratio: 0.560811
+                        flat_count: 4423
+                        flat_ratio: 0.244405
+                        fall_count: 3525
+                        fall_ratio: 0.194784
+                businessFailure:
+                  summary: 业务失败示例
+                  value:
+                    code: 0
+                    msg: market snapshot is not ready
+                    data: null
+          headers: {}
+          x-apifox-name: ''
+      security: []
+      x-apifox-folder: MarketData/聚合行情快照
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-522707704-run
+components:
+  schemas: {}
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []

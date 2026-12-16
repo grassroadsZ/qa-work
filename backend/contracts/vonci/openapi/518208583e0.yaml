@@ -1,0 +1,143 @@
+openapi: 3.0.1
+info:
+  title: ''
+  description: ''
+  version: 1.0.0
+paths:
+  /api/v1/admin/asset/ras/ownership/customer/batch-update:
+    post:
+      summary: 批量更新客户归属渠道
+      deprecated: false
+      description: ''
+      operationId: BatchUpdateAppAdminRasCustomerOwnership
+      tags:
+        - AppAdmin/RAS/RAS归属关系管理
+        - RAS归属关系管理
+      parameters:
+        - name: Authorization
+          in: header
+          description: 管理端登录 token，格式按现有网关鉴权约定填写。
+          required: true
+          example: ''
+          schema:
+            type: string
+            default: '{{adminToken}}'
+        - name: Language
+          in: header
+          description: ''
+          example: '{{lang}}'
+          schema:
+            type: string
+            default: '{{lang}}'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchUpdateRasCustomerOwnershipReq'
+      responses:
+        '200':
+          description: 成功响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RasBatchOwnershipInfoResp'
+          headers: {}
+          x-apifox-name: RasBatchOwnershipInfoResp
+      security: []
+      x-apifox-folder: AppAdmin/RAS/RAS归属关系管理
+      x-apifox-status: released
+      x-run-in-apifox: https://app.apifox.com/web/project/8817423/apis/api-518208583-run
+components:
+  schemas:
+    BatchUpdateRasCustomerOwnershipReq:
+      type: object
+      description: 批量更新 RAS 客户归属请求。
+      properties:
+        userNos:
+          type: array
+          items:
+            type: string
+          description: 客户用户编号列表。
+        channelId:
+          type: integer
+          format: int64
+          description: 新渠道 ID。
+        remark:
+          type: string
+          description: 变更备注。
+      x-apifox-orders:
+        - userNos
+        - channelId
+        - remark
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasBatchOwnershipInfoResp:
+      type: object
+      description: RAS 批量归属变更响应。
+      properties:
+        successCount:
+          type: integer
+          format: int64
+          description: 成功处理数量。
+        failedCount:
+          type: integer
+          format: int64
+          description: 失败数量。
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/RasBatchErrorItem'
+          description: 失败明细。
+      x-apifox-orders:
+        - successCount
+        - failedCount
+        - errors
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+    RasBatchErrorItem:
+      type: object
+      description: RAS 批量处理失败明细。
+      properties:
+        targetId:
+          type: integer
+          format: int64
+          description: 目标 ID；客户归属批量操作为空。
+        targetCode:
+          type: string
+          description: 目标编号；客户归属批量操作填 userNo。
+        message:
+          type: string
+          description: 失败原因。
+      x-apifox-orders:
+        - targetId
+        - targetCode
+        - message
+      x-apifox-ignore-properties: []
+      x-apifox-folder: ''
+  securitySchemes:
+    bearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque token
+      description: >-
+        在 Authorization 请求头携带 Bearer <管理员令牌>；令牌由既有管理登录流程取得。各接口另校验当前 POST 路径对应的
+        role.apis 权限，管理员谷歌验证器绑定规则也生效。
+    BearerAuth:
+      type: bearer
+      scheme: bearer
+      bearerFormat: opaque
+      description: 登录令牌
+    adminBearer:
+      type: bearer
+      scheme: bearer
+      description: '管理员登录后获得的令牌；请求头为 Authorization: Bearer <token>。'
+    userToken:
+      type: bearer
+      scheme: bearer
+      description: Authorization 请求头中携带普通用户令牌
+    AdminBearer:
+      type: bearer
+      scheme: bearer
+      description: 管理端登录令牌；每条接口还需对应的 POST:完整路径 权限
+servers: []
+security: []
