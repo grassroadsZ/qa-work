@@ -182,7 +182,7 @@
              @click="pickSuggestion(sug)">
           <UBadge size="sm">
             {{ { requirement: '需求', requirement_point: '需求点', functional_case: '功能用例', knowledge: '知识' }[sug.type] }}</UBadge>
-          {{ sug.title }} <span class="muted">{{ sug.file_path }}</span>
+          {{ sug.title }}
         </div>
       </div>
       <div class="composer">

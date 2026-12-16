@@ -18,7 +18,7 @@
       <template #description>
         <p v-for="(h, i) in hits" :key="i" class="my-1">
           {{ h.paragraph }}
-          <UBadge size="sm">{{ h.kb_id }} · {{ h.file }} · {{ h.effective_date }}</UBadge>
+          <UBadge size="sm">{{ h.kb_id }} · {{ h.effective_date }}</UBadge>
         </p>
       </template>
     </UAlert>
@@ -64,7 +64,7 @@
       <template #body>
         <template v-if="detail">
           <p>来源 {{ sourceLabels[detail.source_type] }} · {{ detail.source_ref }} ·
-             生效 {{ detail.effective_date }} · 状态 {{ detail.status }} · 文件 {{ detail.file }}</p>
+             生效 {{ detail.effective_date }} · 状态 {{ detail.status }}</p>
           <pre class="mono kb-content">{{ detail.content }}</pre>
           <UButton color="primary" variant="solid" @click="openEdit">编辑生成修订草案</UButton>
         </template>

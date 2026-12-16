@@ -4,7 +4,7 @@
     <div class="toolbar">
       <span>需求点追溯（全量统计）：<b class="ok-text">已覆盖 {{ summary.covered ?? 0 }}</b> /
         <b class="warn-text">需复查 {{ summary.needs_review ?? 0 }}</b> /
-        <b class="err-text">未覆盖 {{ summary.uncovered ?? 0 }}</b> /
+        <b class="warn-text">未覆盖 {{ summary.uncovered ?? 0 }}</b> /
         已废弃 {{ summary.deprecated ?? 0 }}</span>
       <span class="spacer" />
       <UInput v-model="keyword" placeholder="搜索：编号 / 标题 / 规则 / 关联用例" class="w-72 max-w-[80vw]"
@@ -34,7 +34,10 @@
             <UBadge size="sm" :color="covType[detail.coverage_status]">{{ covLabel[detail.coverage_status] }}</UBadge>
             <UBadge size="sm" class="ml-1">v{{ detail.version }} · {{ detail.status }}</UBadge>
           </p>
-          <p class="muted">来源需求：{{ detail.requirement || '手动补充' }} · 文件 {{ detail.file }}</p>
+          <p class="muted">来源需求：
+            <a v-if="detail.requirement" href="#" class="req-link"
+               @click.prevent="openRequirement(detail)">{{ detail.requirement_title || '查看原文' }}</a>
+            <span v-else>手动补充</span></p>
           <h4>业务规则</h4><p style="white-space:pre-wrap">{{ detail.rule || '（未填）' }}</p>
           <h4>边界/异常</h4><p style="white-space:pre-wrap">{{ detail.boundary || '（未填）' }}</p>
           <template v-if="detail.source_excerpt">
@@ -61,6 +64,24 @@
             <UButton color="neutral" variant="outline" @click="openEdit(detail)">编辑需求点</UButton>
           </div>
         </template>
+      </template>
+    </USlideover>
+
+    <!-- 需求原文抽屉 -->
+    <USlideover v-model:open="reqOpen" side="right"
+                :ui="{ overlay: 'z-[60]', content: 'z-[60] w-[min(880px,94vw)] max-w-[94vw]' }">
+      <template #content>
+        <div class="flex h-full min-h-0 flex-col bg-white">
+          <div class="flex items-start gap-3 border-b border-[#e8e8ed] px-6 py-4">
+            <p class="min-w-0 flex-1 font-semibold leading-snug">{{ reqDetail?.title || '需求原文' }}</p>
+            <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="关闭"
+                     @click="reqOpen = false" />
+          </div>
+          <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+            <p v-if="reqLoading" class="muted">加载中…</p>
+            <div v-else-if="reqDetail" class="md-body" v-html="reqHtml" />
+          </div>
+        </div>
       </template>
     </USlideover>
 
@@ -113,11 +134,12 @@
   </template>
 </template>
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, h, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { badge, space, btn } from '../render'
 import { api } from '../api'
 import { message, errText } from '../ui'
+import { renderMarkdown } from '../markdown'
 import ListPager from '../components/ListPager.vue'
 const props = defineProps({ pid: Number })
 const router = useRouter()
@@ -128,17 +150,34 @@ function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(() => { page.
 const showForm = ref(false), showSuggest = ref(false), busy = ref(false)
 const form = ref({}), suggestText = ref(''), suggestions = ref([])
 const covLabel = { covered: '已覆盖', uncovered: '未覆盖', needs_review: '需复查', deprecated: '已废弃' }
-const covType = { covered: 'success', uncovered: 'error', needs_review: 'warning', deprecated: 'neutral' }
+const covType = { covered: 'success', uncovered: 'warning', needs_review: 'warning', deprecated: 'neutral' }
+const reqOpen = ref(false), reqLoading = ref(false), reqDetail = ref(null)
+const reqHtml = computed(() => renderMarkdown(reqDetail.value?.content || ''))
+async function openRequirement(row) {
+  if (!row.requirement) return
+  reqOpen.value = true; reqLoading.value = true; reqDetail.value = null
+  try { reqDetail.value = await api.requirementDetail(props.pid, row.requirement) }
+  catch (e) { message.error(errText(e)); reqOpen.value = false }
+  reqLoading.value = false
+}
+const dash = () => h('span', { class: 'muted' }, '—')
 const columns = [
   { accessorKey: 'id', header: '编号' },
-  { accessorKey: 'title', header: '需求点' },
+  { accessorKey: 'title', header: '需求点',
+    cell: ({ row }) => h('span', { class: 'block max-w-[320px] truncate', title: row.original.title }, row.original.title) },
   { id: 'cov', header: '覆盖状态', cell: ({ row }) =>
       badge(covType[row.original.coverage_status], covLabel[row.original.coverage_status]) },
-  { id: 'fc', header: '功能用例', cell: ({ row }) => space(
-      row.original.functional_cases.map(fc => badge(fc.needs_review ? 'warning' : 'success', fc.id))) },
-  { id: 'ac', header: '接口用例', cell: ({ row }) => space(
-      row.original.api_cases.map(id => badge('neutral', id))) },
-  { accessorKey: 'requirement', header: '来源需求' },
+  { id: 'fc', header: '功能用例', cell: ({ row }) => row.original.functional_cases.length
+      ? space(row.original.functional_cases.map(fc => badge(fc.needs_review ? 'warning' : 'success', fc.id)))
+      : dash() },
+  { id: 'ac', header: '接口用例', cell: ({ row }) => row.original.api_cases.length
+      ? space(row.original.api_cases.map(id => badge('neutral', id))) : dash() },
+  { id: 'req', header: '来源需求', cell: ({ row }) => row.original.requirement
+      ? h('a', { href: '#', class: 'req-link block max-w-[260px] truncate',
+                 title: row.original.requirement_title,
+                 onClick: (e) => { e.preventDefault(); e.stopPropagation(); openRequirement(row.original) } },
+          row.original.requirement_title || '查看原文')
+      : h('span', { class: 'muted' }, '手动补充') },
   { id: 'act', header: '操作', cell: ({ row }) => space([
       btn(row.original.coverage_status === 'needs_review' ? '修订草案' : '生成草案',
           { color: 'primary', onClick: () => generateDraft(row.original) }),
@@ -205,4 +244,6 @@ onMounted(load)
 </script>
 <style scoped>
 .trace-row { border: 1px solid #e8e8ed; border-radius: 16px; padding: 16px 20px; margin: 12px 0; background: #fff; }
+.req-link { color: #0e6b5c; text-decoration: none; }
+.req-link:hover { text-decoration: underline; }
 </style>

@@ -30,9 +30,7 @@
            class="flex flex-wrap items-center gap-3 border-t border-[#ececf0] py-4 first:border-t-0 first:pt-0 last:pb-0">
         <div class="min-w-0 flex-1">
           <p class="font-semibold leading-snug">{{ r.title }}</p>
-          <p class="mt-1 text-[13px] text-[#6e6e73]">
-            {{ r.file_path }}<template v-if="r.updated_at"> · 更新于 {{ fmtTime(r.updated_at) }}</template>
-          </p>
+          <p v-if="r.updated_at" class="mt-1 text-[13px] text-[#6e6e73]">更新于 {{ fmtTime(r.updated_at) }}</p>
           <p v-if="r.clarifications.total" class="mt-1.5 flex flex-wrap gap-1.5">
             <UBadge size="sm" color="neutral" variant="subtle">评审疑问 {{ r.clarifications.total }} 条</UBadge>
             <UBadge v-if="r.clarifications.default_accepted" size="sm" color="success" variant="subtle">
@@ -127,7 +125,6 @@
         <div class="flex items-start gap-3 border-b border-[#e8e8ed] px-6 py-4">
           <div class="min-w-0 flex-1">
             <p class="font-semibold leading-snug">{{ reqDetail?.title || '需求原文' }}</p>
-            <p class="mt-0.5 truncate text-[13px] text-[#6e6e73]">{{ reqDetail?.file_path }}</p>
           </div>
           <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="关闭"
                    @click="reqOpen = false" />

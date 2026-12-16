@@ -95,6 +95,20 @@ def linked_fcs(rp_id: str, fcs: list[dict]) -> list[dict]:
     return out
 
 
+def requirement_title(repo: Path, requirement: str) -> str:
+    """来源需求显示名：读需求文件首行标题，前端不再展示文件路径。"""
+    if not requirement:
+        return ""
+    f = repo / requirement
+    if f.is_file():
+        for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.strip():
+                return line.lstrip("# ").strip()
+    # 文件不在了：文件名去掉日期前缀与扩展名兜底
+    name = Path(requirement).stem
+    return re.sub(r"^\d{4}-\d{2}-\d{2}-", "", name)
+
+
 def trace(repo: Path, pending_review_fc_ids: set[str] | None = None) -> dict:
     """追溯视图：每点状态/覆盖状态 + 关联 FC/AC 链。存量 FC 无关联不报错、不计入。"""
     pending = pending_review_fc_ids or set()
@@ -106,6 +120,7 @@ def trace(repo: Path, pending_review_fc_ids: set[str] | None = None) -> dict:
         for c in ac.get("covers") or []:
             ac_by_vp.setdefault(c["point"], []).append(ac["id"])
     points, summary = [], {"covered": 0, "uncovered": 0, "needs_review": 0, "deprecated": 0}
+    req_titles: dict[str, str] = {}
     for rp in scan_requirement_points(repo):
         linked = linked_fcs(rp["id"], fcs)
         fc_rows = []
@@ -125,7 +140,11 @@ def trace(repo: Path, pending_review_fc_ids: set[str] | None = None) -> dict:
         else:
             status = "uncovered"
         summary[status] += 1
-        points.append({**rp, "coverage_status": status,
+        req = rp.get("requirement") or ""
+        if req not in req_titles:
+            req_titles[req] = requirement_title(repo, req)
+        points.append({**rp, "requirement_title": req_titles[req],
+                       "coverage_status": status,
                        "functional_cases": fc_rows,
                        "functional_case_count": len(fc_rows),
                        "api_cases": sorted({ac for r in fc_rows for ac in r["api_cases"]})})

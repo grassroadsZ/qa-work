@@ -99,7 +99,7 @@
       <template v-if="draft.diff" #diff>
         <p v-for="(d, idx) in draft.diff.items" :key="idx">
           <UBadge size="sm" :color="{ added: 'success', removed: 'error', changed: 'warning' }[d.type]">{{ d.type }}</UBadge>
-          {{ d.path }}：{{ JSON.stringify(d.before) }} → {{ JSON.stringify(d.after) }}
+          {{ d.path }}：{{ fmtVal(d.before) }} → {{ fmtVal(d.after) }}
         </p>
         <pre class="mono">{{ draft.diff.text_diff }}</pre>
       </template>
@@ -127,6 +127,12 @@ import { message, confirm, errText } from '../ui'
 import { api } from '../api'
 import ApiSteps from './ApiSteps.vue'
 const props = defineProps({ draftId: Number, refreshKey: Number })
+// diff 值可读化：字符串原样、数组逐项、对象逐字段，不摆原始 JSON
+const fmtVal = (v) => v === undefined || v === null ? '（空）'
+  : typeof v === 'string' ? v
+  : Array.isArray(v) ? (v.length ? v.map(fmtVal).join('、') : '（空）')
+  : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${fmtVal(x)}`).join('；')
+  : String(v)
 const emit = defineEmits(['changed'])
 const draft = ref(null), selectedId = ref(null), editing = ref(false)
 const form = ref({}), yamlText = ref(''), apiView = ref('steps')
