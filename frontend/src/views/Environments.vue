@@ -6,7 +6,9 @@
       <span class="muted">被测系统的一套地址与账号配置：服务地址、数据库（DB 断言用）、账号池。登录不配在这里，写成接口用例的 setup 前置步骤。</span>
     </div>
     <UEmpty v-if="!rows.length" title="还没有环境"
-            description="新建一个环境填被测系统地址，接口用例才能执行。" />
+            description="新建一个环境填被测系统地址，接口用例才能执行。">
+      <template #actions><UButton color="primary" icon="i-lucide-plus" @click="openCreate">创建第一个环境</UButton></template>
+    </UEmpty>
     <div v-else class="page-card overflow-x-auto"><UTable empty="暂无数据" :columns="envColumns" :data="rows" /></div>
 
     <h3 style="margin:26px 0 10px">定时回归（cron 或间隔秒，后台调度触发批次；失败发环境 Webhook）</h3>
@@ -17,6 +19,7 @@
       </div>
     <div v-if="schedules.length" class="page-card overflow-x-auto">
       <UTable empty="暂无数据" :columns="schedColumns" :data="schedules" /></div>
+    <p v-else class="muted">暂无定时任务，点上方「新建定时任务」创建。</p>
 
     <UModal v-model:open="showSchedule" title="新建定时回归" :ui="{ content: 'w-[min(512px,calc(100vw-32px))] max-w-none' }">
       <template #body>

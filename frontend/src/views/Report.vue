@@ -207,7 +207,7 @@ onMounted(async () => {
 <style scoped>
 pre { background: #f5f5f7; padding: 10px 12px; border-radius: 10px; overflow: auto;
   white-space: pre-wrap; word-break: break-all; }
-.analysis-card { margin-bottom: 14px; border: 1px solid #e8e8ed; border-left: 2px solid #b25e09;
+.analysis-card { margin-bottom: 14px; border: 1px solid #d9d9df; border-left: 2px solid #8f4c04;
   border-radius: 16px; }
 .assert-failed td { background: #fdf0ee !important; color: #a02e22; }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full flex-col border-r border-[#e8e8ed] bg-white text-[#111111]">
+  <div class="flex h-full flex-col border-r border-[#d9d9df] bg-white text-[#111111]">
     <!-- 标识：纯黑底白图标 -->
     <RouterLink to="/overview" class="flex items-center gap-3 px-6 pb-4 pt-6" @click="$emit('navigate')">
       <span class="grid size-9 shrink-0 place-items-center rounded-[10px] bg-[#111111]">
@@ -7,13 +7,13 @@
       </span>
       <span class="leading-tight">
         <span class="block text-[17px] font-semibold tracking-[-0.02em]">qa-work</span>
-        <span class="block text-xs text-[#6e6e73]">对话驱动的测试平台</span>
+        <span class="block text-xs text-[#515156]">对话驱动的测试平台</span>
       </span>
     </RouterLink>
 
     <!-- 项目 -->
-    <div class="mx-4 min-w-0 overflow-hidden rounded-2xl border border-[#e8e8ed] bg-[#f5f5f7] p-4">
-      <div class="mb-2 flex items-center gap-1.5 text-xs text-[#6e6e73]">
+    <div class="mx-4 min-w-0 overflow-hidden rounded-2xl border border-[#d9d9df] bg-[#f5f5f7] p-4">
+      <div class="mb-2 flex items-center gap-1.5 text-xs text-[#515156]">
         <UIcon name="i-lucide-folder-git-2" class="size-3.5 shrink-0" /> 当前项目
         <span class="flex-1" />
         <UButton color="neutral" variant="ghost" icon="i-lucide-trash-2" size="xs"
@@ -23,7 +23,7 @@
       <USelect :model-value="pid" :items="projectOptions" placeholder="选择项目" class="w-full"
                @update:model-value="$emit('update:pid', $event)" />
       <div v-if="assetPath" class="mt-2 flex items-start gap-1">
-        <p class="min-w-0 flex-1 truncate font-mono text-[11px] leading-relaxed text-[#6e6e73]"
+        <p class="min-w-0 flex-1 truncate font-mono text-[11px] leading-relaxed text-[#515156]"
            :title="assetPath">资产仓库：{{ assetPath }}</p>
         <UButton color="neutral" variant="ghost" size="xs" class="-my-0.5 shrink-0 px-1"
                  :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
@@ -44,14 +44,14 @@
       <UNavigationMenu :items="navItems" orientation="vertical"
                        :ui="{ list: 'flex flex-col gap-1',
                               link: 'rounded-[10px] px-3 py-2.5 text-sm text-[#111111] hover:bg-[#f5f5f7] data-[active]:before:bg-[#f5f5f7] data-[active]:font-semibold data-[active]:text-[#0e6b5c]',
-                              linkLeadingIcon: 'size-[18px] shrink-0 text-[#6e6e73]' }" />
+                              linkLeadingIcon: 'size-[18px] shrink-0 text-[#515156]' }" />
     </nav>
 
     <!-- 底部 -->
-    <div class="border-t border-[#ececf0] px-6 py-4">
-      <p v-if="aiMode === 'mock'" class="mb-1 text-xs text-[#b25e09]"
+    <div class="border-t border-[#e3e3e8] px-6 py-4">
+      <p v-if="aiMode === 'mock'" class="mb-1 text-xs text-[#8f4c04]"
          title="未配置 Magpie 网关，本地规则生成器替身">本地规则模型，未接网关</p>
-      <p class="whitespace-nowrap text-[11px] leading-relaxed text-[#6e6e73]">
+      <p class="whitespace-nowrap text-[11px] leading-relaxed text-[#515156]">
         需求 → 需求点 → 功能用例<br>→ 接口用例 · 资产存 Git 仓库
       </p>
     </div>

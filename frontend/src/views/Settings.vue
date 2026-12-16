@@ -9,22 +9,22 @@
           {{ cfg.ai_mode === 'real' ? '真实模型' : 'mock 替身' }}
         </UBadge>
       </span>
-      <span class="text-sm text-[#6e6e73]">配置来源：<strong>{{ sourceLabel }}</strong></span>
-      <span v-if="cfg.model" class="text-sm text-[#6e6e73]">默认模型：<strong>{{ cfg.model }}</strong></span>
-      <span v-if="cfg.api_key_set" class="text-sm text-[#6e6e73]">API Key：{{ cfg.api_key_masked }}</span>
+      <span class="text-sm text-[#515156]">配置来源：<strong>{{ sourceLabel }}</strong></span>
+      <span v-if="cfg.model" class="text-sm text-[#515156]">默认模型：<strong>{{ cfg.model }}</strong></span>
+      <span v-if="cfg.api_key_set" class="text-sm text-[#515156]">API Key：{{ cfg.api_key_masked }}</span>
       <span class="flex-1" />
       <UButton v-if="cfg.ui_configured" color="error" variant="soft" icon="i-lucide-trash-2"
                :loading="busy" @click="clearAll">删除界面配置（恢复 mock）</UButton>
     </div>
-    <p v-if="cfg.warning" class="text-[13px] text-[#6e6e73]">{{ cfg.warning }}</p>
-    <p v-if="cfg.secret_key_note" class="text-[13px] text-[#6e6e73]">{{ cfg.secret_key_note }}</p>
+    <p v-if="cfg.warning" class="text-[13px] text-[#515156]">{{ cfg.warning }}</p>
+    <p v-if="cfg.secret_key_note" class="text-[13px] text-[#515156]">{{ cfg.secret_key_note }}</p>
 
     <!-- 全局默认配置 -->
     <div class="page-card p-6">
       <h3 class="mb-1 flex items-center gap-2 text-[15px] font-semibold">
         <UIcon name="i-lucide-plug-zap" class="size-4.5 text-[#0e6b5c]" /> Magpie 网关（全局默认）
       </h3>
-      <p class="mb-4 text-xs leading-relaxed text-[#6e6e73]">
+      <p class="mb-4 text-xs leading-relaxed text-[#515156]">
         保存后热生效不重启。优先级：界面配置 &gt; 环境变量 MAGPIE_* &gt; config.yaml。
         网关地址写到 /v1，如 http://127.0.0.1:8080/v1。
       </p>
@@ -71,7 +71,7 @@
       <h3 class="mb-1 flex items-center gap-2 text-[15px] font-semibold">
         <UIcon name="i-lucide-users" class="size-4.5 text-[#0e6b5c]" /> 各 Agent 模型
       </h3>
-      <p class="mb-4 text-xs leading-relaxed text-[#6e6e73]">
+      <p class="mb-4 text-xs leading-relaxed text-[#515156]">
         每个 Agent 可单独覆盖模型（也可覆盖网关地址/Key 走不同网关），留空继承全局；
         reviewer 类默认继承审稿模型。改完点上方「保存并生效」。
         意图分流是后端状态机规则，不是 Agent，无需配置。
@@ -79,7 +79,7 @@
       <div class="overflow-x-auto">
         <table class="w-full min-w-[860px] text-sm">
           <thead>
-            <tr class="border-b border-[#ececf0] text-left text-xs text-[#6e6e73]">
+            <tr class="border-b border-[#e3e3e8] text-left text-xs text-[#515156]">
               <th class="py-2 pr-3 font-normal">Agent</th>
               <th class="py-2 pr-3 font-normal">当前生效模型</th>
               <th class="py-2 pr-3 font-normal">覆盖模型</th>
@@ -95,11 +95,11 @@
                   {{ a.name }}
                   <UBadge v-if="a.overridden" color="primary" variant="subtle" size="sm">已覆盖</UBadge>
                 </div>
-                <div class="mt-0.5 max-w-[260px] text-xs leading-relaxed text-[#6e6e73]">{{ a.duty }}</div>
+                <div class="mt-0.5 max-w-[260px] text-xs leading-relaxed text-[#515156]">{{ a.duty }}</div>
               </td>
               <td class="py-3 pr-3 whitespace-nowrap">
                 {{ a.effective_model || '—' }}
-                <div class="text-xs text-[#6e6e73]">{{ a.overridden ? '覆盖值' : `继承${a.inherits}` }}</div>
+                <div class="text-xs text-[#515156]">{{ a.overridden ? '覆盖值' : `继承${a.inherits}` }}</div>
               </td>
               <td class="py-3 pr-3">
                 <UInputMenu v-model="a.override_model" :items="modelOptions" create-item class="w-44"
@@ -128,18 +128,18 @@
       <h3 class="mb-1 flex items-center gap-2 text-[15px] font-semibold">
         <UIcon name="i-lucide-database-backup" class="size-4.5 text-[#0e6b5c]" /> 数据库备份
       </h3>
-      <p class="mb-4 text-xs leading-relaxed text-[#6e6e73]">
+      <p class="mb-4 text-xs leading-relaxed text-[#515156]">
         每日自动备份运行时数据库（对话/草案/执行记录），用例资产靠 Git。恢复前会自动快照当前库，可回滚。
       </p>
       <div class="mb-3">
         <UButton color="neutral" variant="outline" size="sm" :loading="backupBusy" @click="makeBackup">
           立即备份</UButton>
       </div>
-      <p v-if="!backupList.length" class="text-sm text-[#6e6e73]">暂无备份</p>
+      <p v-if="!backupList.length" class="text-sm text-[#515156]">暂无备份</p>
       <div v-for="b in backupList" :key="b.file"
            class="flex flex-wrap items-center gap-3 border-t border-[#f0f0f3] py-2 text-sm">
         <span class="font-mono text-[13px]">{{ b.file }}</span>
-        <span class="text-[#6e6e73]">{{ Math.round(b.size / 1024) }} KB</span>
+        <span class="text-[#515156]">{{ Math.round(b.size / 1024) }} KB</span>
         <span class="flex-1" />
         <UButton color="neutral" variant="ghost" size="sm" :loading="backupBusy"
                  @click="restore(b)">恢复到此备份</UButton>

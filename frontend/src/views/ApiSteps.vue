@@ -92,14 +92,14 @@ function assertText(a) {
 </script>
 
 <style scoped>
-.phase-title { margin: 16px 0 8px; font-size: 13px; font-weight: 600; color: #6e6e73; }
-.step-card { border: 1px solid #e8e8ed; border-radius: 12px; padding: 12px 16px; margin-bottom: 8px; background: #fff; }
+.phase-title { margin: 16px 0 8px; font-size: 13px; font-weight: 600; color: #515156; }
+.step-card { border: 1px solid #d9d9df; border-radius: 12px; padding: 12px 16px; margin-bottom: 8px; background: #fff; }
 .step-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
   background: #111111; color: #fff; font-size: 12px; font-weight: 600; }
 .api-code { font-size: 12px; background: #f5f5f7; border-radius: 6px; padding: 2px 8px; word-break: break-all; }
 .param-table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 13px; }
 .param-table td { padding: 4px 8px; border-top: 1px solid #f0f0f3; vertical-align: top; }
-.param-name { width: 180px; color: #6e6e73; font-family: ui-monospace, monospace; font-size: 12px; }
+.param-name { width: 180px; color: #515156; font-family: ui-monospace, monospace; font-size: 12px; }
 .param-val { word-break: break-all; }
 .assert-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
 .extract-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; }

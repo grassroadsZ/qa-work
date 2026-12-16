@@ -43,7 +43,7 @@
               <a href="#" class="req-link" :title="row.original.requirement"
                  @click.prevent="openRequirement(row.original)">
                 {{ row.original.requirement_title || '查看原文' }}</a>
-              <span class="ml-2 break-all font-mono text-[12.5px] text-[#86868b]">{{ row.original.requirement }}</span>
+              <span class="ml-2 break-all font-mono text-[12.5px] text-[#5c5c61]">{{ row.original.requirement }}</span>
             </p>
           </div>
         </template>
@@ -106,7 +106,7 @@
                 :ui="{ overlay: 'z-[60]', content: 'z-[60] w-[min(880px,94vw)] max-w-[94vw]' }">
       <template #content>
         <div class="flex h-full min-h-0 flex-col bg-white">
-          <div class="flex items-start gap-3 border-b border-[#e8e8ed] px-6 py-4">
+          <div class="flex items-start gap-3 border-b border-[#d9d9df] px-6 py-4">
             <p class="min-w-0 flex-1 font-semibold leading-snug">{{ reqDetail?.title || '需求原文' }}</p>
             <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="关闭"
                      @click="reqOpen = false" />
@@ -338,7 +338,7 @@ async function setDeprecated(row, deprecated) {
 onMounted(load)
 </script>
 <style scoped>
-.trace-row { border: 1px solid #e8e8ed; border-radius: 16px; padding: 16px 20px; margin: 12px 0; background: #fff; }
+.trace-row { border: 1px solid #d9d9df; border-radius: 16px; padding: 16px 20px; margin: 12px 0; background: #fff; }
 .req-link { color: #0e6b5c; text-decoration: none; }
 .req-link:hover { text-decoration: underline; }
 .rp-rule-preview {

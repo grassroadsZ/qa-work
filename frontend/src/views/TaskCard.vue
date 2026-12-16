@@ -355,24 +355,24 @@ onBeforeUnmount(stopPoll)
 </script>
 
 <style scoped>
-.task-card { margin-top: 16px; border: 1px solid #e8e8ed; border-left: 2px solid #0e6b5c;
+.task-card { margin-top: 16px; border: 1px solid #d9d9df; border-left: 2px solid #0e6b5c;
   border-radius: 16px; padding: 20px 24px; background: #fff;
   animation: rise-in 240ms var(--ease-spring) both; }
 .task-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .task-understanding { margin: 8px 0 0; color: #111111; line-height: 1.65; }
 .task-steps { list-style: none; padding: 0; margin: 16px 0 0; }
-.task-step { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid #ececf0; }
+.task-step { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid #e3e3e8; }
 .task-step:first-child { border-top: none; padding-top: 4px; }
-.step-icon { width: 20px; height: 20px; flex: none; margin-top: 2px; color: #86868b; }
+.step-icon { width: 20px; height: 20px; flex: none; margin-top: 2px; color: #5c5c61; }
 .step-running { color: #0e6b5c; }
 .step-done { color: #0e6b5c; }
 .step-failed { color: #c0392b; }
 .step-main { flex: 1; min-width: 0; }
 .step-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .step-title { font-weight: 600; }
-.step-tool { color: #86868b; font-size: 12.5px; }
+.step-tool { color: #5c5c61; font-size: 12.5px; }
 .mono-inline { font-family: var(--font-mono); word-break: break-all; }
-.step-meta { margin: 4px 0 0; color: #6e6e73; font-size: 13px; }
+.step-meta { margin: 4px 0 0; color: #515156; font-size: 13px; }
 .step-progress { margin-top: 8px; }
 .step-result { margin: 4px 0 0; color: #0e6b5c; font-size: 13px; }
 .step-error { margin: 4px 0 0; font-size: 13px; }
@@ -380,7 +380,7 @@ onBeforeUnmount(stopPoll)
 .task-risks li { display: flex; gap: 8px; align-items: flex-start; color: #c0392b;
   font-size: 13.5px; margin: 6px 0; }
 .risk-icon { width: 16px; height: 16px; flex: none; margin-top: 2px; }
-.question-box { border: 1px solid #e8e8ed; border-radius: 16px; padding: 16px 20px;
+.question-box { border: 1px solid #d9d9df; border-radius: 16px; padding: 16px 20px;
   margin: 12px 0 0; }
 .question-text { margin: 0; }
 .question-why { margin: 4px 0 0; font-size: 13px; }
@@ -397,11 +397,11 @@ onBeforeUnmount(stopPoll)
 .report-filter { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
 .report-group { font-weight: 600; font-size: 13px; margin: 16px 0 4px; }
 .report-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0;
-  border-top: 1px solid #ececf0; }
+  border-top: 1px solid #e3e3e8; }
 .report-main { flex: 1; min-width: 0; }
 .report-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .report-path { font-size: 13px; }
-.report-msg { margin: 4px 0 0; color: #6e6e73; font-size: 13px; word-break: break-all; }
+.report-msg { margin: 4px 0 0; color: #515156; font-size: 13px; word-break: break-all; }
 .report-pager { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
 @media (max-width: 820px) {
   .task-card { padding: 16px; }

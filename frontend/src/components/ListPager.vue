@@ -4,7 +4,7 @@
                  @update:page="$emit('update:page', $event)" />
     <USelect :model-value="pageSize" :items="pageSizeOptions" style="width:110px" aria-label="每页条数"
              @update:model-value="$emit('update:pageSize', $event)" />
-    <span class="text-[13px] text-[#6e6e73]">
+    <span class="text-[13px] text-[#515156]">
       筛选后 {{ total }} / 全部 {{ allTotal }} 条 · 第 {{ page }} / {{ Math.max(1, Math.ceil(total / pageSize)) }} 页
     </span>
   </div>

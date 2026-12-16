@@ -3,10 +3,10 @@
   <div v-else-if="data" class="flex flex-col gap-6">
     <!-- 当前项目（醒目切换，进来先确认在看哪个项目） -->
     <div class="flex flex-wrap items-center gap-3">
-      <span class="text-sm text-[#6e6e73]">当前项目</span>
+      <span class="text-sm text-[#515156]">当前项目</span>
       <USelect :model-value="pid" :items="projectOptions" class="w-56 max-w-full"
                @update:model-value="$emit('update:pid', $event)" />
-      <span v-if="data.project.last_activity_at" class="text-[13px] text-[#86868b]">
+      <span v-if="data.project.last_activity_at" class="text-[13px] text-[#5c5c61]">
         最近活动 {{ fmtTime(data.project.last_activity_at) }}</span>
       <span class="flex-1" />
       <UButton color="primary" variant="solid" icon="i-lucide-messages-square"
@@ -29,21 +29,21 @@
         <h3>原始需求</h3>
         <UBadge v-if="data.requirements.length" size="sm" color="neutral" variant="subtle">
           {{ data.requirements.length }} 份</UBadge>
-        <span class="text-[13px] text-[#86868b]">支持 .docx / .md / .txt，上传后落盘到需求库，可切换查看每一份</span>
+        <span class="text-[13px] text-[#5c5c61]">支持 .docx / .md / .txt，上传后落盘到需求库，可切换查看每一份</span>
         <span class="flex-1" />
         <input ref="reqFileInput" type="file" accept=".docx,.md,.txt" class="hidden"
                @change="(e) => { uploadRequirement(e.target.files[0]); e.target.value = '' }" />
         <UButton color="primary" variant="outline" icon="i-lucide-upload"
                  :loading="uploadingReq" @click="reqFileInput.click()">上传需求文档</UButton>
       </div>
-      <p v-if="!data.requirements.length" class="text-sm text-[#6e6e73]">
+      <p v-if="!data.requirements.length" class="text-sm text-[#515156]">
         这个项目还没有需求。上传需求文档（.docx/.md/.txt），或去对话页粘贴需求文字，AI 先评审再拆需求点。</p>
       <div v-for="r in data.requirements" :key="r.file_path"
-           class="flex flex-wrap items-center gap-3 border-t border-[#ececf0] py-4 first:border-t-0 first:pt-0 last:pb-0">
+           class="flex flex-wrap items-center gap-3 border-t border-[#e3e3e8] py-4 first:border-t-0 first:pt-0 last:pb-0">
         <div class="min-w-0 flex-1">
           <p class="font-semibold leading-snug">{{ r.title }}</p>
-          <p class="mt-1 break-all font-mono text-[12.5px] text-[#86868b]">{{ r.file_path }}</p>
-          <p v-if="r.updated_at" class="mt-1 text-[13px] text-[#6e6e73]">
+          <p class="mt-1 break-all font-mono text-[12.5px] text-[#5c5c61]">{{ r.file_path }}</p>
+          <p v-if="r.updated_at" class="mt-1 text-[13px] text-[#515156]">
             更新于 {{ fmtTime(r.updated_at) }}<span v-if="r.size_bytes"> · {{ fmtSize(r.size_bytes) }}</span></p>
           <p v-if="r.clarifications.total" class="mt-1.5 flex flex-wrap gap-1.5">
             <UBadge size="sm" color="neutral" variant="subtle">评审疑问 {{ r.clarifications.total }} 条</UBadge>
@@ -76,7 +76,7 @@
         <UBadge v-if="data.clarifications.pending" size="sm" color="warning" variant="subtle">
           待业务确认 {{ data.clarifications.pending }}</UBadge>
       </div>
-      <p class="mb-4 text-[13px] text-[#6e6e73]">
+      <p class="mb-4 text-[13px] text-[#515156]">
         评审时逐条确认的口径，结论写回需求文件末尾的「澄清记录」；待业务确认的没有编造答案，确认后到对话里补充。</p>
 
       <template v-if="pendingQuestions.length">
@@ -86,7 +86,7 @@
             {{ q.id }}<template v-if="q.severity_label"> · {{ q.severity_label }}</template></UBadge>
           <div class="min-w-0">
             <p class="leading-snug">{{ q.question }}</p>
-            <p v-if="q.resolution" class="mt-0.5 text-[13px] leading-relaxed text-[#6e6e73]">{{ q.resolution }}</p>
+            <p v-if="q.resolution" class="mt-0.5 text-[13px] leading-relaxed text-[#515156]">{{ q.resolution }}</p>
           </div>
         </div>
       </template>
@@ -101,7 +101,7 @@
             <UBadge size="sm" color="success" variant="subtle">{{ q.id }} · {{ q.status_label }}</UBadge>
             <div class="min-w-0">
               <p class="leading-snug">{{ q.question }}</p>
-              <p v-if="q.resolution" class="mt-0.5 text-[13px] leading-relaxed text-[#6e6e73]">{{ q.resolution }}</p>
+              <p v-if="q.resolution" class="mt-0.5 text-[13px] leading-relaxed text-[#515156]">{{ q.resolution }}</p>
             </div>
           </div>
         </template>
@@ -114,10 +114,10 @@
         <p class="flex flex-wrap items-center gap-2">
           <span class="font-semibold">主对话</span>
           <UBadge size="sm" color="primary" variant="subtle">{{ data.main_conversation.message_count }} 条消息</UBadge>
-          <span v-if="data.counts.conversations > 1" class="text-[13px] text-[#86868b]">
+          <span v-if="data.counts.conversations > 1" class="text-[13px] text-[#5c5c61]">
             共 {{ data.counts.conversations }} 个会话，逐需求点补齐的在对话页折叠分组</span>
         </p>
-        <p class="mt-1 truncate text-[13px] text-[#6e6e73]">{{ data.main_conversation.title }}</p>
+        <p class="mt-1 truncate text-[13px] text-[#515156]">{{ data.main_conversation.title }}</p>
       </div>
       <UButton color="neutral" variant="outline" @click="$router.push('/chat')">打开主对话</UButton>
     </section>
@@ -138,13 +138,13 @@
               :ui="{ overlay: 'z-[60]', content: 'z-[60] w-[min(880px,94vw)] max-w-[94vw]' }">
     <template #content>
       <div class="flex h-full min-h-0 flex-col bg-white">
-        <div class="flex items-start gap-3 border-b border-[#e8e8ed] px-6 py-4">
+        <div class="flex items-start gap-3 border-b border-[#d9d9df] px-6 py-4">
           <div class="min-w-0 flex-1">
             <p class="font-semibold leading-snug">{{ reqDetail?.title || '需求原文' }}</p>
-            <p v-if="reqDetail" class="mt-1 break-all font-mono text-[12.5px] text-[#86868b]">
+            <p v-if="reqDetail" class="mt-1 break-all font-mono text-[12.5px] text-[#5c5c61]">
               {{ reqDetail.file_path }}<span v-if="reqDetail.updated_at"> · 更新于 {{ fmtTime(reqDetail.updated_at) }}</span></p>
             <div v-if="data && data.requirements.length > 1" class="mt-3 flex flex-wrap items-center gap-2">
-              <span class="text-[13px] text-[#6e6e73]">切换版本</span>
+              <span class="text-[13px] text-[#515156]">切换版本</span>
               <USelect :model-value="reqFile" :items="reqOptions" class="w-80 max-w-full"
                        @update:model-value="switchRequirement" />
               <UButton color="neutral" variant="outline" size="sm" :disabled="!prevReq"
@@ -257,17 +257,17 @@ onMounted(async () => { if (props.pid) await load() })
 <style scoped>
 .stat-card {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  background: #fff; border: 1px solid #e8e8ed; border-radius: 16px;
+  background: #fff; border: 1px solid #d9d9df; border-radius: 16px;
   padding: 16px; text-align: left; cursor: pointer; min-width: 0;
 }
 .stat-card:hover { border-color: #0e6b5c; }
-.stat-label { font-size: 13px; color: #6e6e73; }
+.stat-label { font-size: 13px; color: #515156; }
 .stat-value { font-size: 32px; font-weight: 600; line-height: 1.15; letter-spacing: -0.03em; color: #111111; }
-.stat-hint { font-size: 12.5px; color: #86868b; line-height: 1.4; }
+.stat-hint { font-size: 12.5px; color: #5c5c61; line-height: 1.4; }
 .q-group-title { margin: 8px 0 4px; font-size: 14px; }
 .q-row {
   display: flex; gap: 10px; align-items: flex-start;
-  padding: 10px 0; border-top: 1px solid #ececf0;
+  padding: 10px 0; border-top: 1px solid #e3e3e8;
 }
 .q-row:first-of-type { border-top: 0; }
 .q-toggle {
@@ -297,14 +297,14 @@ onMounted(async () => { if (props.pid) await load() })
   overflow-x: auto; margin: 12px 0;
 }
 .md-body :deep(blockquote) {
-  border-left: 2px solid #d2d2d7; padding-left: 12px; color: #6e6e73; margin: 12px 0;
+  border-left: 2px solid #d2d2d7; padding-left: 12px; color: #515156; margin: 12px 0;
 }
-.md-body :deep(hr) { border: 0; border-top: 1px solid #ececf0; margin: 20px 0; }
+.md-body :deep(hr) { border: 0; border-top: 1px solid #e3e3e8; margin: 20px 0; }
 .md-body :deep(a) { color: #0e6b5c; }
-.md-body :deep(.md-table-wrap) { overflow-x: auto; margin: 12px 0; border: 1px solid #e8e8ed; border-radius: 10px; }
+.md-body :deep(.md-table-wrap) { overflow-x: auto; margin: 12px 0; border: 1px solid #d9d9df; border-radius: 10px; }
 .md-body :deep(table) { border-collapse: collapse; width: 100%; font-size: 13px; line-height: 1.55; }
 .md-body :deep(th), .md-body :deep(td) {
-  border-top: 1px solid #ececf0; padding: 8px 12px; text-align: left; vertical-align: top;
+  border-top: 1px solid #e3e3e8; padding: 8px 12px; text-align: left; vertical-align: top;
   min-width: 96px;
 }
 .md-body :deep(thead th) { background: #f5f5f7; font-weight: 600; border-top: 0; white-space: nowrap; }

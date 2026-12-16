@@ -6,7 +6,7 @@
       <UButton color="neutral" variant="outline" class="shrink-0 whitespace-nowrap" @click="search">检索</UButton>
       <UInput v-model="keyword" placeholder="筛选列表：编号 / 标题 / 来源" class="min-w-0 flex-[1_1_180px] max-w-64"
               icon="i-lucide-search" @update:model-value="onKeyword" />
-      <span class="shrink-0 whitespace-nowrap text-[13px] text-[#6e6e73]">筛选</span>
+      <span class="shrink-0 whitespace-nowrap text-[13px] text-[#515156]">筛选</span>
       <USelect v-model="statusFilter" class="w-[150px] shrink-0" :items="statusOptions" aria-label="知识状态筛选"
                 @update:model-value="() => { page = 1; load() }" />
       <span class="spacer" />
@@ -53,7 +53,7 @@
     </div>
 
     <div class="page-card overflow-x-auto">
-      <UTable :empty="keyword ? '没有匹配的知识条目，换个关键词试试' : '暂无数据'"
+      <UTable :empty="keyword ? '没有匹配的知识条目，换个关键词试试' : '暂无知识条目，点上方「人工编写知识」添加，或从接口库提取码值'"
               :columns="columns" :data="rows" :ui="{ tr: 'cursor-pointer' }"
               @select="(e, row) => open(row.original)" />
     </div>
@@ -180,7 +180,7 @@ async function dismiss(c) { await api.dismissConflict(c.id); await load() }
 onMounted(load)
 </script>
 <style scoped>
-.conflict-card { margin-bottom: 14px; border: 1px solid #e8e8ed; border-left: 2px solid #b25e09;
+.conflict-card { margin-bottom: 14px; border: 1px solid #d9d9df; border-left: 2px solid #8f4c04;
   border-radius: 16px; }
 .kb-content { background: #f5f5f7; padding: 12px; border-radius: 10px; }
 </style>

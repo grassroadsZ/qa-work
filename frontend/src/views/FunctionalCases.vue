@@ -296,15 +296,15 @@ onMounted(load)
 <style scoped>
 .fc-list { margin: 0; padding-left: 20px; line-height: 1.7; }
 .fc-steps { margin: 0; padding: 0; list-style: none; }
-.fc-steps > li { padding: 12px 0; border-top: 1px solid #ececf0; }
+.fc-steps > li { padding: 12px 0; border-top: 1px solid #e3e3e8; }
 .fc-steps > li:first-child { border-top: 0; padding-top: 0; }
 .fc-step-action { margin: 0; line-height: 1.7; }
 .fc-step-no { display: inline-flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; border-radius: 50%; background: #f5f5f7; color: #6e6e73;
+  width: 20px; height: 20px; border-radius: 50%; background: #f5f5f7; color: #515156;
   font-size: 12px; font-weight: 600; margin-right: 8px; vertical-align: 1px; }
 .fc-expects { margin: 6px 0 0 28px; padding: 0; list-style: none; line-height: 1.7; }
 .vp-summary { min-width: 150px; }
-.vp-bar { height: 4px; border-radius: 2px; background: #ececf0; margin-top: 6px; overflow: hidden; }
+.vp-bar { height: 4px; border-radius: 2px; background: #e3e3e8; margin-top: 6px; overflow: hidden; }
 .vp-bar-fill { height: 100%; border-radius: 2px; background: #0e6b5c; }
 .fc-guide { margin: 0; padding-left: 20px; line-height: 1.8; }
 </style>

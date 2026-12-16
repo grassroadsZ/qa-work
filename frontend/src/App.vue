@@ -21,15 +21,15 @@
 
       <!-- 右侧内容区 -->
       <div class="flex min-w-0 flex-1 flex-col">
-        <header class="sticky top-0 z-40 flex items-end gap-4 border-b border-[#e8e8ed] bg-[#f5f5f7]/90 px-4 pb-4 pt-6 backdrop-blur-md sm:px-8">
+        <header class="sticky top-0 z-40 flex items-end gap-4 border-b border-[#d9d9df] bg-[#f5f5f7]/90 px-4 pb-4 pt-6 backdrop-blur-md sm:px-8">
           <UButton color="neutral" variant="ghost" icon="i-lucide-menu" class="mb-1 lg:hidden"
                    aria-label="打开菜单" @click="drawerOpen = true" />
           <div class="min-w-0">
             <h1 class="truncate text-[28px] font-semibold leading-tight tracking-[-0.03em] text-[#111111]">{{ pageTitle }}</h1>
-            <p v-if="currentProject" class="mt-0.5 truncate text-[13px] text-[#6e6e73]">{{ currentProject.name }}</p>
+            <p v-if="currentProject" class="mt-0.5 truncate text-[13px] text-[#515156]">{{ currentProject.name }}</p>
           </div>
           <span class="flex-1" />
-          <span v-if="aiMode === 'mock'" class="mb-1 shrink-0 whitespace-nowrap text-xs text-[#b25e09]"
+          <span v-if="aiMode === 'mock'" class="mb-1 shrink-0 whitespace-nowrap text-xs text-[#8f4c04]"
                 title="未配置 Magpie 网关，本地规则生成器替身">本地规则模型</span>
         </header>
 
@@ -47,7 +47,7 @@
           </RouterView>
         </main>
 
-        <footer class="px-8 py-6 text-center text-xs text-[#86868b]">
+        <footer class="px-8 py-6 text-center text-xs text-[#5c5c61]">
           需求 → 需求评审 → 需求点 → 功能用例 → 接口用例 · Git 为唯一事实源
         </footer>
       </div>

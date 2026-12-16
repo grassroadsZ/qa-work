@@ -2,7 +2,7 @@
   <UAlert v-if="!pid" color="neutral" title="请先选择或新建项目" variant="subtle" />
   <template v-else>
     <div class="toolbar">
-      <UButton color="primary" variant="solid" :loading="syncing" @click="openSyncSelect">同步 Apifox</UButton>
+      <UButton color="primary" variant="solid" :loading="syncing" @click="openSyncSelect">去同步 Apifox</UButton>
       <UButton color="neutral" variant="outline" :loading="detecting" @click="detect">本地变更检测</UButton>
       <UButton color="neutral" variant="outline" @click="openConfig">Apifox 服务配置</UButton>
       <UButton color="neutral" variant="outline" icon="i-lucide-plus" @click="openManual()">手动添加接口</UButton>
@@ -27,7 +27,7 @@
       <template #header>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <strong>最近同步变更清单</strong>
-          <span class="text-[13px] text-[#6e6e73]">变更后系统自动生成，无需填写 · 共 {{ lastChanges.length }} 项，按模块分组</span>
+          <span class="text-[13px] text-[#515156]">变更后系统自动生成，无需填写 · 共 {{ lastChanges.length }} 项，按模块分组</span>
           <span class="flex-1" />
           <UButton color="neutral" variant="link" size="sm" @click="showChanges = !showChanges">
             {{ showChanges ? '收起' : '展开' }}</UButton>
@@ -36,7 +36,7 @@
       <template v-if="showChanges">
         <template v-for="(row, i) in changePageRows" :key="i">
           <p v-if="row.group" class="mt-3 mb-1 text-[13px] font-semibold first:mt-0">
-            {{ row.group }} <span class="font-normal text-[#6e6e73]">（{{ row.count }} 项）</span></p>
+            {{ row.group }} <span class="font-normal text-[#515156]">（{{ row.count }} 项）</span></p>
           <p v-else style="margin:4px 0">
             <UBadge size="sm" :color="row.breaking ? 'error' : 'neutral'">{{ row.text }}</UBadge>
           </p>
@@ -44,7 +44,7 @@
         <div v-if="lastChanges.length > changePageSize" class="mt-4 flex items-center gap-3">
           <UPagination v-model:page="changePage" :total="lastChanges.length"
                        :items-per-page="changePageSize" :sibling-count="1" />
-          <span class="text-[13px] text-[#6e6e73]">第 {{ changePage }} / {{ Math.ceil(lastChanges.length / changePageSize) }} 页</span>
+          <span class="text-[13px] text-[#515156]">第 {{ changePage }} / {{ Math.ceil(lastChanges.length / changePageSize) }} 页</span>
         </div>
       </template>
     </UCard>
@@ -53,17 +53,17 @@
       <template #header>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <strong>变更影响清单</strong>
-          <span class="text-[13px] text-[#6e6e73]">变更后系统自动生成，无需填写；逐条选 AI 同步、确认无需修改或忽略</span>
+          <span class="text-[13px] text-[#515156]">变更后系统自动生成，无需填写；逐条选 AI 同步、确认无需修改或忽略</span>
           <span class="flex-1" />
-          <span class="text-[13px] text-[#6e6e73]">筛选</span>
+          <span class="text-[13px] text-[#515156]">筛选</span>
           <div class="inline-flex rounded-[10px] bg-[#f5f5f7] p-1" role="tablist" aria-label="影响清单筛选">
             <button type="button" role="tab" :aria-selected="impactFilter === 'pending'"
                     class="rounded-[8px] px-3 py-1.5 text-[13px]"
-                    :class="impactFilter === 'pending' ? 'bg-white font-semibold shadow-sm' : 'text-[#6e6e73]'"
+                    :class="impactFilter === 'pending' ? 'bg-white font-semibold shadow-sm' : 'text-[#515156]'"
                     @click="setImpactFilter('pending')">待处理 {{ pendingTotal }}</button>
             <button type="button" role="tab" :aria-selected="impactFilter === ''"
                     class="rounded-[8px] px-3 py-1.5 text-[13px]"
-                    :class="impactFilter === '' ? 'bg-white font-semibold shadow-sm' : 'text-[#6e6e73]'"
+                    :class="impactFilter === '' ? 'bg-white font-semibold shadow-sm' : 'text-[#515156]'"
                     @click="setImpactFilter('')">全部 {{ allTotal }}</button>
           </div>
         </div>
@@ -77,7 +77,7 @@
           <UPagination v-model:page="impactPage" :total="impactTotal"
                        :items-per-page="impactPageSize" :sibling-count="1"
                        @update:page="loadImpacts" />
-          <span class="text-[13px] text-[#6e6e73]">共 {{ impactTotal }} 条 · 第 {{ impactPage }} / {{ Math.ceil(impactTotal / impactPageSize) }} 页</span>
+          <span class="text-[13px] text-[#515156]">共 {{ impactTotal }} 条 · 第 {{ impactPage }} / {{ Math.ceil(impactTotal / impactPageSize) }} 页</span>
         </div>
       </template>
       <DraftCard v-if="syncDraftId" :draft-id="syncDraftId" :refresh-key="draftKey" @changed="onDraftChanged" />
@@ -93,18 +93,23 @@
                @click="inspectFiltered">巡检当前筛选</UButton>
     </div>
     <UEmpty v-if="!allTotal" title="接口库还是空的"
-            description="配置 Apifox 分享链接后同步拉取；不在 Apifox 里的自定义接口，点上方「手动添加接口」。" />
+            description="配置 Apifox 分享链接后同步拉取；不在 Apifox 里的自定义接口，手动添加。">
+      <template #actions>
+        <UButton color="primary" @click="openSyncSelect">同步 Apifox</UButton>
+        <UButton color="neutral" variant="outline" icon="i-lucide-plus" @click="openManual()">手动添加第一个接口</UButton>
+      </template>
+    </UEmpty>
     <div v-else class="flex flex-col gap-6 lg:flex-row lg:items-start">
       <aside class="page-card max-h-56 w-full shrink-0 overflow-y-auto p-3 lg:sticky lg:top-6 lg:max-h-[calc(100vh-48px)] lg:w-64" aria-label="模块树">
         <button type="button" class="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-sm"
                 :class="!selectedService ? 'bg-[#f5f5f7] font-semibold text-[#0e6b5c]' : 'hover:bg-[#f5f5f7]'"
                 @click="selectModule('', '')">
           <span class="flex-1 truncate">全部接口</span>
-          <span class="text-xs text-[#6e6e73]">{{ allTotal }}</span>
+          <span class="text-xs text-[#515156]">{{ allTotal }}</span>
         </button>
         <div v-for="node in treeRows" :key="node.key" class="flex items-center"
              :style="{ paddingLeft: `${node.depth * 16}px` }">
-          <button v-if="node.hasChildren" type="button" class="grid size-6 shrink-0 place-items-center text-[#6e6e73]"
+          <button v-if="node.hasChildren" type="button" class="grid size-6 shrink-0 place-items-center text-[#515156]"
                   :aria-label="collapsed.has(node.key) ? '展开' : '折叠'" @click="toggleNode(node.key)">
             <UIcon :name="collapsed.has(node.key) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'" class="size-4" />
           </button>
@@ -113,7 +118,7 @@
                   :class="isSelected(node) ? 'bg-[#f5f5f7] font-semibold text-[#0e6b5c]' : 'hover:bg-[#f5f5f7]'"
                   :title="node.path || node.name" @click="selectModule(node.service, node.path)">
             <span class="flex-1 truncate">{{ node.name }}</span>
-            <span class="text-xs text-[#6e6e73]">{{ node.count }}</span>
+            <span class="text-xs text-[#515156]">{{ node.count }}</span>
           </button>
         </div>
       </aside>
@@ -127,7 +132,7 @@
                        :sibling-count="1" @update:page="loadContracts" />
           <USelect v-model="pageSize" :items="pageSizeOptions" style="width:110px" aria-label="每页条数"
                    @update:model-value="reloadContracts" />
-          <span class="text-[13px] text-[#6e6e73]">共 {{ total }} 条 · 第 {{ page }} / {{ Math.max(1, Math.ceil(total / pageSize)) }} 页</span>
+          <span class="text-[13px] text-[#515156]">共 {{ total }} 条 · 第 {{ page }} / {{ Math.max(1, Math.ceil(total / pageSize)) }} 页</span>
         </div>
       </div>
     </div>
@@ -137,7 +142,7 @@
           <div class="mb-4 flex flex-wrap items-center gap-2">
             <UBadge v-if="detail.manual" color="neutral">手动</UBadge>
             <UBadge v-if="detail.source_conflict" color="warning">与 Apifox 同名冲突</UBadge>
-            <span v-if="detail.module" class="text-[13px] text-[#6e6e73]">模块：{{ detail.service }} / {{ detail.module }}</span>
+            <span v-if="detail.module" class="text-[13px] text-[#515156]">模块：{{ detail.service }} / {{ detail.module }}</span>
             <span class="flex-1" />
             <template v-if="detail.manual">
               <UButton color="neutral" variant="outline" size="sm" @click="openManual(detail)">编辑</UButton>
@@ -172,11 +177,11 @@
         <div class="mb-5 inline-flex rounded-[10px] bg-[#f5f5f7] p-1" role="tablist" aria-label="添加方式">
           <button type="button" role="tab" :aria-selected="manualMode === 'form'"
                   class="rounded-[8px] px-3 py-1.5 text-[13px]"
-                  :class="manualMode === 'form' ? 'bg-white font-semibold shadow-sm' : 'text-[#6e6e73]'"
+                  :class="manualMode === 'form' ? 'bg-white font-semibold shadow-sm' : 'text-[#515156]'"
                   @click="manualMode = 'form'">表单填写</button>
           <button type="button" role="tab" :aria-selected="manualMode === 'paste'"
                   class="rounded-[8px] px-3 py-1.5 text-[13px]"
-                  :class="manualMode === 'paste' ? 'bg-white font-semibold shadow-sm' : 'text-[#6e6e73]'"
+                  :class="manualMode === 'paste' ? 'bg-white font-semibold shadow-sm' : 'text-[#515156]'"
                   @click="manualMode = 'paste'">粘贴 OpenAPI</button>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
@@ -246,7 +251,7 @@
       </template>
       <template #footer>
         <div class="flex w-full items-center gap-2">
-          <span class="hidden text-xs text-[#6e6e73] sm:inline">保存后提交到资产仓库 Git，AI 选接口与门禁都会包含它</span>
+          <span class="hidden text-xs text-[#515156] sm:inline">保存后提交到资产仓库 Git，AI 选接口与门禁都会包含它</span>
           <span class="flex-1" />
           <UButton color="neutral" variant="outline" @click="showManual = false">取消</UButton>
           <UButton color="primary" variant="solid" class="whitespace-nowrap" :loading="savingManual" @click="saveManual">保存接口</UButton>
@@ -271,10 +276,10 @@
       <template #body>
         <div class="flex flex-col gap-2">
           <div v-for="c in syncConflicts" :key="c.api_key"
-               class="flex flex-wrap items-center gap-3 rounded-2xl border border-[#e8e8ed] px-4 py-3">
+               class="flex flex-wrap items-center gap-3 rounded-2xl border border-[#d9d9df] px-4 py-3">
             <div class="min-w-0 flex-1">
               <div class="truncate font-mono text-[13px]" :title="c.api_key">{{ c.api_key }}</div>
-              <div class="text-[13px] text-[#6e6e73]">{{ c.summary || '手动版当前生效' }}</div>
+              <div class="text-[13px] text-[#515156]">{{ c.summary || '手动版当前生效' }}</div>
             </div>
             <UButton color="neutral" variant="outline" size="sm"
                      @click="resolveConflict(c.api_key, 'keep_manual')">保留手动</UButton>
@@ -297,13 +302,13 @@
       <template #body>
         <div class="flex flex-col gap-2">
           <div v-for="name in serviceNames" :key="name" data-testid="sync-service-row"
-               class="flex items-center gap-3 rounded-2xl border border-[#e8e8ed] bg-white px-4 py-3">
+               class="flex items-center gap-3 rounded-2xl border border-[#d9d9df] bg-white px-4 py-3">
             <UCheckbox :model-value="syncChecked.includes(name)"
                        :aria-label="`同步 ${name}`"
                        @update:model-value="toggleSyncChecked(name, $event)" />
             <div class="min-w-0 flex-1">
               <div class="truncate text-sm font-semibold">{{ name }}</div>
-              <div class="text-[13px] text-[#6e6e73]">
+              <div class="text-[13px] text-[#515156]">
                 {{ serviceMeta[name]?.api_count ?? 0 }} 个接口 ·
                 {{ serviceMeta[name]?.last_synced_at
                    ? `上次同步 ${formatTime(serviceMeta[name].last_synced_at)}` : '从未同步' }}
@@ -317,7 +322,7 @@
       </template>
       <template #footer>
         <div class="flex w-full items-center gap-2">
-          <span class="text-xs text-[#6e6e73]">将同步 {{ syncChecked.length }} 个服务</span>
+          <span class="text-xs text-[#515156]">将同步 {{ syncChecked.length }} 个服务</span>
           <span class="flex-1" />
           <UButton color="neutral" variant="outline" @click="showSyncSelect = false">取消</UButton>
           <UButton color="primary" variant="solid" :loading="syncing"
@@ -331,10 +336,10 @@
             description="每个服务填分享链接与分享密码，同步时拉取接口定义到接口库。空行保存时自动忽略。"
             :ui="{ content: 'w-[min(720px,calc(100vw-32px))] max-w-none' }">
       <template #body>
-      <p v-if="warning" class="mb-4 text-[13px] text-[#6e6e73]">{{ warning }}</p>
+      <p v-if="warning" class="mb-4 text-[13px] text-[#515156]">{{ warning }}</p>
       <div class="flex flex-col gap-4">
         <section v-for="(row, i) in configRows" :key="i" data-testid="apifox-service-card"
-                 class="rounded-2xl border border-[#e8e8ed] bg-white p-4">
+                 class="rounded-2xl border border-[#d9d9df] bg-white p-4">
           <div class="mb-3 flex items-center gap-2">
             <strong class="text-sm">服务 {{ i + 1 }}{{ row.name.trim() ? ` · ${row.name.trim()}` : '' }}</strong>
             <UBadge v-if="row.password_set" size="sm" :color="row.encrypted ? 'success' : 'warning'">
@@ -362,7 +367,7 @@
       </template>
       <template #footer>
         <div class="flex w-full items-center gap-2">
-          <span class="text-xs text-[#6e6e73]">{{ filledCount }} 个服务将保存{{ emptyCount ? `，${emptyCount} 个空行忽略` : '' }}</span>
+          <span class="text-xs text-[#515156]">{{ filledCount }} 个服务将保存{{ emptyCount ? `，${emptyCount} 个空行忽略` : '' }}</span>
           <span class="flex-1" />
           <UButton color="neutral" variant="outline" @click="showConfig = false">取消</UButton>
           <UButton color="primary" variant="solid" :loading="savingConfig" @click="saveConfig">保存</UButton>
@@ -491,7 +496,7 @@ const columns = [
     cell: ({ row }) => h('span', { class: 'font-mono text-[13px] break-all', title: row.original.path }, row.original.path) },
   { accessorKey: 'module', header: '模块', size: 160,
     meta: { class: { th: 'w-[160px]', td: 'w-[160px] max-w-[160px]' } },
-    cell: ({ row }) => h('span', { class: 'block truncate text-[13px] text-[#6e6e73]', title: row.original.module }, row.original.module) },
+    cell: ({ row }) => h('span', { class: 'block truncate text-[13px] text-[#515156]', title: row.original.module }, row.original.module) },
   { accessorKey: 'summary', header: '说明',
     cell: ({ row }) => h('span', { class: 'flex items-center gap-2' }, [
       h('span', { class: 'truncate', title: row.original.summary }, row.original.summary),

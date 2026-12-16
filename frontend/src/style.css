@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+/* 平台只有浅色一套配色（90/8/2）。dark 变体改成 class 触发且永不加 .dark，
+   否则系统深色模式下 Nuxt UI 切白字、自定义浅底不变，整站白字浅底看不见。 */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* 设计规范：90% 白/#F5F5F7 底板，8% 深墨排版，2% 单一强调色 #0e6b5c。
    8px 间距网格；同心圆角 外16 = 内10 + 内边距6 起；动效 240ms 阻尼曲线。 */
 @theme static {
@@ -20,18 +24,60 @@
 }
 
 :root {
+  color-scheme: light;
+  /* 设计 token，标准见仓库根 DESIGN.md；新颜色先补 token 并算对比度 */
+  --qa-bg: #f5f5f7;
+  --qa-surface: #ffffff;
+  --qa-ink: #111111;
+  --qa-ink-2: #2c2c2e;
+  --qa-ink-3: #515156;
+  --qa-ink-4: #5c5c61;
+  --qa-accent: #0e6b5c;
+  --qa-accent-ink: #0a5749;
+  --qa-border: #d9d9df;
+  --qa-border-soft: #e3e3e8;
+  --qa-warn: #8f4c04;
+  --qa-error: #a02e22;
+  --qa-info: #175cd3;
   --ui-radius: 0.625rem;
-  --ui-primary: #0e6b5c;
-  --ui-bg: #f5f5f7;
-  --ui-bg-muted: #f5f5f7;
-  --ui-bg-elevated: #ffffff;
-  --ui-border: #e8e8ed;
-  --ui-border-muted: #ececf0;
-  --ui-text: #111111;
-  --ui-text-muted: #6e6e73;
-  --ui-text-dimmed: #86868b;
+  --ui-primary: var(--qa-accent);
+  --ui-bg: var(--qa-bg);
+  --ui-bg-muted: var(--qa-bg);
+  --ui-bg-elevated: var(--qa-surface);
+  --ui-bg-accented: #e9e9ee;
+  --ui-bg-inverted: var(--qa-ink);
+  --ui-border: var(--qa-border);
+  --ui-border-muted: var(--qa-border-soft);
+  --ui-border-accented: #c7c7ce;
+  --ui-border-inverted: var(--qa-ink);
+  --ui-text: var(--qa-ink);
+  --ui-text-highlighted: var(--qa-ink);
+  --ui-text-toned: var(--qa-ink-2);
+  --ui-text-muted: var(--qa-ink-3);
+  --ui-text-dimmed: var(--qa-ink-4);
+  --ui-text-inverted: #ffffff;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+/* 占位/禁用/空态也要看得清：占位不透明深灰，禁用只降到可读程度 */
+input::placeholder, textarea::placeholder { color: #5c5c61; opacity: 1; }
+button:disabled, input:disabled, select:disabled, textarea:disabled,
+[aria-disabled="true"] { opacity: 0.72; }
+[role="alert"] { color: #111111; }
+[role="alert"] [data-slot="title"] { color: #111111; font-weight: 600; }
+[role="alert"] [data-slot="description"] { color: #3a3a3c; }
+/* 空状态（UEmpty / 表格空行）：标题深墨、说明深灰，卡片底色与页面拉开 */
+[data-slot="empty"], td[colspan] { color: #3a3a3c; }
+h2.text-highlighted { color: #111111; }
+/* 骨架屏在浅底上要看得见轮廓 */
+[data-slot="root"].animate-pulse, .animate-pulse { background-color: #e3e3e8; }
+/* subtle 徽章默认色太浅（warning/success 几乎看不见），统一压深 */
+span[data-slot="base"][class*="text-warning"] { color: #8f4c04; }
+span[data-slot="base"][class*="text-success"] { color: #0a5749; }
+span[data-slot="base"][class*="text-error"] { color: #a02e22; }
+span[data-slot="base"][class*="text-info"] { color: #175cd3; }
+span[data-slot="base"][class*="text-primary"] { color: #0a5749; }
+span[data-slot="base"][class*="text-neutral"] { color: #3a3a3c; }
 
 html, body, #app { height: 100%; }
 body {
@@ -51,8 +97,8 @@ strong, b { font-weight: 600; }
 .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
 .toolbar button, .toolbar a { flex: none; white-space: nowrap; }
 .toolbar .spacer { flex: 1; }
-.muted { color: #6e6e73; }
-.warn-text { color: #b25e09; }
+.muted { color: #515156; }
+.warn-text { color: #8f4c04; }
 .err-text { color: #c0392b; }
 .ok-text { color: #0e6b5c; }
 
@@ -118,7 +164,7 @@ button:not([role="checkbox"]):not([role="radio"]):not([role="switch"]) { border-
 [data-slot="root"]:has(> [data-slot="trailing"]) > input { padding-right: 34px !important; }
 input, select, textarea, [role="combobox"] { border-radius: 10px !important; }
 main [data-slot="root"], aside .rounded-2xl { border-radius: 16px !important; }
-[role="alert"] { border-radius: 16px !important; background: #fffdf5 !important; box-shadow: none !important; }
+[role="alert"] { border-radius: 16px !important; box-shadow: none !important; }
 
 /* Toast：顶部居中、最高层级、完整可见不被裁切（验收断言视口内） */
 [data-slot="viewport"] {
@@ -171,7 +217,7 @@ main .page-card { margin-bottom: 24px; }
 /* 表格：行高舒展、分隔线极细、表头降噪、行悬停浅灰 */
 main table { width: 100%; border-collapse: collapse; }
 main thead th {
-  padding: 14px 16px; font-size: 12px; font-weight: 600; color: #6e6e73;
+  padding: 14px 16px; font-size: 12px; font-weight: 600; color: #515156;
   background: #fff; border-bottom: 1px solid #e8e8ed; text-align: left; white-space: nowrap;
 }
 main tbody td {
@@ -239,7 +285,7 @@ aside button svg, main button svg { flex-shrink: 0; }
   overflow-x: auto; margin: 12px 0;
 }
 .md-body blockquote {
-  border-left: 2px solid #d2d2d7; padding-left: 12px; color: #6e6e73; margin: 12px 0;
+  border-left: 2px solid #d2d2d7; padding-left: 12px; color: #515156; margin: 12px 0;
 }
 .md-body hr { border: 0; border-top: 1px solid #ececf0; margin: 20px 0; }
 .md-body a { color: #0e6b5c; }
